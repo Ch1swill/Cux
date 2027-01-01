@@ -183,7 +183,7 @@
 
 - **建议双轨一个版本**：先上 `/api/v1/ws`，保留两个 SSE 端点。前端优先 WS，仅在 `WebSocket` 不存在或连续 3 次握手失败时回退 SSE，并打一次 `console.warn`。代价是多维护一个版本；收益是反代配错时不必回滚服务端，只需改 nginx。之后单独一个任务删 SSE。
 - 不做“服务端开关式灰度”：仓库没有 feature flag 设施，加一个 `LUX_WEB_REALTIME=ws|sse` 会长期滞留。
-- **必须新增 ADR-054**：CLAUDE.md 明确“改核心架构先改 ADR”，而 ADR-030 把“SSE 协议循环留在 API 层”写成了边界条款（`docs/decisions/030-domain-module-boundaries.md:47`），ADR-049 把“不压缩”写成了 `text/event-stream` 特例（`:14,20,29`）——这两条不修订就直接违背 ADR。
+- **必须新增 ADR-054**：AGENTS.md 明确“改核心架构先改 ADR”，而 ADR-030 把“SSE 协议循环留在 API 层”写成了边界条款（`docs/decisions/030-domain-module-boundaries.md:47`），ADR-049 把“不压缩”写成了 `text/event-stream` 特例（`:14,20,29`）——这两条不修订就直接违背 ADR。
 - 文档清单：
   - `docs/API.md:157-158`（两份契约重写）+ `:53` 附近补 Origin/CSRF 说明
   - `docs/LUX-DEVELOPMENT.md:3950-4000`（LUX-153）、`:4048-4078`（LUX-187）、`:3241`、`:2983`、`:7530`
@@ -192,7 +192,7 @@
   - `docs/WEB-POLLING-AUDIT.md:26-27`
   - `docs/CHANGELOG.md`、`docs/COMPATIBILITY.md`、`docs/TEST-TARGETS.md`
   - `docs/PERFORMANCE.md` 追加新日期小节，**不改历史记录**（符合仓库惯例）
-  - `CLAUDE.md`/`AGENTS.md` 无需改动（没有传输层表述）
+  - `AGENTS.md` 无需改动（没有传输层表述）
 
 ---
 
@@ -208,7 +208,7 @@
 | T5 | nginx 样例 + smoke 配置补 Upgrade 头；DEPLOYMENT/COMPATIBILITY/CHANGELOG | T3 | 用 `scripts/proxy-smoke.sh` 跑一次真实握手 | `docs/DEPLOYMENT.md`、`scripts/proxy-smoke.nginx.conf`、`docs/CHANGELOG.md`、`docs/COMPATIBILITY.md` | 与 T4 并行 |
 | T6 | 删除两条 SSE 路由与其测试，收敛 ADR-049 措辞 | T4 发布一个版本后 | 旧端点 404；Web 测试与构建通过 | 同 T3 + 测试删除 | 否 |
 
-**“第一个任务应该是抽取还是直接基于 LUX-891 实现”**：两个都不是。第一个任务必须是 T0（ADR + 协议冻结），因为它同时约束后端信封和前端 hook，改晚了的代价是双份重写；而且 CLAUDE.md 把 ADR 前置写成了硬约束。紧接着是 T2 抽取，而不是“照抄 LUX-891 的代码再实现”——抄一份意味着把**每用户上限、关停排空、写边界**三处安全敏感逻辑复制成两份并各自漂移，而抽取是纯 move，有 LUX-891 的 31 个测试兜底。唯一的反方意见是“只有一个消费者时抽取是过早抽象”，但第二个消费者已经由所有者决定，且就在下一个任务，不成立。
+**“第一个任务应该是抽取还是直接基于 LUX-891 实现”**：两个都不是。第一个任务必须是 T0（ADR + 协议冻结），因为它同时约束后端信封和前端 hook，改晚了的代价是双份重写；而且 AGENTS.md 把 ADR 前置写成了硬约束。紧接着是 T2 抽取，而不是“照抄 LUX-891 的代码再实现”——抄一份意味着把**每用户上限、关停排空、写边界**三处安全敏感逻辑复制成两份并各自漂移，而抽取是纯 move，有 LUX-891 的 31 个测试兜底。唯一的反方意见是“只有一个消费者时抽取是过早抽象”，但第二个消费者已经由所有者决定，且就在下一个任务，不成立。
 
 ---
 

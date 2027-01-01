@@ -29,7 +29,7 @@
 
 | 项 | 值 |
 |---|---|
-| 设备 | `271f28a2`，Xiaomi `23127PN0CC`（houji），Android 17 |
+| 设备 | Android 17 测试机 |
 | Hills | `com.mountains.hills` 1.11.0（versionCode 4139） |
 | Yamby | `com.hush.yamby` 2.1.0.11（versionCode 20010012） |
 | adb | `$HOME/Library/Android/sdk/platform-tools/adb`（`客户端解包/04-脚本/env.sh` 的 `$ADB`） |

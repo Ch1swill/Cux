@@ -84,7 +84,7 @@ Webhook 适配对照。只记录键名和类型，不含任何真实值、服务
 - `Item` 缺少 `Path`、`FileName`、`ProviderIds`、`MediaStreams`、`RunTimeTicks`、`ProductionYear` 等。
 - 字段名存在自创形式（`ItemID`、`ServerID`、`ItemIndex`、`PlaybackState`），Emby 原生没有这些键。
 
-`Path`、`FileName` 与 `User` 属于敏感信息，是否向外发送需要按 `CLAUDE.md` 的脱敏规则另行决定。
+`Path`、`FileName` 与 `User` 属于敏感信息，是否向外发送需要按 `AGENTS.md` 的脱敏规则另行决定。
 
 ## 未覆盖的事件
 

@@ -1,29 +1,8 @@
 # 构建产物与临时文件位置规范
 
-> 适用对象：在本机（macOS / arm64）开发 Lux 的人或自动化 agent  
-> 规范状态：强制。与本文冲突的历史命令、脚本和临时记录以本文为准。
+## 1. 适用范围
 
-## 1. 为什么必须写进项目目录
-
-这台开发机有两块盘：
-
-| 磁盘 | 挂载点 | 容量 | 用途 |
-| --- | --- | --- | --- |
-| 内置 SSD | `/`、`/private/tmp`、`/var/folders`、`~/Library/Caches` | 228 GiB（长期只剩 20–30 GiB） | 系统盘，禁止承载项目构建负载 |
-| 外置盘 | `/Volumes/Toshiba` | 1.7 TiB（长期剩余 1.5 TiB 以上） | 项目本体 `mywork/Lux`，空间充足 |
-
-Lux 的 Rust 增量构建、`cargo test` 目标、SQLite fixture、Web 构建缓存和 Playwright 截图都是
-GB 级写入。只要这些写入落到内置盘，就会同时触发三件事：
-
-1. 内置盘可用空间被快速吃光，APFS 快照和交换分区失去回旋余地；
-2. 系统在后台回收空间、重写快照时持续高 I/O，整机卡死、Finder 无响应；
-3. 崩溃后残留的构建目录没人清理，下一次构建继续叠加，形成恶性循环。
-
-2026-11 的实测：`/private/tmp` 下累积了约 24 GiB 的旧构建目录（`lux-*` 编译树、Swift
-`lc04x-*` 派生数据），而外置盘上项目自己的 `target/` 已经有 164 GiB，说明构建本身跑在外置盘，
-真正拖垮内置盘的是散落在 `/private/tmp`、`$TMPDIR`、各工具缓存目录里的临时产物。
-
-**结论：项目的所有构建产物、缓存、临时数据、测试输出都必须写在项目文件夹内。**
+Rust 增量编译、SQLite 测试库和浏览器缓存可能占用大量空间。开发、测试和基准运行均把产物放在项目目录内，便于检查容量和清理。
 
 ## 2. 硬性规则
 
@@ -45,14 +24,13 @@ GB 级写入。只要这些写入落到内置盘，就会同时触发三件事�
 每次打开新 shell（或 CI 步骤）先加载项目自带的环境脚本：
 
 ```bash
-cd /Volumes/Toshiba/mywork/Lux
 source scripts/lux-env.sh
 ```
 
 等价的显式写法：
 
 ```bash
-export LUX_ROOT=/Volumes/Toshiba/mywork/Lux
+export LUX_ROOT="$(git rev-parse --show-toplevel)"
 export CARGO_TARGET_DIR="$LUX_ROOT/target"
 export TMPDIR="$LUX_ROOT/.tmp"
 export TMP="$TMPDIR"
@@ -76,16 +54,9 @@ mkdir -p "$TMPDIR" "$XDG_CACHE_HOME" "$PNPM_HOME" "$PLAYWRIGHT_BROWSERS_PATH"
 macOS 系统默认的 `TMPDIR` 带尾斜杠（`/var/folders/.../T/`）；本项目脚本按目录使用、不带尾斜杠，
 两种写法等价，不要为了"保持系统格式"回退到内置盘路径。
 
-### 3.1 TMPDIR 太长的特例
+### 3.1 路径过长
 
-`/Volumes/Toshiba/mywork/Lux/.tmp` 已经 37 个字符，个别工具（Unix domain socket、`sun_path`
-104 字节上限、超长 fixture 路径）可能报 `path too long`。此时不要退回 `/tmp`，而是建一个短
-别名再指过去：
-
-```bash
-ln -sfn /Volumes/Toshiba/mywork/Lux/.tmp /Volumes/Toshiba/.lt
-export TMPDIR=/Volumes/Toshiba/.lt
-```
+如果 Unix 套接字等工具报 `path too long`，请缩短项目内临时目录名，保持临时文件在 `$LUX_ROOT/.tmp` 内。
 
 ## 4. 目录布局
 
@@ -114,8 +85,7 @@ cargo test --locked --lib <module>
 cargo clippy --locked --all-targets --all-features -- -D warnings
 ```
 
-- 不设 `CARGO_TARGET_DIR` 时 cargo 默认写 `<workspace>/target`，仍在外置盘；但 agent 常在临时
-  shell 里带 `CARGO_TARGET_DIR=/tmp/...` 做"并行 A/B"，这是被禁止的写法，A/B 目标目录应写成
+- 如需独立运行 A/B 对比，目标目录应使用
   `$LUX_ROOT/.tmp/ab-<用途>`，结束删除。
 - `cargo test` 的 fixture 通过 `std::env::temp_dir()` 取 `TMPDIR`，加载脚本后自动落在项目内。
 
@@ -151,77 +121,26 @@ pnpm --dir web exec playwright test
 
 ### 5.5 Docker
 
-Docker 的构建缓存存放在 Docker Desktop 虚拟磁盘映像里（内置盘
-`~/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw`），无法用 `TMPDIR` 改变：
-
-- 需要大规模 `docker compose build` 时，先在 Docker Desktop 设置里把磁盘映像位置迁到
-  `/Volumes/Toshiba`，或
-- 构建前后执行 `docker builder prune -af` / `docker system prune -af`，把缓存峰值压在内置盘可承受
-  的范围内，并确认 `df -h /` 未被吃满。
-
-不要把 Docker build context、导出镜像的 tar 包写到 `/private/tmp`。
-
-### 5.6 Xcode / Swift / clang 派生数据
-
-同机其他工程（如 `luxkit-iossim`、`lc045-*`、`lc046`）的派生数据默认落在 `/private/tmp` 或
-`~/Library/Developer/Xcode/DerivedData`，都是内置盘。给这类命令显式加
-`xcodebuild -derivedDataPath "$LUX_ROOT/.tmp/derived-data"` 或
-`swift build --scratch-path "$LUX_ROOT/.tmp/swift-scratch"`，或先 `source scripts/lux-env.sh`
-让 `TMPDIR` 生效。这类目录是本次系统卡死的主要残留来源，用完必须删除。
+Docker Desktop 的构建缓存位于虚拟磁盘，`TMPDIR` 无法改变它。大规模构建前先将磁盘映像移到容量充足的外置盘，或在构建前后清理本项目专用的构建器缓存。不要清理其他项目的缓存。构建上下文和导出镜像应放在项目目录内。
 
 ## 6. 验证
 
-执行任何构建前后，用下面几条命令确认没有写到内置盘：
+在仓库根目录执行，比较构建前后的磁盘余量及系统临时目录占用。
 
 ```bash
-# 1. 环境变量是否生效
 source scripts/lux-env.sh
-echo "TMPDIR=$TMPDIR"
-python3 -c 'import tempfile; print(tempfile.gettempdir())'   # 必须显示项目 .tmp
-echo "CARGO_TARGET_DIR=$CARGO_TARGET_DIR"
-
-# 2. 两块盘的余量
-df -h / /Volumes/Toshiba
-
-# 3. 构建后内置盘临时目录不应增长（记录前后差值）
-du -sh /private/tmp
-du -sh "${TMPDIR}" 2>/dev/null
-
-# 4. 找出新的内置盘残留
-du -sh /private/tmp/* 2>/dev/null | sort -hr | head -10
+echo "$CARGO_TARGET_DIR"
+python3 -c 'import tempfile; print(tempfile.gettempdir())'
+df -h / "$LUX_ROOT"
+du -sh "$TMPDIR"
+if [ -d /private/tmp ]; then du -sh /private/tmp; else du -sh /tmp; fi
 ```
 
-预期：第 1 步输出的临时目录在 `/Volumes/Toshiba/...` 下；第 3 步 `/private/tmp` 在构建前后
-基本不变；第 4 步没有出现本次任务新建的目录。
+预期构建目录为 `$LUX_ROOT/target`，临时目录为 `$LUX_ROOT/.tmp`。系统临时目录不应出现本次任务的构建产物。
 
 ## 7. 清理与故障排查
 
-内置盘吃紧时的安全清理顺序（先看内容再删，不要盲删系统目录）：
-
-```bash
-# 仅列出，不删除
-du -sh /private/tmp/* 2>/dev/null | sort -hr | head -20
-
-# 删除本项目已知的临时构建树（按实际名称确认后执行）
-rm -rf /private/tmp/lux-* /private/tmp/lc04* 2>/dev/null
-
-# 项目内清理
-rm -rf .tmp/*                 # 临时 fixture / 基准 / 截图
-cargo clean                   # Rust 产物（可重新构建，耗时较长）
-pnpm --dir web store prune    # pnpm 未引用包
-docker builder prune -af      # Docker 构建缓存
-```
-
-排查"到底谁在写内置盘"：
-
-```bash
-df -h /                                   # 先确认余量
-sudo lsof +c0 +D /private/tmp 2>/dev/null | head   # 仍被占用的临时文件
-fs_usage -w -f filesys | grep -E '/private/tmp|/var/folders'  # 实时写入监控（需 sudo）
-```
-
-`/private/tmp` 里存在 `lux-*`、`lc0*`、`*.build` 之类目录且时间戳是几天前的，通常是崩溃遗留，
-可直接删除。
+使用 `du -sh target .tmp .cache web/dist web/node_modules` 定位占用。检查是否还有其他构建或测试在运行，只删除自己创建、已经不再使用的临时目录。
 
 ## 8. 与既有文档的关系
 

@@ -1,6 +1,6 @@
 # Lux Architecture Governance Map & Optimization Log
 
-> Branch: `refactor/arch-governance` (isolated worktree `/Volumes/Toshiba/mywork/Lux-arch-governance`)
+> Branch: `refactor/arch-governance` (isolated worktree)
 > Baseline commit: `6bb7b8a7` (`test`)
 > Objective: Systematic architectural de-entropy, canonicalization, module decoupling, complexity governance, and enforceable architecture gates while preserving 100% of external contracts, Emby compatibility, and data integrity.
 
@@ -133,7 +133,7 @@ Lux is a single-process modular monolith (ADR-001, ADR-003, ADR-030) with strict
 - **Tests**:
   - Web: `pnpm --dir web build` (`tsc --noEmit` + Vite + gzip) + `pnpm --dir web test` (**167/167 Node tests**, **174/174 Vitest suites / 1,640/1,640 tests**) — **PASS**
   - Rust: **293/293 targeted `--lib` tests**, **63/63 `--test api_web`**, **66/66 `--test auth_users`** (note: `resume_favorites::resume_thresholds_and_favorite_played_endpoints_share_user_state` requires unset host `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`), `library_deletion`, and `emby` favorite/played tests — **PASS**
-- **Internal disk safety (`docs/BUILD-OUTPUT-LOCATIONS.md` §6)**: `/private/tmp` stayed at `450M` (0 growth); all build/test outputs remained on `/Volumes/Toshiba`.
+- **Build outputs** stayed inside the checkout (`docs/BUILD-OUTPUT-LOCATIONS.md` section 6).
 
 ### Stage 2 Verification Snapshot (`arm64` / `aarch64-apple-darwin`)
 
@@ -143,7 +143,7 @@ Lux is a single-process modular monolith (ADR-001, ADR-003, ADR-030) with strict
   - `python3 scripts/check-migration-parity.py` (**186 paired, 50 SQLite-only, 19 PG-only**) — **PASS**
 - **Rust (Track 2A)**: `cargo fmt --all -- --check`, `cargo build --locked` (0 prod warnings), `cargo test --locked --lib -- storage::repository::catalog:: storage::repository::users::tests::` (**66/66 passed**), `cargo test --locked --test storage` (**124/124 passed**, 1 ignored) — **PASS**
 - **Web (Tracks 2B & 2C)**: `pnpm --dir web build` (`tsc --noEmit` + Vite + gzip) + `pnpm --dir web test` (**167/167 Node contract tests**, **174/174 Vitest suites / 1,640/1,640 tests**) — **PASS**
-- **Internal disk safety (`docs/BUILD-OUTPUT-LOCATIONS.md` §6)**: `/private/tmp` stayed at `450M` (0 growth); `/` at 28% (34Gi free); all artifacts remained on `/Volumes/Toshiba`.
+- **Build outputs** stayed inside the checkout (`docs/BUILD-OUTPUT-LOCATIONS.md` section 6).
 
 ### Stage 3 Verification Snapshot (`arm64` / `aarch64-apple-darwin`)
 
@@ -156,7 +156,7 @@ Lux is a single-process modular monolith (ADR-001, ADR-003, ADR-030) with strict
   - Track 3B.2 targeted suite: **98/98 `--lib`** (`discovery`, `config::database`, `chapter_detector`, `people`), **3/3 `--test emby discovery::`**, **10/10 `--test scanner scheduled_tasks::`** — **PASS**
   - Track 3A.1 (`playback`): **38/38 `--lib api::legacy::playback::`**, **33/33 `--test playback`** (2 macOS FSEvents ignored) — **PASS**
   - Track 3A.2 (`emby_catalog`): **49/49 `--lib api::legacy::emby_catalog::`**, **131/131 `--test emby`** — **PASS**
-- **Internal disk safety (`docs/BUILD-OUTPUT-LOCATIONS.md` §6)**: `/private/tmp` stayed at `450M` (0 growth); `/` at 28% (34Gi free); all artifacts remained on `/Volumes/Toshiba`.
+- **Build outputs** stayed inside the checkout (`docs/BUILD-OUTPUT-LOCATIONS.md` section 6).
 
 ### Stage 4 Verification Snapshot (`arm64` / `aarch64-apple-darwin`)
 
@@ -169,7 +169,7 @@ Lux is a single-process modular monolith (ADR-001, ADR-003, ADR-030) with strict
   - Track 4A (`media`): **11/11 `--lib api::legacy::media::`**, **63/63 `--test api_web`** — **PASS**
   - Track 4B (`legacy`): **57/57 `--lib api::legacy::tests::`** — **PASS**
   - Track 4C (Web `api/client.ts`): `pnpm --dir web build` (`tsc --noEmit` + Vite + gzip) + `pnpm --dir web test` (**167/167 Node tests**, **174/174 Vitest suites / 1,640/1,640 tests**) — **PASS**
-- **Internal disk safety (`docs/BUILD-OUTPUT-LOCATIONS.md` §6)**: `/private/tmp` stayed at `450M` (0 growth); `/` at 28% (34Gi free); all artifacts remained on `/Volumes/Toshiba`.
+- **Build outputs** stayed inside the checkout (`docs/BUILD-OUTPUT-LOCATIONS.md` section 6).
 
 ### Stage 5 Verification Snapshot (`arm64` / `aarch64-apple-darwin`, branch `refactor/arch-governance-stage5`, base `cba60716`)
 
@@ -186,7 +186,7 @@ Lux is a single-process modular monolith (ADR-001, ADR-003, ADR-030) with strict
 - **Web Build & Tests**:
   - `pnpm --dir web build` (`tsc --noEmit` + Vite 2,063 modules + gzip, Tailwind v4 & 3 unused packages removed) — **PASS**
   - `pnpm --dir web test` (**167/167 Node CSS/contrast/layout tests**, **174/174 Vitest suites / 1,640/1,640 tests**) — **PASS**
-- **Internal disk safety (`docs/BUILD-OUTPUT-LOCATIONS.md` §6)**: `/` stayed at 28% (34Gi free), `/private/tmp` at `45M` (0 growth vs `450M` baseline); all build/test outputs stayed on `/Volumes/Toshiba`.
+- **Build outputs** stayed inside the checkout (`docs/BUILD-OUTPUT-LOCATIONS.md` section 6).
 - **Platform note**: Verified natively on `arm64` / `aarch64-apple-darwin`; no NAS/x86 performance claims are made from this local ARM run.
 
 ---

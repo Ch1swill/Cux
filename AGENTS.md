@@ -1,13 +1,11 @@
-# Lux agent instructions
+# CUX agent instructions
 
 ## Source of truth
 
 - Live code, automated quality gates (`scripts/check-all.sh`), and ADRs (`docs/decisions/`) are the
   authoritative engineering contract.
-- `docs/LUX-DEVELOPMENT.md` holds the current product specification, architecture overview, and
-  completion standard. Historical `LUX-000`–`LUX-919` task logs are archived in
-  `docs/archive/LUX-DEVELOPMENT-TASKS-HISTORY.md` and do not need to be read or updated for routine
-  work.
+- `docs/CUX-LOCAL.md` describes CUX features and local development. `docs/LUX-DEVELOPMENT.md`
+  records the upstream specification, architecture overview and completion standard.
 - When a specific task or plan is assigned, stay within its scope. Routine bug fixes, refactors,
   and performance improvements do not require inventing a `LUX-*` ID or editing the spec beforehand.
 - Stop and align with the project owner before changing verified Emby compatibility contracts,
@@ -62,8 +60,7 @@
 
 ## Build output location
 
-This checkout lives on the external drive (`/Volumes/Toshiba/mywork/Lux`) with ample free space.
-The internal SSD is small, and heavy writes to built-in-disk paths repeatedly froze this machine.
+Keep build and test output inside the checkout to avoid exhausting the system disk.
 
 - Write every build artifact, cache, test fixture, benchmark work directory, log, and screenshot
   inside this project directory: Rust to `target/`, Web to `web/node_modules/` and `web/dist/`,
@@ -143,5 +140,5 @@ Run checks relevant to the changed surface, or `./scripts/check-all.sh` for the 
   test suites under `tools/`.
 - Web: `pnpm --dir web install --frozen-lockfile`, `pnpm --dir web test`, `pnpm --dir web build`.
 
-On this development machine, record native ARM validation using `uname -m` (`arm64` /
-`aarch64-apple-darwin`). Never claim NAS/x86_64 performance from a local ARM run.
+Record the validation architecture using `uname -m`. Report local results separately from NAS
+measurements and never extrapolate performance across platforms.

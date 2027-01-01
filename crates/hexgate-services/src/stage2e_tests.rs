@@ -6,7 +6,7 @@
 //! - P0-17: `LocalFileManager` symlink escape prevention + `bridge_copy` progress/cancel + cross-driver search, `cookiesync` expired filtering + 28-site catalog + `inst.token`/`user_agent`, `notification` ServerChan³ `ft07.com` + mandatory redaction + Bark POST JSON + Webhook template + WeChat Work cached token / textcard / XML AES decrypt + `ArrivalCoalescer` + persistent throttle.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -176,12 +176,6 @@ async fn spawn_http_mock(handler: MockHandler) -> (String, Arc<Mutex<Vec<Recorde
     });
 
     (format!("http://{addr}"), recorded)
-}
-
-fn external_temp_dir() -> tempfile::TempDir {
-    let base = PathBuf::from("/Volumes/Toshiba/mywork/Hexgate/rust/.tmp");
-    std::fs::create_dir_all(&base).unwrap();
-    tempfile::tempdir_in(base).unwrap()
 }
 
 // =============================================================================
@@ -1170,7 +1164,7 @@ impl StorageDriver for MockBridgeDriver {
 
 #[tokio::test]
 async fn p0_17_filemanager_symlink_escape_guard_bridge_copy_and_cross_driver_search() {
-    let tmp = external_temp_dir();
+    let tmp = tempfile::tempdir().unwrap();
     let root_a = tmp.path().join("root_a");
     let outside = tmp.path().join("outside_secret");
     std::fs::create_dir_all(&root_a).unwrap();

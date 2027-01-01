@@ -1,16 +1,18 @@
-# Lux 部署与升级
+# CUX 部署与升级
 
-本文档覆盖本地 Docker、HTTPS 反向代理和 Tailscale 接入。Lux 本身只提供 HTTP 服务，不负责 TLS 终止、代理缓冲或 Tailscale 身份策略。
+CUX 保留 `lux` 服务名和 `LUX_` 配置前缀。实际功能范围见 [CUX 本地开发与功能范围](CUX-LOCAL.md)。Lux 本身只提供 HTTP 服务，不负责 TLS 终止、代理缓冲或 Tailscale 身份策略。
 
 ## Docker Compose
 
 生产环境需要分别持久化 `/config` 和 `/media`。`/config` 存放数据库选择文件、内置 SQLite（如使用）、插件、服务配置和按 UTC 日期滚动的 `logs/lux.YYYY-MM-DD.log`；启用“按显示尺寸提供图片”后，派生的图片变体存放在 `/config/image-cache/v1/`，属于可删除、可重建的运行缓存，不需要纳入备份，也不会改写 `/media` 中的原图；`/media` 存放媒体及需要回写的 NFO/图片。媒体挂载必须读写，因为 NFO 和图片写回需要写权限：
 
 ```bash
-mkdir -p config media
-docker compose pull
+mkdir -p config media strm
+docker buildx bake -f docker-bake.hcl --load --set app.tags=cux:local app
 docker compose up -d
 ```
+
+默认使用本地 `cux:local`。Bake 会一起构建 `runtime/Dockerfile` 和应用镜像。使用其他镜像时，先在本机加载镜像，再把 `LUX_IMAGE` 设为对应标签。需要从自己的仓库拉取时，可显式设置 `LUX_PULL_POLICY=missing`。
 
 局域网发现使用 UDP `7359`，Compose 已发布该端口。默认响应地址按收到请求的网络接口和 HTTP 端口生成；
 如果 Lux 位于 Docker、反向代理后面或有多张网卡，建议在 `.env` 中设置客户端实际可访问的基地址：
@@ -42,7 +44,7 @@ Compose 配置：
 ```bash
 docker compose up -d --force-recreate lux
 docker inspect --format '{{.HostConfig.Memory}}' lux
-docker exec lux sh -c 'cat /sys/fs/cgroup/memory.max; printf "%s\n%s\n" "$MALLOC_ARENA_MAX" "$_RJEM_MALLOC_CONF"'
+docker stats --no-stream lux
 ```
 
 上面的默认命令只启动 Lux，使用内置 SQLite。若希望由同一个 Compose 项目额外运行 PostgreSQL，先设置
@@ -50,7 +52,7 @@ docker exec lux sh -c 'cat /sys/fs/cgroup/memory.max; printf "%s\n%s\n" "$MALLOC
 
 ```bash
 export LUX_POSTGRES_PASSWORD='change-this-before-use'
-docker compose --profile postgres pull
+docker compose --profile postgres pull postgres
 docker compose --profile postgres up -d
 ```
 
@@ -60,7 +62,7 @@ docker compose --profile postgres up -d
 因此删除前应先备份。启用 profile 后，在 Lux 引导中选择 PostgreSQL，主机填写 Compose 服务名
 `postgres`，端口填写 `5432`。也可以不启用 profile，连接外部已有的 PostgreSQL 服务。
 
-镜像和 Compose 都以 `root`（UID 0）运行 Lux。入口脚本只创建 `/config/plugins`，不会向其中复制插件；插件包由管理员从配置的插件商店下载、校验并显式安装。入口脚本不会递归修改 `/config` 或 `/media` 的所有权，因此 bind mount 到 NAS 的目录无需预先调整 UID/GID，也不会因媒体库大小增加启动遍历时间。
+镜像和 Compose 都以 `root`（UID 0）运行 Lux。镜像直接启动 `luxd`，不会递归修改挂载目录的所有权。请核对宿主机目录权限。
 
 首次部署只在内网访问 `http://127.0.0.1:8097/` 完成初始化。初始化完成后再开放反向代理入口；不要把未初始化的 setup 页面直接暴露到公网。
 
@@ -110,7 +112,7 @@ cp -a config config-ab-normal
 docker run -d --name lux-ab \
   -e LUX_SQLITE_SYNCHRONOUS=full \
   -v "$PWD/config-ab-full:/config" -v "$PWD/media:/media" \
-  -p 8097:8097 -p 7359:7359/udp pdzhou/lux:latest
+  -p 8097:8097 -p 7359:7359/udp cux:local
 # 跑完同一套操作序列（连续播放上报，混一次小库扫描）后记录墙钟、CPU、iowait、
 # 播放上报延迟与日志里的写锁等待，然后停掉容器
 docker stop lux-ab && docker rm lux-ab
@@ -118,7 +120,7 @@ docker stop lux-ab && docker rm lux-ab
 docker run -d --name lux-ab \
   -e LUX_SQLITE_SYNCHRONOUS=normal \
   -v "$PWD/config-ab-normal:/config" -v "$PWD/media:/media" \
-  -p 8097:8097 -p 7359:7359/udp pdzhou/lux:latest
+  -p 8097:8097 -p 7359:7359/udp cux:local
 
 # 3. 确认连接实际生效：启动日志有一条“sqlite connection durability level”记录，
 #    FULL 显示 synchronous=FULL，NORMAL 显示 synchronous=NORMAL；
@@ -137,16 +139,12 @@ Compose 部署若希望长期保留该设置，可在 `.env` 里写 `LUX_SQLITE_
 成本。批量扫描的 A/B 数据不代表小事务，因为批量提交已经把 fsync 压到很少；要用播放上报这类小事务
 路径判断收益。
 
-### Docker Hub 镜像
-
-`.github/workflows/dockerhub.yml` 在 Pull Request 中只构建验证；推送 `main` 分支时发布 Docker Hub `latest` 标签。构建分别使用 GitHub 原生 amd64 与 ARM64 runner，再合并 Docker Hub manifest；不使用 QEMU。runtime 依赖按 `RUNTIME_IMAGE_TAG` 发布到独立的 `lux-runtime` 仓库：每个架构只有在对应版本标签不存在时才构建，应用构建随后解析该架构镜像的 digest，并以 `image@digest` 引用。只有在 Debian/FFmpeg 依赖变化时才提升 `RUNTIME_IMAGE_TAG`；普通应用更新不会重新生成 runtime 层。应用镜像仍会携带 runtime 层，Docker Hub 会按 layer digest 复用它。需要在 GitHub Actions Secrets 中配置 `DOCKERHUB_USERNAME` 和 Docker Hub Access Token `DOCKERHUB_TOKEN`；应用镜像地址为 `docker.io/<DOCKERHUB_USERNAME>/lux`，runtime 镜像地址为 `docker.io/<DOCKERHUB_USERNAME>/lux-runtime`。
-
-在 GitHub Actions 手动运行 `.github/workflows/promote-dockerhub.yml`，可将 `main` 当前版本的 `latest` 多架构 manifest 复制为语义化版本标签；该操作不会覆盖 `latest`。部署时应优先使用版本标签或 digest。
+### 代理和资源配置
 
 建议显式设置：
 
 ```dotenv
-LUX_PROXY_URL=http://192.168.1.2:7890
+LUX_PROXY_URL=http://proxy.example.internal:7890
 ```
 
 `LUX_PROXY_URL` 可选，用于 Lux 及其外置插件的出站网络请求，例如元数据、图片和人物头像下载。支持 `http://`、`https://`、`socks4://`、`socks4a://`、`socks5://` 和 `socks5h://` 代理地址；代理 URL 可包含用户名认证信息。留空时使用标准系统代理环境变量（`HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 和 `NO_PROXY`）；这些变量也可使用小写形式。代理地址不参与入站反向代理，也不改变 `.strm` 直交行为。包含认证信息的代理 URL 应只通过受保护的环境变量或 secrets 注入，不能写入日志。TMDb/豆瓣凭据请在各自插件的专属配置中设置，不再通过 `LUX_TMDB_*` 环境变量注入 Lux 主进程。
@@ -171,41 +169,20 @@ docker compose up -d --force-recreate lux
 docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' lux | grep -E '^LUX_(SCAN|PROBE|FFMPEG)_CONCURRENCY=|^LUX_BACKGROUND_CPU_BUDGET='
 ```
 
-如果修改了 Dockerfile 或构建上下文，`--force-recreate` 只会重新创建容器，不会重新构建镜像，必须先执行一次镜像 build。当前 `compose.yaml` 只引用已构建的 `image`，没有 `build` 配置；本地构建应使用仓库的 Bake 配置，并给镜像设置与 Compose 相同的标签：
-
-如果使用另行配置了 `build:` 的 Compose 文件，Dockerfile 变更时必须使用
-`docker compose up -d --build --force-recreate lux`；本仓库的 Compose 没有 `build:`，因此按下面的 Bake 命令执行构建。
+修改源码或 Dockerfile 后需重新构建。仅重建容器不会更新镜像。
 
 ```bash
-docker buildx bake --load --set app.tags=pdzhou/lux:latest app
+docker buildx bake -f docker-bake.hcl --load --set app.tags=cux:local app
 docker compose up -d --force-recreate lux
 ```
 
-后台“转码”页的设置只作用于实时播放的 HLS 转码（是否启用、编码器、并发、磁盘与画质）。缩略图与截图、媒体信息探测、章节检测等后台任务使用独立的 FFmpeg/FFprobe 预算（`LUX_FFMPEG_CONCURRENCY` 等），不受该开关影响。播放转码的并发上限、磁盘配额、码率与画质参数默认由管理员在后台“转码”页配置，保存在数据库 `server_settings.transcoding`，保存后对新建播放会话生效，正在播放的会话保持启动时的参数。两个部署级环境变量仍然优先于后台设置，用于设备/驱动相关的紧急覆盖：
-
-- `LUX_HLS_HW_ENCODER`：显式指定硬件编码器（`h264_nvenc`、`h264_qsv`、`h264_vaapi`、`h264_videotoolbox`）。设置后忽略后台选择的编码器；未设置时使用后台设置，后台为 `NONE` 时硬件档位不可用并降级为软件转码。
-- `LUX_HLS_GLOBAL_DISK_BUDGET_BYTES`：覆盖全局 HLS 磁盘预算；未设置时使用后台的“全局磁盘预算”（0 表示不限制）。
-
-转码临时目录位于配置目录下的 `web-playback/`，只保存当前会话的分片，会话停止、过期或服务重启后会回收。
-
-### 服务端 GPU 转码
-
-硬件编码默认关闭。选择编码器后，Lux 会在启动、保存设置和手动“重新检测”时用与真实转码相同的参数跑一次单帧自检：自检不通过时不会使用该编码器，播放自动走软件转码；硬件档启动失败或并发名额不足时，同一会话会自动降级为软件转码并更新会话档位，不再直接返回 502。自检只验证编码，不验证解码或 4K 实时能力。
-
-各家 GPU 的前置条件不同：
-
-- **Apple VideoToolbox**：仅 macOS 原生部署可用（Docker 运行在 Linux，无法使用 VideoToolbox）。
-- **NVIDIA NVENC**：宿主机需安装驱动与 `nvidia-container-toolkit`，并给容器启用 GPU（`gpus: all` 或 `runtime: nvidia`）；`compose.yaml` 已提供注释示例。驱动对并发 NVENC 会话有上限，建议把“硬件转码并发上限”保持在 2–4。
-- **Intel QSV / Intel/AMD VAAPI**：需要把 `/dev/dri` 映射进容器（`devices: - /dev/dri:/dev/dri`），且镜像内的 Jellyfin FFmpeg 能找到对应驱动。设备路径默认 `/dev/dri/renderD128`，多 GPU 或多渲染节点时可在后台改成实际节点。
-- 硬件解码默认关闭。开启后会在输入前加入厂商 `-hwaccel`；源编码不被 GPU 解码器支持时会失败并回退到软件档，生产环境建议先在后台用“重新检测”和一次实际播放确认。
-
-GPU 转码会占用宿主机 CPU 做解封装/音频编码；只开启 GPU 编码时，解码和缩放仍在 CPU。弱 NAS 上 4K HEVC 建议同时开启硬件解码并先用实际片源验证。
+CUX 使用直放，默认运行时不含 FFmpeg 或 FFprobe。客户端需要支持片源格式。
 
 IP 归属地解析使用内置的 Hiofd 协议字段，不需要额外配置；字段不会写入日志、数据库或 API。Hiofd 不可用时管理员仪表盘仍显示客户端 IP，但归属地为空。
 
-反向代理应向 Lux 传递 `X-Forwarded-For` 和 `X-Forwarded-Proto`；Lux 会优先使用这些头部中的客户端 IP 和协议。**注意**：HTTPS 反向代理若漏传 `X-Forwarded-Proto: https`，新签发的会话 Cookie（`lux_session`）将不会带有 `Secure` 属性。这两个头只用于展示与访问诊断：`X-Forwarded-Proto` 不参与认证、授权或 ACL，WebSocket 的同源校验也只比较 `Origin` 与 `Host`，不读取任何转发头。
-
 ## Nginx 反向代理
+
+反向代理应传递 `X-Forwarded-For` 和 `X-Forwarded-Proto`。只有通过可信代理链解析出的客户端地址才参与 IP 访问控制。HTTPS 反代需传递 `X-Forwarded-Proto: https`，让新会话 Cookie 带上 `Secure`。协议头不参与认证或授权。
 
 以下配置要点适用于把 `lux.example.internal` 转发到本机 8097 端口的 HTTPS 代理：
 
@@ -305,19 +282,15 @@ http://127.0.0.1:8097
 2. 初始化完成后登录、退出和 CSRF 请求正常。
 3. MP4 `GET` 返回 `206`，Range、`Content-Range` 和 `Content-Length` 保留。
 4. WebSocket 升级与长连接正常：`/api/v1/ws` 与 Emby 客户端的 `/embywebsocket` 都能完成 `101` 握手，且不因反代的短超时被切断（本条是检查项，不是结论；Serve 类转发是否透传 `Upgrade` 与原始 `Host` 必须在目标设备上按「缺头、改写 Host 与排查」的步骤实测）。
-5. 反代转发的客户端 IP 和 HTTPS 协议头被 Lux 正确识别（这两个值只用于展示与访问诊断，不参与认证、授权、ACL 或 WebSocket 同源校验）。
+5. 确认可信代理链解析得到预期的客户端 IP，并检查 HTTPS 会话 Cookie 的 `Secure` 属性。
 
 ## 升级与回滚边界
 
-发布镜像使用不可变版本标签和 digest，不使用 `latest` 作为唯一发布标识。应用镜像通过 `docker-bake.hcl` 引用固定版本的 `lux-runtime:trixie-jellyfin-ffmpeg7-v1`，CI 在构建时进一步锁定该架构的 manifest digest；普通应用更新只会产生新的 `luxd` 和 Web 层，Docker 会按 layer digest 复用 runtime 层。只有 runtime/Dockerfile 或 Jellyfin FFmpeg 依赖发生变化时，才提升 `RUNTIME_IMAGE_TAG` 并生成新的 runtime 镜像。推荐使用和 CI 相同的构建图：
+升级前先备份数据，记录当前镜像标签。可以用 Git 提交号区分本地构建。后续启动也要使用相同的 `LUX_IMAGE`，可将其保存在本地 `.env` 文件中。
 
 ```bash
-docker buildx bake --load \
-  --set app.platform=linux/arm64 \
-  --set app.args.LUX_VERSION=0.2.7 \
-  --set app.tags=lux:0.2.7 \
-  app
-# 如果使用本地构建的镜像，请先将 compose.yaml 中 lux.image 指向 lux:0.2.7
+export LUX_IMAGE="cux:$(git rev-parse --short HEAD)"
+docker buildx bake -f docker-bake.hcl --load --set "app.tags=$LUX_IMAGE" app
 docker compose up -d --force-recreate lux
 ```
 
@@ -334,20 +307,7 @@ docker compose up -d --force-recreate lux
 
 标记文件损坏（非 JSON）时按「已初始化」处理并记录警告，宁可停机也不覆盖可能存在的真实数据。
 
-插件兼容性：runtime target 使用 Debian Trixie，以满足当前官方 Linux 插件包的 glibc 要求。只替换 `/config/plugins` 中的插件包不会升级容器运行时；升级到包含此修复的 Lux 镜像后，应重新创建容器并确认插件进程能够启动：
-
-```bash
-docker buildx bake --load \
-  --set app.platform=linux/arm64 \
-  --set app.args.LUX_VERSION=0.2.7-plugin-runtime \
-  --set app.tags=pdzhou/lux:0.2.7-plugin-runtime \
-  app
-# 将 compose.yaml 中 lux.image 临时改为 pdzhou/lux:0.2.7-plugin-runtime
-docker compose up -d --force-recreate lux
-docker exec lux sh -c 'uname -m; command -v ffprobe; command -v ffmpeg'
-```
-
-如果使用已发布镜像，应先拉取包含该 Dockerfile 变更的版本标签，再执行 `docker compose up -d --force-recreate lux`；不要仅依赖 `latest` 标签判断镜像是否已更新。
+运行时基于 Distroless Debian 12，不含 shell。升级后请在管理界面检查插件状态和日志。
 
 升级后的验收最少包括：
 

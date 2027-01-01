@@ -203,22 +203,22 @@ ffmpeg/ffprobe 一个进程可能有多个线程，因此一个 permit 不代表
 
 最小并发回归使用 Barrier/Notify/执行计数器证明工作实际开始和结束，不用长 sleep 推测并发；单例/env 测试隔离进程。FIFO 用例、子进程和 blocking 闭包必须有测试清理，避免失败时污染后续测试。
 
-在批准进入实现后，从所属工作树运行相应命令；所有 Cargo 命令都使用 Toshiba target，运行前先确认挂载，并检查没有其他 Cargo 作业占用共享输出：
+在批准进入实现后，从所属工作树运行相应命令；所有 Cargo 命令都使用项目的 target，运行前先确认挂载，并检查没有其他 Cargo 作业占用共享输出：
 
 ```bash
-mount | rg '/Volumes/Toshiba'
+source scripts/lux-env.sh
 uname -m
 pgrep -fl 'cargo (test|build|clippy|check)'
-CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo test --locked --lib application::background_work::tests
-CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo test --locked --test probe --test thumbnails
-CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo test --locked --test scanner --test scanning_jobs
-CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo test --locked --test scanned_metadata --test scanned_series_metadata
+CARGO_TARGET_DIR=$LUX_ROOT/target cargo test --locked --lib application::background_work::tests
+CARGO_TARGET_DIR=$LUX_ROOT/target cargo test --locked --test probe --test thumbnails
+CARGO_TARGET_DIR=$LUX_ROOT/target cargo test --locked --test scanner --test scanning_jobs
+CARGO_TARGET_DIR=$LUX_ROOT/target cargo test --locked --test scanned_metadata --test scanned_series_metadata
 ```
 
 这些是不同增量的目标示例，不在每次增量全部重复运行。routine 增量不运行 all-targets。基准使用显式 `--test performance`，例如：
 
 ```bash
-CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target \
+CARGO_TARGET_DIR=$LUX_ROOT/target \
 LUX_PERF_FILE_COUNT=10000 \
 LUX_PERF_TEST_FILTER=lux_304_progressive_poster_worker_benchmark \
 ./scripts/run-performance.sh
@@ -229,10 +229,10 @@ PostgreSQL 按既有 harness 的隔离测试数据库配置运行，敏感连接
 完成时顺序执行：
 
 ```bash
-CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo build --locked
-CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo test --locked --all-targets
-CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo fmt --all -- --check
-CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo clippy --locked --all-targets --all-features -- -D warnings
+CARGO_TARGET_DIR=$LUX_ROOT/target cargo build --locked
+CARGO_TARGET_DIR=$LUX_ROOT/target cargo test --locked --all-targets
+CARGO_TARGET_DIR=$LUX_ROOT/target cargo fmt --all -- --check
+CARGO_TARGET_DIR=$LUX_ROOT/target cargo clippy --locked --all-targets --all-features -- -D warnings
 git diff --check
 ```
 

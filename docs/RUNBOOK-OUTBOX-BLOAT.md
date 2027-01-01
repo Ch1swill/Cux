@@ -38,7 +38,7 @@ SELECT pg_size_pretty(pg_total_relation_size('catalog_outbox')) AS size,
    注意启动时的“补建”只会从已有行的最大 `item_id` 之后续建，不会重算已有行，所以必须先清空 `catalog_items`，
    单独删除重建水位不能强制全量重建。
 
-5. 升级到修复版本镜像并启动：`docker compose pull lux && docker compose up -d lux`。启动后迁移 `0245` 会建 `search_outbox`
+5. 升级到修复版本镜像并启动：`docker buildx bake -f docker-bake.hcl --load --set app.tags=cux:local app && docker compose up -d lux`。启动后迁移 `0245` 会建 `search_outbox`
    并把所有条目入队一次，搜索索引随后自动收敛。
 6. 验证：
    - `SELECT COUNT(*) FROM catalog_outbox;` 在重建完成后降到千级以内并保持；

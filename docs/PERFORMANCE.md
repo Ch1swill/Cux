@@ -348,10 +348,10 @@ M5 分项：HTML 1,250 B、JS 490,161 B、CSS 430,755 B、字体 0 B、前 24 �
 
 ## LUX-562 动态 SQL 构建与字符串分配基线（2026-10-16）
 
-环境：macOS `arm64`，Rust `1.97.1`；生产源码基线 `e7107bfe`，仅新增测试专用 harness。命令固定为 release、单线程，使用 Toshiba 共享 Cargo target：
+环境：macOS `arm64`，Rust `1.97.1`；生产源码基线 `e7107bfe`，仅新增测试专用 harness。命令固定为 release、单线程，使用项目的共享 Cargo target：
 
 ```bash
-CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo test --release --locked --lib storage::repository::sql_query_benchmarks::dynamic_sql_allocation_baseline --features performance-benchmarks -- --ignored --nocapture --test-threads=1
+CARGO_TARGET_DIR=$LUX_ROOT/target cargo test --release --locked --lib storage::repository::sql_query_benchmarks::dynamic_sql_allocation_baseline --features performance-benchmarks -- --ignored --nocapture --test-threads=1
 ```
 
 该 harness 单独统计分配与耗时，覆盖 SQLite 静态/owned SQL 适配、PostgreSQL 120 占位符适配、1/100/200/2,900/5,000 行 VALUES CTE 字符串构造、200 条路径绑定（32/128/512 字节）及 SQLite 单连接 120 种 SQL 形状的冷执行、缓存重放和淘汰重放。Any 绑定用例只构造 SQLx Query，不连接后端；SQLite case 使用内存数据库。缓存容量/驻留条数不等同于 prepare 次数或命中率，时间也不是整链路扫描或数据库服务端性能。
@@ -360,7 +360,7 @@ CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo test --release --locke
 
 ```bash
 for i in 1 2 3 4 5; do
-  /Volumes/Toshiba/mywork/Lux/target/release/deps/luxd-b56c43d60e82dde1 --ignored --exact storage::repository::sql_query_benchmarks::dynamic_sql_allocation_baseline --nocapture --test-threads=1
+  $LUX_ROOT/target/release/deps/luxd-b56c43d60e82dde1 --ignored --exact storage::repository::sql_query_benchmarks::dynamic_sql_allocation_baseline --nocapture --test-threads=1
 done
 ```
 
@@ -399,9 +399,9 @@ SQLx SQLite statement cache 的默认容量为 100。120 种不同形状首次�
 
 这些是本机 macOS arm64 上的局部合成微基准；不同 harness 的耗时不可相加。没有测到完整扫描 CPU/p95、SQLite/PostgreSQL 执行收益或 FNOS/NAS/x86_64 收益。
 
-最终只运行一次 `CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo test --locked --all-targets`。lib 为 955 passed、0 failed、23 ignored；`tests/libraries_api.rs` 为 14/14，`tests/probe.rs` 为 21/21。该命令在 `tests/scanned_metadata.rs` 停止，结果 21 passed、2 failed：`failed_local_poster_insert_does_not_mark_image_stage_complete`（2 项实际、1 项预期；此前已在基线 `3b4b7325` 重现）和 `local_nfo_retry_excludes_non_retryable_conflict_item`（`RowNotFound`；本次未重跑）。后续 targets 未执行，不能称全量 Rust 门禁通过。`cargo build --locked`、fmt 和全 targets/all features Clippy 已在 S6 代码变更后通过，文档收尾未重跑。
+最终只运行一次 `CARGO_TARGET_DIR=$LUX_ROOT/target cargo test --locked --all-targets`。lib 为 955 passed、0 failed、23 ignored；`tests/libraries_api.rs` 为 14/14，`tests/probe.rs` 为 21/21。该命令在 `tests/scanned_metadata.rs` 停止，结果 21 passed、2 failed：`failed_local_poster_insert_does_not_mark_image_stage_complete`（2 项实际、1 项预期；此前已在基线 `3b4b7325` 重现）和 `local_nfo_retry_excludes_non_retryable_conflict_item`（`RowNotFound`；本次未重跑）。后续 targets 未执行，不能称全量 Rust 门禁通过。`cargo build --locked`、fmt 和全 targets/all features Clippy 已在 S6 代码变更后通过，文档收尾未重跑。
 
-PostgreSQL 测试要求本地实例。为完成运行时验证，使用已缓存的 PostgreSQL 16 镜像启动只绑定 `127.0.0.1:55432` 的临时容器，执行 `CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo test --locked --test postgres_database -- --ignored --test-threads=1`，18/18 通过；随后删除容器并确认 55432 不再监听。PostgreSQL 模板文本和参数序号有单元测试覆盖，`postgres_database` 的真实后端迁移、manifest 和扫描集成也已通过。本次没有运行所有散布在 lib target 中的 ignored PostgreSQL tests。
+PostgreSQL 测试要求本地实例。为完成运行时验证，使用已缓存的 PostgreSQL 16 镜像启动只绑定 `127.0.0.1:55432` 的临时容器，执行 `CARGO_TARGET_DIR=$LUX_ROOT/target cargo test --locked --test postgres_database -- --ignored --test-threads=1`，18/18 通过；随后删除容器并确认 55432 不再监听。PostgreSQL 模板文本和参数序号有单元测试覆盖，`postgres_database` 的真实后端迁移、manifest 和扫描集成也已通过。本次没有运行所有散布在 lib target 中的 ignored PostgreSQL tests。
 
 ## 基准目标
 
@@ -473,7 +473,7 @@ ffprobe 合成基准包含 512 个文件，`observed` 是 fake ffprobe 进程的
 | 2026-10-16 | `1e7c2ea8`（旧版） | macOS ARM64 / 10 | simulation / 8,192 | 134.85 | 80.525 / 81.394 ms | 60,750 ms | 16 | 5,561 ms | 0 / 0 |
 | 2026-10-16 | `2687c484` + 工作树修复（非最终步长） | macOS ARM64 / 10 | simulation / 8,192 | 104.36 | 80.531 / 81.220 ms | 78,497 ms | 14 | 5,563 ms | 0 / 0 |
 
-命令：`LUX_PROBE_BENCH_MODE=simulation LUX_PROBE_BENCH_FILE_COUNT=8192 LUX_PROBE_BENCH_DELAY_MS=75 cargo test --release --locked --test performance lux_561_probe_throughput_benchmark -- --ignored --nocapture --test-threads=1`（Cargo 输出目录为 Toshiba 共享 `target`）。此单轮模拟显示候选比旧版低约 22.6% 吞吐，不能作为性能达标证据，也不能外推真实 ffprobe 或 NAS/x86 性能。固定 tick 已修正候选持续负载中控制器未能评估的问题；随后把升档步长从 1/8 调到 1/4。按项目所有者要求没有重复基准；最终 1/4 版本及真实本地 ffprobe 的 A/B 尚无测量，LUX-561 的性能验收仍未完成。
+命令：`LUX_PROBE_BENCH_MODE=simulation LUX_PROBE_BENCH_FILE_COUNT=8192 LUX_PROBE_BENCH_DELAY_MS=75 cargo test --release --locked --test performance lux_561_probe_throughput_benchmark -- --ignored --nocapture --test-threads=1`（Cargo 输出目录为项目的共享 `target`）。此单轮模拟显示候选比旧版低约 22.6% 吞吐，不能作为性能达标证据，也不能外推真实 ffprobe 或 NAS/x86 性能。固定 tick 已修正候选持续负载中控制器未能评估的问题；随后把升档步长从 1/8 调到 1/4。按项目所有者要求没有重复基准；最终 1/4 版本及真实本地 ffprobe 的 A/B 尚无测量，LUX-561 的性能验收仍未完成。
 
 ## Web 首屏资源记录
 
@@ -575,8 +575,8 @@ LUX-200 的后台元数据指标通过管理员健康资源接口中的 `resourc
 | 2026-08-27 | `1c1c52e9`（`uname -m=arm64`） | `./scripts/run-metadata-performance.sh`（release，单次最终复测） | 32/32 条目成功；`elapsed=875ms`、吞吐 36.6 条/秒；32 次 search、32 次 bundle；图片 28 条可用、4 条明确不可用、1 次临时重试；`stageP95Ms={bundle:4,image_download:0,image_write:30,item_total:114,nfo_write:34,queue_wait:7,search:4}`；`imageBytes=1876` | 最终并发/压力降档实现复测；结果与前一组连续 5 次基准同量级；adapter stub 不触发持久化 provider cache；仅代表本机 ARM64，不外推 NAS/x86_64 |
 | 2026-08-29 | `7b76f3bd`（`uname -m=arm64`） | `./scripts/run-metadata-performance.sh`（release，连续 3 次） | `FILL_MISSING` 候选无 credits 时跳过重复 `people.json`/人物关系索引写回；32/32 条目成功；耗时 525–598ms，吞吐 53.4–60.8 条/秒；每次 32 次 search、32 次 bundle；图片 28 条可用、4 条明确不可用、1 次临时重试；代表性 `stageP95Ms={bundle:3,image_download:0,image_write:29,item_total:78,nfo_write:28,queue_wait:4,search:3}`；`imageBytes=1876` | 相比此前 849–895ms 基线，提升受本机 I/O/调度噪声影响；仅代表本机 ARM64，不外推 NAS/x86_64；adapter stub 不触发持久化 provider cache |
 | 2026-08-27 | `00b7a472`（`uname -m=arm64`） | `cargo test --locked --test postgres_database -- --ignored --nocapture`（临时 `postgres:16-alpine`） | PostgreSQL 空库迁移、核心状态、元数据优先级/锁定字段/图片/人物关系、重扫布尔投影和 STRM 配置共 4/4 通过 | 临时本地容器，测试完成后已删除；不代表生产 NAS 连接池或远程磁盘延迟 |
-| 2026-09-30 | `edb28dbb`（`uname -m=arm64`） | `CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target ./scripts/run-metadata-performance.sh`（release，连续 3 次） | 32/32 条目均成功；耗时 599–662ms，中位数 608ms；吞吐 48.3–53.4 条/秒；每次 32 次 search/bundle，图片 28 条可用、4 条明确不可用、1 次临时重试；`stageP95Ms` 范围 `{bundle:3–4,image_download:0,image_download_queue:0,image_write:26–33,image_write_queue:0,item_total:92–129,nfo_write:30–37,queue_claim:5–8,queue_wait:5–8,search:3}`；`imageBytes=1876` | 仅本机 ARM64/SQLite、32 条固定夹具和 adapter stub；没有匹配改动前的同机 A/B，不据此声称吞吐提升；不代表 NAS/x86_64 或独立 PostgreSQL 的 CPU/延迟 |
-| 2026-09-30 | `a420389f`（`uname -m=arm64`） | `CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target ./scripts/run-metadata-performance.sh`（release，连续 3 次） | 32/32 条目均成功；耗时 568–633ms，中位数 584ms；吞吐 50.5–56.3 条/秒，中位数 54.8；每次 32 次 search/bundle，图片 28 条可用、4 条明确不可用、1 次临时重试、scraper 重试为 0；`stageP95Ms` 范围 `{bundle:3–4,image_download:0,image_download_queue:0,image_write:24–28,image_write_queue:0,item_total:86–213,nfo_write:27–36,queue_claim:5–7,queue_wait:5–7,search:3–4}`；`imageBytes=1876` | 仅本机 ARM64/SQLite、32 条固定夹具和 adapter stub；本基准不运行持久化 provider cache 或 `ScraperPluginClient`，不测真实插件、PostgreSQL、NAS/x86_64 或容器 CPU；没有严格同机 A/B，不据此声称 CPU 降幅或吞吐提升 |
+| 2026-09-30 | `edb28dbb`（`uname -m=arm64`） | `CARGO_TARGET_DIR=$LUX_ROOT/target ./scripts/run-metadata-performance.sh`（release，连续 3 次） | 32/32 条目均成功；耗时 599–662ms，中位数 608ms；吞吐 48.3–53.4 条/秒；每次 32 次 search/bundle，图片 28 条可用、4 条明确不可用、1 次临时重试；`stageP95Ms` 范围 `{bundle:3–4,image_download:0,image_download_queue:0,image_write:26–33,image_write_queue:0,item_total:92–129,nfo_write:30–37,queue_claim:5–8,queue_wait:5–8,search:3}`；`imageBytes=1876` | 仅本机 ARM64/SQLite、32 条固定夹具和 adapter stub；没有匹配改动前的同机 A/B，不据此声称吞吐提升；不代表 NAS/x86_64 或独立 PostgreSQL 的 CPU/延迟 |
+| 2026-09-30 | `a420389f`（`uname -m=arm64`） | `CARGO_TARGET_DIR=$LUX_ROOT/target ./scripts/run-metadata-performance.sh`（release，连续 3 次） | 32/32 条目均成功；耗时 568–633ms，中位数 584ms；吞吐 50.5–56.3 条/秒，中位数 54.8；每次 32 次 search/bundle，图片 28 条可用、4 条明确不可用、1 次临时重试、scraper 重试为 0；`stageP95Ms` 范围 `{bundle:3–4,image_download:0,image_download_queue:0,image_write:24–28,image_write_queue:0,item_total:86–213,nfo_write:27–36,queue_claim:5–7,queue_wait:5–7,search:3–4}`；`imageBytes=1876` | 仅本机 ARM64/SQLite、32 条固定夹具和 adapter stub；本基准不运行持久化 provider cache 或 `ScraperPluginClient`，不测真实插件、PostgreSQL、NAS/x86_64 或容器 CPU；没有严格同机 A/B，不据此声称 CPU 降幅或吞吐提升 |
 
 ### LUX-531 固定延迟 FILL_MISSING 并发矩阵
 
@@ -993,7 +993,7 @@ Lite 不把子目录 frontier 写入 `scan_manifest_directories`，但此前每�
 当前基准入口只运行 Lite 路径。复跑时使用同一个 60k fixture；SQLite 设 `LUX_PERF_BACKEND=sqlite LUX_PERF_DISABLE_LOCK_MONITOR=1`，PostgreSQL 设 `LUX_PERF_BACKEND=postgres POSTGRES_TEST_DATABASE=<disposable-empty-db>`。release test 命令为：
 
 ```bash
-CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target \
+CARGO_TARGET_DIR=$LUX_ROOT/target \
 cargo test --release --locked \
   --test performance lux_270_manifest_job_scan_benchmark -- \
   --ignored --nocapture --test-threads=1
@@ -1637,7 +1637,7 @@ SQL/pool/lock 观测也没有分离出单一根因。rescan 并发请求窗口�
 
 收紧 DOM 用例表述后的定向文件 17/17 通过；一次默认并行 Web 全量有 5 个 `home-page.test.tsx` 轮播用例失败（Node134 通过、Vitest565/570），保留失败日志。该文件隔离 17/17 通过，随后完整命令 `corepack pnpm --dir web test --maxWorkers=1 --minWorkers=1` 为 Node134/134、Vitest76 文件/570 项全绿；build 通过。没有用隔离结果替代全量，也没有改变生产代码或放宽断言。并行波动根因尚未证实，不能仅凭外部编译活动归因主机负载。
 
-持久证据目录：`/Volumes/Toshiba/mywork/Lux-stage23-evidence-20261010-32c158ec`。含 manifest/源码与二进制 hash、基线测量补丁、原始/修复/已过滤诊断 JSONL、逐请求区间、质量门与失败日志、阻塞状态快照和脚本。源码片段中的合成数据库密码已脱敏，原始 hash 与归档 hash 分开保存。全部技术项通过前不请求阶段关闭确认；当前保持开放。
+持久证据目录：`Lux-stage23-evidence-20261010-32c158ec`。含 manifest/源码与二进制 hash、基线测量补丁、原始/修复/已过滤诊断 JSONL、逐请求区间、质量门与失败日志、阻塞状态快照和脚本。源码片段中的合成数据库密码已脱敏，原始 hash 与归档 hash 分开保存。全部技术项通过前不请求阶段关闭确认；当前保持开放。
 
 ### LUX-323 完整性结果分片：结果 UPDATE 次数推导
 
@@ -2025,7 +2025,7 @@ STRM 截图成功后原实现对同一文件分别 upsert `POSTER`、`THUMB`，�
 
 实现提交：`0f4dcdcc`。在 `uname -m=arm64` 的开发机上，用临时 SQLite 库、1 个媒体条目、1 个 unchanged NFO 文件和可用的 rich NFO cache 执行 `enrich_nfo_item`。旧路径为 4 次 storage query-wrapper 调用；新路径为 3 次，减少 1 次（25%）。减少的调用是默认值修复中的无变化 SELECT；默认值完整时也不再创建该修复事务。Storage query counter 统计应用层 query-wrapper 调用，不统计 BEGIN/COMMIT，也不测量执行时长。
 
-回归命令：`CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo test --locked --lib unchanged_nfo_with_complete_defaults_skips_repair_query`。另由 `tests/metadata.rs` 验证两种字段单独缺失时仍可修复并保留已有值。该结果只说明 1 项 SQLite fixture 的调用边界；没有测量墙钟、PostgreSQL、FNOS 或 NAS/x86 性能。
+回归命令：`CARGO_TARGET_DIR=$LUX_ROOT/target cargo test --locked --lib unchanged_nfo_with_complete_defaults_skips_repair_query`。另由 `tests/metadata.rs` 验证两种字段单独缺失时仍可修复并保留已有值。该结果只说明 1 项 SQLite fixture 的调用边界；没有测量墙钟、PostgreSQL、FNOS 或 NAS/x86 性能。
 
 ### LUX-392 扫描本地 metadata 完整度 source 读取调用数
 
@@ -2047,7 +2047,7 @@ STRM 截图成功后原实现对同一文件分别 upsert `POSTER`、`THUMB`，�
 
 FNOS 上运行的 `pdzhou/lux:test` revision `bd32e0d`，PostgreSQL `scan_jobs` 约有 25.7 万行。旧的 `SUM(CASE...)` 单条查询使用并行顺序扫描，单次测量约 155 ms、读取 8,722 个 shared buffers；把活动状态单独统计时，现有活动部分索引的测量约 0.11 ms，而失败状态仍需要全表扫描。该基线来自线上旧版本，只描述当时查询成本。
 
-当前变更将活动计数与失败计数拆开，并新增 `status = 'FAILED'` 的部分索引。SQLite 定向回归使用空库迁移和 4 条固定状态记录验证计数，并由 `EXPLAIN QUERY PLAN` 确认活动/失败查询使用各自的部分索引。验证命令为 `CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo test --locked --lib scan_job_status_counts_use_covering_status_indexes`；开发机架构为 `arm64`。测试没有记录 SQLite 查询耗时；PostgreSQL 新迁移也未在 FNOS 部署或做线上复测，因此目前没有可报告的生产优化后收益。
+当前变更将活动计数与失败计数拆开，并新增 `status = 'FAILED'` 的部分索引。SQLite 定向回归使用空库迁移和 4 条固定状态记录验证计数，并由 `EXPLAIN QUERY PLAN` 确认活动/失败查询使用各自的部分索引。验证命令为 `CARGO_TARGET_DIR=$LUX_ROOT/target cargo test --locked --lib scan_job_status_counts_use_covering_status_indexes`；开发机架构为 `arm64`。测试没有记录 SQLite 查询耗时；PostgreSQL 新迁移也未在 FNOS 部署或做线上复测，因此目前没有可报告的生产优化后收益。
 
 ### LUX-396 管理健康探测调用频率估算
 
@@ -2381,7 +2381,7 @@ deferred NFO credits flush 现在串行化同一 page collector 的 flush；某�
 
 源码行为基线为 `test` 提交 `1e7c2ea8`，本机 macOS `arm64`，60,000 文件 / 600 目录 fixture（SHA-256 `23de3a20c11c6a6e7cd44b76af7d1a84e85b9747e2ed2661668dbdf94dad9914`）。第一次启用 SQLite 写锁探针的样本记录到 `transaction_begin` p95 96 µs、`transaction_commit` p95 61,853 µs、`transaction_total` p50/p95 260,617 / 326,562 µs，batch p50/p95 469 / 602 ms，127 条 DML。旧实现尚未记录 `transaction_body`，因此 `transaction_total` 不能区分事务内工作和 BEGIN 等待；`transaction_commit` 是单独的 COMMIT 耗时。锁探针每 100 ms 通过同一连接池执行空 `BEGIN IMMEDIATE`/`COMMIT`，自身会产生写竞争；其等待 p50/p95 为 90 / 253,306 µs。
 
-该轮与另一条共享 Toshiba `target` 的 Rust release 编译并行，样本只用于发现需要新增事务体计时，不作为稳定基线或收益比较。无探针初跑的 `transaction_total` p95 为 47,692 µs，但同样没有隔离编译负载，且探针开关改变了写竞争条件，故两者不可直接作 A/B。尚未取得无并发编译、可重复的无探针基线；没有据此判断事务锁持有时长、CPU 收益或 NAS/FNOS 表现。
+该轮与另一条共享项目 `target` 的 Rust release 编译并行，样本只用于发现需要新增事务体计时，不作为稳定基线或收益比较。无探针初跑的 `transaction_total` p95 为 47,692 µs，但同样没有隔离编译负载，且探针开关改变了写竞争条件，故两者不可直接作 A/B。尚未取得无并发编译、可重复的无探针基线；没有据此判断事务锁持有时长、CPU 收益或 NAS/FNOS 表现。
 
 增加事务体观测后的同 fixture release 样本如下。两轮均启用会主动争用写锁的探针；首轮编译期间共享 target 有其他 Cargo 竞争。第二轮复用构建产物，60k 扫描 5.40 秒完成。
 
@@ -2507,7 +2507,7 @@ deferred NFO credits flush 现在串行化同一 page collector 的 flush；某�
 本地 macOS `arm64`、SQLx 0.9、实际 SQLite 3.51.3。忽略测试使用两个 root，每 root 合成 60,000 个 live FILE；目标 Manifest 只包含 `root-a`，generation 全部旧于本轮，单目录路径按字典序排列，页大小 500。完整 SQLite migrations 执行后运行 `ANALYZE`。测试 target：
 
 ```bash
-CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target \
+CARGO_TARGET_DIR=$LUX_ROOT/target \
   cargo test --locked --lib storage::repository::jobs::tests::manifest_diff_antijoin_benchmark -- --ignored --nocapture
 ```
 

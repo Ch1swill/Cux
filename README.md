@@ -24,6 +24,8 @@ CUX 由我个人维护，更新跟着自用需求走。想体验完整功能，�
 
 后端程序名 `luxd`、配置项前缀 `LUX_` 和 Emby 设备发现名称沿用上游，所以在日志和客户端里仍可能看到 Lux。
 
+[中文简介与集名补全](docs/CUX-LOCAL.md#中文简介与集名补全)默认关闭。管理员可在插件库启用，按计划补全缺失的简介和占位集名。翻译服务可选。
+
 ## 本地运行
 
 以下步骤适用于 x86_64 Linux 或 WSL。先安装 Bash、npm、Rust stable（1.94 或更高版本）、C/C++ 编译工具、`pkg-config` 和 `flock`，然后在仓库根目录运行以下命令。
@@ -35,7 +37,18 @@ CUX 由我个人维护，更新跟着自用需求走。想体验完整功能，�
 
 打开 [本地网页](http://127.0.0.1:15173/)，首次使用可选择内置 SQLite，测试连接并保存，然后创建管理员账号、添加媒体库。按 `Ctrl+C` 停止服务，数据保留在 `data/cux-dev/`。
 
-注意，仓库里的 [compose.yaml](compose.yaml) 默认拉取的是上游 Lux 镜像。运行 CUX 请使用本仓库的源码，更多细节见 [本地开发与功能范围](docs/CUX-LOCAL.md)。
+更多开发和测试说明见[本地开发与功能范围](docs/CUX-LOCAL.md)。
+
+## Docker 部署
+
+在仓库根目录用 Docker Buildx 构建 CUX，再启动 [Compose](compose.yaml)。默认使用本地镜像 `cux:local`，不推送到镜像仓库。
+
+```bash
+docker buildx bake -f docker-bake.hcl --load --set app.tags=cux:local app
+docker compose up -d
+```
+
+首次启动请在可信网络打开 [初始化页面](http://127.0.0.1:8097/)。已有实例请先核对挂载目录并备份数据，详见[部署与升级](docs/DEPLOYMENT.md)。
 
 ## 许可与版权
 

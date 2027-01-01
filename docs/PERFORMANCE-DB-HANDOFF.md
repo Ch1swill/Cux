@@ -2,7 +2,7 @@
 
 日期：2026-10-30。基线：`test` 分支，包含第一轮结构与代码质量优化的全部已合并成果。
 状态：**本文件列出的条目除第五节 W1（已实现可配置项）与 W2（评估后不实现）外均尚未实施**（另见"第九节"的已合并成果）。本文件只记录问题、证据、建议和约束，
-不改变产品规格；实施前仍需按 `CLAUDE.md` 在 `docs/LUX-DEVELOPMENT.md` 登记 `LUX-*` 任务。
+不改变产品规格；实施时遵循 `AGENTS.md`。
 
 ## 0. 先读这个
 
@@ -74,7 +74,7 @@ Emby 客户端与 Lux Web 播放器每 10 秒上报一次进度（`web/src/featu
 |---|---|---|---|---|
 | R1 | 每个请求都重新鉴权，无任何缓存。Web 约 2 次查询（会话 + 规则）；Emby 约 4 次（令牌、IP 规则、设备、设备规则）。另有 `touch_access_token`（已有节流） | `src/auth/sessions.rs` `resolve_principal`（约 248 行）；`src/auth/emby.rs` `resolve_token_scoped`（约 377 行） | 令牌哈希到主体的短 TTL 缓存（5 到 10 秒），把 Emby 的 4 次合并成 1 次 JOIN | **撤销令牌、禁用用户、改访问规则必须显式即时失效**，不能只靠 TTL |
 | R2 | 访问上下文每请求现查：`accessible_library_ids` 约 20 个调用点，内容限制约 15 个，均无缓存 | `src/application/access.rs` | 按用户的 `AccessContext`（媒体库 + 内容限制 + 版本号），用户权限变更时递增版本 | 同上 |
-| R3 | 图片请求逐张鉴权并查库，还对每个候选反复 `canonicalize`/`stat`；`metadata_root` 每次都重新 canonicalize | `src/application/images.rs` `resolve`（`resolve_candidates` 约 2453 行）；`src/storage/catalog.rs` `list_item_image_candidates`（约 9089 行） | 按 `(image_id, content_tag)` 缓存解析结果；`metadata_root` 启动时算一次；**路径校验要保留**（CLAUDE.md 要求 canonicalize 并限制在库根内） | 仅首次加载受益，浏览器缓存命中后无影响 |
+| R3 | 图片请求逐张鉴权并查库，还对每个候选反复 `canonicalize`/`stat`；`metadata_root` 每次都重新 canonicalize | `src/application/images.rs` `resolve`（`resolve_candidates` 约 2453 行）；`src/storage/catalog.rs` `list_item_image_candidates`（约 9089 行） | 按 `(image_id, content_tag)` 缓存解析结果；`metadata_root` 启动时算一次；**路径校验要保留**（AGENTS.md 要求 canonicalize 并限制在库根内） | 仅首次加载受益，浏览器缓存命中后无影响 |
 
 ## 4. 读路径
 

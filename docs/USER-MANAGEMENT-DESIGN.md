@@ -400,7 +400,7 @@ IP 封禁设计收敛为一项全站高级配置：**可信代理地址或网段
 - Rust 按任务选择最窄目标，例如 `users`、`web_auth`、`emby_auth`、`user_settings`、`sessions`、`web_playback`、`strm_playback`、`subtitles`、`admin_dashboard`；需要时增加独立目标。
 - Web 基于现有用户访问、删除、账户设置和播放卡片回归扩展覆盖；用户流程补充真实浏览器验收。
 - 日常增量使用明确的 Rust `--test <target>` 或库测试；阶段和完成门执行主规格及 `AGENTS.md` 要求的完整检查。
-- 在本机执行 Cargo 前确认 `/Volumes/Toshiba` 已挂载，并设置 `CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target`。
+- 在本机执行 Cargo 前确认项目盘已挂载，并设置 `CARGO_TARGET_DIR=$LUX_ROOT/target`。
 - 记录本机架构；本地 ARM 结果、FNOS/x86_64 结果、真实第三方客户端和线上部署证据分别报告。
 - Rust/Web 与真实浏览器证据按 LUX-824 记录在主开发规格；缺少的环境矩阵保留为未完成，不以本机 ARM 结果代替。
 

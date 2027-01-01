@@ -1,6 +1,7 @@
 services:
   lux:
-    image: ${LUX_IMAGE:-pdzhou/lux:latest}
+    image: ${LUX_IMAGE:-cux:local}
+    pull_policy: ${LUX_PULL_POLICY:-never}
     build:
       context: .
       dockerfile: Dockerfile

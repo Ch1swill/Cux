@@ -487,7 +487,7 @@ PostgreSQL 的 `media_search` 派生索引不再在写语句里同步维护：�
 定向回归验证从 207 升级至完整迁移集、仅回填未删除且缺失索引的条目、无变化 NFO 保留索引、
 NFO 改变后清理索引和标签并去重入队、新条目自动入队、删除级联及重复启动的迁移校验；
 既有空库启动与内容索引触发器用例也通过。两项命令均使用
-`CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target cargo test --locked --test postgres_database`，
+`CARGO_TARGET_DIR=$LUX_ROOT/target cargo test --locked --test postgres_database`，
 分别追加 `postgres_content_restriction_queue_migration_upgrades_v207_and_preserves_triggers -- --ignored --exact`
 和 `postgres_media_content_restriction_index_migration -- --ignored --exact`。
 本记录不代表线上镜像已更新或部署后验证通过。
@@ -670,7 +670,7 @@ schema version 均为 `177`。隐藏标记按用户和条目持久化，默认�
 全量检查不能记录为通过：默认 `cargo test --locked --all-targets --no-fail-fast --quiet`
 运行期间，共享 target 中部分二进制被其他工作区构建覆盖，因此该轮不作为本分支的完整证据。
 随后使用继承 dev 的专用 `ios-resume-20261015` profile，仍将所有 Cargo 输出置于指定的
-`/Volumes/Toshiba/mywork/Lux/target`；`cargo test --locked --all-targets --no-run` 编译
+`$LUX_ROOT/target`；`cargo test --locked --all-targets --no-run` 编译
 112 个测试目标，再运行这些固定来源的测试产物。库测试 875 passed、23 ignored，零失败。
 集成目标并行运行出现后台任务/子进程超时等失败；通过 Cargo 对 14 个失败目标及
 `resume_favorites` 串行复跑后为 179 passed、1 failed。静态资源用例在使用本分支自己的
@@ -851,7 +851,7 @@ HLS profile 限定视频或音频 codec 时，Lux 只复制兼容的流，否则
 
 ## LUX-545 合集阶段门（2026-10-15）
 
-本机为 macOS `arm64`（`uname -m`）；所有 Cargo 构建和测试均将 `CARGO_TARGET_DIR` 指向项目共享目录 `/Volumes/Toshiba/mywork/Lux/target`。SQLite 存储目标从空库和已有 schema 迁移的检查通过（`cargo test --locked --test storage`：56 passed）；合集逻辑、NFO 修复及 Emby 播放测试包含在全量 Rust 门禁中。最终代码的 `cargo build --locked --target aarch64-apple-darwin`、`cargo fmt --all -- --check`、`cargo clippy --locked --target aarch64-apple-darwin --all-targets --all-features -- -D warnings` 和 `git diff --check` 通过。
+本机为 macOS `arm64`（`uname -m`）；所有 Cargo 构建和测试均将 `CARGO_TARGET_DIR` 指向项目共享目录 `$LUX_ROOT/target`。SQLite 存储目标从空库和已有 schema 迁移的检查通过（`cargo test --locked --test storage`：56 passed）；合集逻辑、NFO 修复及 Emby 播放测试包含在全量 Rust 门禁中。最终代码的 `cargo build --locked --target aarch64-apple-darwin`、`cargo fmt --all -- --check`、`cargo clippy --locked --target aarch64-apple-darwin --all-targets --all-features -- -D warnings` 和 `git diff --check` 通过。
 
 PostgreSQL 16 运行时补测：使用临时 PostgreSQL 16 实例运行 `cargo test --locked --target aarch64-apple-darwin --test postgres_database -- --include-ignored`，16 passed、0 failed。空库启动测试实际应用全部迁移到 v173，并断言六张合集表、无根路径系统合集库和 `media_items.nfo_collection_reference_key` 列存在。该结果验证 PostgreSQL 16 的迁移和 schema，不代表生产数据库实例或其他 PostgreSQL 版本。
 
@@ -1589,7 +1589,7 @@ VidHub 2.1.8 登录后请求序列（动态用户 ID 已脱敏；这是服务端
 
 ## VidHub 播放进度回传实测（2026-08-05）
 
-VidHub 2.1.8（macOS arm64）连接当前 Mac 地址 `http://192.168.50.108:8097`，使用包含回调字段兼容和 `PlaySessionId` 响应修复的工作树构建。此前保存的 `192.168.50.113:8097` 已失效，切换地址后客户端重新加载媒体库。
+VidHub 2.1.8（macOS arm64）连接测试机的局域网地址，使用包含回调字段兼容和 `PlaySessionId` 响应修复的工作树构建。此前保存的地址 已失效，切换地址后客户端重新加载媒体库。
 
 本次明确选择了二毛条目的本地 4K 标记 MKV 媒体源；Lux 收到的直放路径为脱敏后的 `/emby/Videos/:itemId/:mediaSourceId/stream.mkv`，没有请求 `.strm` 外部地址。客户端实际播放画面后，服务端结构化日志和 SQLite 均观察到：
 
@@ -1602,7 +1602,7 @@ VidHub 2.1.8（macOS arm64）连接当前 Mac 地址 `http://192.168.50.108:8097
 
 最终数据库记录绑定到该本地 MKV 的 `media_source_id`，`user_item_state.position_ticks=861670000`；播放会话的 `state=STOPPED`。该实测证明 VidHub 播放、退出停止和继续观看进度回传链路已打通。文件名中的 `2160p` 只属于媒体源标签，本机 ffprobe 对该夹具实际识别为 1920x1080 H.264，属于现有测试媒体内容差异。
 
-SenPlayer 6.0.6 的历史实测结果：服务器已添加，但客户端重复请求 `POST /emby/Users/AuthenticateByName`，服务端均返回 `200`；客户端随后显示“未能读取数据，数据已丢失”，没有继续请求 `System/Info`。2026-08-06 真实 UI 重试捕获到认证后的 `GET /emby/Users/:userId`；该路由此前缺失，请求落入 Web 前端 fallback 并返回 HTML 200，正是客户端 JSON 解析失败的直接原因。补齐路由后，列表接口按请求的 `Fields` 省略未请求的 `MediaSources/MediaStreams`，并将服务监听到 SenPlayer 实际使用的 `192.168.50.108:8097`；真实 UI 已进入“我的媒体”，电影页显示 16 个条目，服务端总数为 22。
+SenPlayer 6.0.6 的历史实测结果：服务器已添加，但客户端重复请求 `POST /emby/Users/AuthenticateByName`，服务端均返回 `200`；客户端随后显示“未能读取数据，数据已丢失”，没有继续请求 `System/Info`。2026-08-06 真实 UI 重试捕获到认证后的 `GET /emby/Users/:userId`；该路由此前缺失，请求落入 Web 前端 fallback 并返回 HTML 200，正是客户端 JSON 解析失败的直接原因。补齐路由后，列表接口按请求的 `Fields` 省略未请求的 `MediaSources/MediaStreams`，并将服务监听到 SenPlayer 实际使用的局域网地址；真实 UI 已进入“我的媒体”，电影页显示 16 个条目，服务端总数为 22。
 
 2026-08-07 SenPlayer 6.0.6 播放复测：客户端请求的脱敏路径为 `/emby/videos/:itemId/stream.mkv%3F...`，Lux 返回 `307` 并将 `.strm` 的外部地址放入 `Location`，不代理媒体字节；SenPlayer 播放器显示真实画面并以约 2.3 MB/s 读取，SQLite 播放会话记录为 `PLAYING`。未记录 token、Cookie、真实 `.strm` URL 或用户数据。
 
@@ -1669,7 +1669,7 @@ U 表示有效用户 token，K 表示有效静态 key。query 名称大小写不
 
 请求内选中的凭据只在 Emby 路由内部传递，外部同名内部 header 会被清除；该内部 header 不会转发给插件，也不会作为 header 输出到响应或日志。既有用户、媒体库 ACL 与 HMAC 播放票据验证保持不变；签名播放票据继续使用原有独立授权路径。PlaybackInfo 使用实际选中的用户 token 生成 `.strm` 签名播放 URL，低优先级 Lux key header 不再抑制它；管理员共享 key 仍禁止写入播放 URL。
 
-本机验证（Toshiba 已挂载，macOS `arm64`，所有 Cargo 命令使用 `CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target`）：
+本机验证（项目盘已挂载，macOS `arm64`，所有 Cargo 命令使用 `CARGO_TARGET_DIR=$LUX_ROOT/target`）：
 
 - 修复前回归明确复现不同 query 名称但相同 token 返回 400；统一提取后通过。播放 URL 补充回归也先复现用户 token 丢失，再修复；公开发现/密码登录边界回归先复现 401，再修复。
 - 11 个相关 integration target 共 27/27 通过，新增凭据解析单元测试 3/3 通过。收尾再次运行 `emby_auth`、`strm`、`playback`、`web_playback`、`subtitles`、`strm_resolver_playback`、`shutdown`，共 17/17 通过。
@@ -1708,7 +1708,7 @@ Web 将这些任务显示为“已完成，有问题”，提示“索引已完�
 
 ### 本机验证
 
-环境为 Toshiba 挂载盘、macOS `arm64`；全部 Cargo 命令使用 `CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target`。PostgreSQL 为一次性本地 PostgreSQL 16 容器。各增量的失败在实现前复现，详见 LUX-DEVELOPMENT.md 的 LUX-584 至 LUX-589。
+环境为外置盘、macOS `arm64`；全部 Cargo 命令使用 `CARGO_TARGET_DIR=$LUX_ROOT/target`。PostgreSQL 为一次性本地 PostgreSQL 16 容器。各增量的失败在实现前复现，详见 LUX-DEVELOPMENT.md 的 LUX-584 至 LUX-589。
 
 | 检查 | 结果与边界 |
 | --- | --- |
@@ -1750,7 +1750,7 @@ Web 将这些任务显示为“已完成，有问题”，提示“索引已完�
 
 | 检查 | 结果与边界 |
 | --- | --- |
-| 环境 | `/Volumes/Toshiba` 已挂载；macOS `arm64`；所有 Cargo 命令设置 `CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target`。 |
+| 环境 | 项目盘已挂载；macOS `arm64`；所有 Cargo 命令设置 `CARGO_TARGET_DIR=$LUX_ROOT/target`。 |
 | 定向 Rust | 配置删除宽限期存储测试 1/1；`admin_dashboard` 1/1；`user_settings` 1/1；`emby_auth` 9/9；`users` 1/1。`users` 目标同步了已变化的 API 契约：重复账户使用通用冲突文案；软删除返回账号及清理期限；回收站中的用户名在清理前仍受唯一约束。 |
 | 定向 Web | 用户列表、权限路由与生命周期 13/13；`admin-users-delete` 与 `admin-user-profile-lifecycle` 11/11（含配置 14 天时两处确认文案）；删除期限设置 3/3；账户资料设置 23/23。 |
 | Web 依赖与构建 | `pnpm --dir web install --frozen-lockfile` 和 `pnpm --dir web build` 通过。 |
@@ -1769,7 +1769,7 @@ Web 将这些任务显示为“已完成，有问题”，提示“索引已完�
 
 ### 本机验证
 
-环境为 Toshiba 挂载盘、macOS `arm64`；Cargo 构建、测试与 Clippy 均使用 `/Volumes/Toshiba/mywork/Lux/target`。
+环境为外置盘、macOS `arm64`；Cargo 构建、测试与 Clippy 均使用 `$LUX_ROOT/target`。
 
 | 检查 | 结果与边界 |
 | --- | --- |

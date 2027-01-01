@@ -39,7 +39,7 @@
 
 ## 探索性微基准
 
-环境：macOS `arm64`，Rust `1.97.1`，独立最小 crate，固定 `sha2 = 0.10.9` 默认 features，Cargo release 优化。使用独立锁文件，不修改 Lux 的 Cargo.toml/Cargo.lock。Cargo 输出位于 Toshiba 共享 target。
+环境：macOS `arm64`，Rust `1.97.1`，独立最小 crate，固定 `sha2 = 0.10.9` 默认 features，Cargo release 优化。使用独立锁文件，不修改 Lux 的 Cargo.toml/Cargo.lock。Cargo 输出位于项目的共享 target。
 
 每组 60,000 个预先生成的路径，路径字节长度分别为 64、256、512；连同域标记、长度和 stat 字段，实际哈希输入长度分别是 113、305、561 字节。每组 11 轮，剔除第一轮，之后按相反顺序交替运行 Vec/array，使用 `black_box` 消费输入和结果。计时不包括路径生成、stat、SQL、任务调度或服务启动。
 
@@ -124,10 +124,10 @@ S2/S3/S4 必须顺序执行以保证每次提交可编译。S3 若发现其他�
 最窄命令按增量选择，不以一个宽泛名称过滤替代集成测试 target：
 
 ```bash
-# 每次执行 Cargo 前确认 Toshiba 已挂载，并避免并发使用共享 target。
-mount | rg ' on /Volumes/Toshiba '
+# 每次执行 Cargo 前确认项目盘已挂载，并避免并发使用共享 target。
+source scripts/lux-env.sh
 uname -m
-export CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target
+export CARGO_TARGET_DIR=$LUX_ROOT/target
 
 cargo test --locked --lib application::scanner::tests
 cargo test --locked --lib storage::jobs::tests
@@ -217,8 +217,8 @@ fn main() {
 ```
 
 ```bash
-# 在上述独立 crate 的目录运行，已确认 Toshiba 挂载。
-export CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target
+# 在上述独立 crate 的目录运行，已确认项目盘挂载。
+export CARGO_TARGET_DIR=$LUX_ROOT/target
 cargo generate-lockfile --offline
 cargo run --release --locked --offline > raw.csv
 ```

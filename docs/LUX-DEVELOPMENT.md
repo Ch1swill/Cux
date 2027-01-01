@@ -1,6 +1,6 @@
 # Lux 产品与架构规格
 
-> 文档状态：现行规格（对齐 v0.8.2；早期 `LUX-000`–`LUX-919` 历史任务单已归档至 [`docs/archive/LUX-DEVELOPMENT-TASKS-HISTORY.md`](archive/LUX-DEVELOPMENT-TASKS-HISTORY.md)）  
+> 本文记录上游 Lux v0.8.2 规格。CUX 功能范围见 [CUX-LOCAL.md](CUX-LOCAL.md)。
 > 产品名称：Lux  
 > 核心服务端语言：Rust（Cargo Workspace：`luxd`、`lux-plugin-protocol`、`lux-plugin-cli`）  
 > 目标部署：x86_64 飞牛 NAS（Debian）上的 Docker  
@@ -14,11 +14,10 @@
 
 本文档记录 Lux 的现行产品需求、架构边界、非功能目标与通用完成标准。仓库内的工程协作分工如下：
 
-- **日常开发护栏与工作流**：见根目录 [`AGENTS.md`](../AGENTS.md)（`CLAUDE.md` 为其符号链接）。
+- **日常开发护栏与工作流**：见根目录 [`AGENTS.md`](../AGENTS.md)。
 - **自动化硬门禁**：以 [`scripts/check-all.sh`](../scripts/check-all.sh) 及其调用的边界、迁移配对、后端分支白名单与 API 类型同步校验脚本为最终裁决。
 - **架构演进决策**：见 [`docs/decisions/`](decisions/)（ADR-001 至 ADR-055+）。
 - **窄测试与分组索引**：见 [`docs/TEST-TARGETS.md`](TEST-TARGETS.md)。
-- **历史任务单归档**：见 [`docs/archive/LUX-DEVELOPMENT-TASKS-HISTORY.md`](archive/LUX-DEVELOPMENT-TASKS-HISTORY.md)。
 
 日常缺陷修复、内部重构和性能优化不需要为此虚构 `LUX-*` 编号或预先编辑本文档；涉及已确认产品能力边界、公开 API/Emby 兼容契约、核心数据关系或 NFO 写回格式变化时，应先与项目所有者确认，并同步更新对应 ADR 或本文档。
 
@@ -634,7 +633,7 @@ HTTP handler 不写 SQL，不执行全库扫描，不直接调用外部刮削器
 
 ~~~text
 lux/
-├── AGENTS.md                   # 工程护栏与协作工作流（CLAUDE.md 符号链接至此）
+├── AGENTS.md                   # 工程护栏与协作工作流
 ├── Cargo.toml                  # Workspace 根配置（luxd + crates/*）
 ├── Cargo.lock
 ├── rust-toolchain.toml
@@ -679,8 +678,7 @@ lux/
     ├── API-TYPES-SYNC.md
     ├── PLUGIN-SDK.md / PLUGIN-DEVELOPER-GUIDE.md
     ├── migration-map.json / backend-branches.json
-    ├── decisions/              # ADR-001 至 ADR-055+
-    └── archive/                # LUX-000–LUX-919 历史任务归档
+    └── decisions/              # ADR-001 至 ADR-055+
 ~~~
 
 ---
@@ -723,7 +721,7 @@ pnpm --dir web dev
 ./scripts/check-all.sh
 
 # Docker
-docker compose build
+docker buildx bake -f docker-bake.hcl --load --set app.tags=cux:local app
 docker compose up
 ~~~
 
@@ -734,8 +732,7 @@ docker compose up
 
 ### 9.1 构建产物和临时文件位置
 
-本项目位于外置盘 `/Volumes/Toshiba/mywork/Lux`，构建空间充足；内置 SSD 长期只剩 20–30 GiB，
-承载 GB 级增量构建和测试临时数据时会持续高 I/O 并令整机卡死。因此：
+为控制构建和测试的磁盘占用，遵守以下约定：
 
 - 所有构建产物、缓存、测试 fixture、基准工作目录、日志和截图必须写在项目文件夹内：
   Rust 用 `target/`，Web 用 `web/node_modules/`、`web/dist/`，临时数据统一用 `.tmp/`。
@@ -1540,7 +1537,7 @@ COMPATIBILITY.md 是唯一兼容性事实来源。不能因为实现了官方 Sw
   `POST /Items/{id}/Refresh`、`POST /Items/RemoteSearch/*`、`GET /Items/{id}/RemoteImages`、
   `GET /ScheduledTasks` 与 `POST /ScheduledTasks/Running/{id}`，Hills 1.11.0 另有媒体库列表与删除；
   LUX-916/917 实现了前者，媒体库删除与服务器重启/日志仍缺，见 `docs/COMPATIBILITY.md`。）
-- Sessions WebSocket 或实时消息，仅在目标客户端确有依赖时实现。（**已因 Yamby 实现**：Yamby 2.1.0.11 的「服务器状态」页固定连接 `/embywebsocket` 并依赖 `Sessions`/`ScheduledTasksInfo` 推送，失败后无退避重连，见 `docs/COMPATIBILITY.md` 的 LUX-891 一节与 `docs/reviews/2026-11-06-hills-yamby-static-analysis.md` §9.6。其余实时消息类型仍按"仅在有依赖时实现"处理。）
+- Sessions WebSocket 或实时消息，仅在目标客户端确有依赖时实现。（**已因 Yamby 实现**：Yamby 2.1.0.11 的「服务器状态」页固定连接 `/embywebsocket` 并依赖 `Sessions`/`ScheduledTasksInfo` 推送，失败后无退避重连，见 `docs/COMPATIBILITY.md` 的 LUX-891 一节。其余实时消息类型仍按"仅在有依赖时实现"处理。）
 - 图片变体、尺寸和索引端点。
 
 #### 明确不实现
@@ -1890,7 +1887,8 @@ Lux 自有列表优先使用游标分页。游标包含稳定排序键和 ID，�
 ~~~yaml
 services:
   lux:
-    image: pdzhou/lux:latest
+    image: ${LUX_IMAGE:-cux:local}
+    pull_policy: ${LUX_PULL_POLICY:-never}
     container_name: lux
     user: "0:0"
     mem_limit: ${LUX_MEMORY_LIMIT:-2g}
@@ -2078,9 +2076,7 @@ services:
 
 ---
 
-## 25. 历史分步实施计划（已归档）
-
-早期按阶段推进的 `LUX-000` 至 `LUX-919` 任务单、验收清单与实施记录（含原第 25、28、29、30 节，合计约 20,000 行）已完整归档至 [`docs/archive/LUX-DEVELOPMENT-TASKS-HISTORY.md`](archive/LUX-DEVELOPMENT-TASKS-HISTORY.md)，保留历史脉络以便追溯。
+## 25. 迭代记录
 
 后续迭代不再强制把每个重构、性能优化或日常修复写成 `LUX-*` 任务流水账；工作流与分级验证规则见根目录 `AGENTS.md`，重大架构变更继续以 `docs/decisions/` 下的 ADR 记录。
 

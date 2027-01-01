@@ -1,10 +1,10 @@
 # Cux 本地开发与功能范围
 
-基于 `9b20b2f6`，本地分支为 `dev/cux-local`。`origin` 指向 Ch1swill/Cux，`upstream` 指向 Qoo-330ml/Lux。前端使用 Cux 品牌。后端程序名、Emby 发现名称、协议、数据库结构与旧版配置键沿用 Lux。本地 Cux 使用独立的测试库，线上继续运行 Lux。
+CUX 基于 [Lux](https://github.com/Qoo-330ml/Lux) 开发。前端使用 CUX 品牌，后端程序名、Emby 发现名称、协议、数据库结构与旧版配置键沿用 Lux。开发时使用独立测试库。
 
 ## 开发环境
 
-在 Ubuntu 24.04 / WSL x86_64 的仓库根目录操作。当前工作区已安装依赖，下次可用以下命令启动。
+在 x86_64 Linux 或 WSL 的仓库根目录操作。首次运行 `./scripts/cux-dev.sh setup` 安装依赖并构建，之后可直接启动。
 
 ```bash
 ./scripts/cux-dev.sh
@@ -12,7 +12,7 @@
 
 打开 [前端开发页](http://127.0.0.1:15173/)，首次选择内置 SQLite，测试连接，保存后创建本地管理员。可跳过媒体库，或仅使用本地测试目录。前台运行时按 Ctrl+C 同时关闭前后端。改 React 代码时 Vite 会热更新，改 Rust 后重新运行启动命令。
 
-只改前端时可执行 `./scripts/cux-dev.sh serve` 直接使用上次构建的后端，避开 Rust 测试期间的编译锁。若当前实例以用户临时服务运行，用 `systemctl --user stop cux-dev` 停止。它没有设置开机自启。
+只改前端时可执行 `./scripts/cux-dev.sh serve` 直接使用上次构建的后端，避开 Rust 测试期间的编译锁。
 
 | 用途 | 位置 |
 |---|---|
@@ -21,7 +21,7 @@
 | 独立数据、日志和配置 | `data/cux-dev/`，重启后保留。UDP 发现仅绑定本机随机端口，关闭额外的 Hexgate 播放监听 |
 | 工具与缓存 | `.pnpm/devtools`、`.cargo-home`、`.cache`、`target`、`.tmp`，均由 Git 忽略 |
 
-新检出需要 Bash、npm、Rust stable（仓库声明最低 1.94）、C/C++ 编译工具、pkg-config、flock。先执行 `./scripts/cux-dev.sh setup`。脚本使用项目内 Node 22.24.0 与 pnpm 11.9.0，按锁文件安装和构建。主界面引用 `hex-web/src` 和 `hex-web/public`，无需单独启动第二个前端。
+新检出需要 Bash、npm、Rust stable（仓库声明最低 1.94）、C/C++ 编译工具、pkg-config、flock。脚本使用项目内 Node 22.24.0 与 pnpm 11.9.0，按锁文件安装和构建。主界面引用 `hex-web/src` 和 `hex-web/public`，无需单独启动第二个前端。
 
 运行检查时，`exec` 会先加载 `scripts/lux-env.sh` 并选择项目工具链。
 
@@ -96,4 +96,13 @@ git log --oneline HEAD..upstream/main
 git diff --stat HEAD...upstream/main
 ```
 
-先检查上游改动，再在独立分支合并和测试。当前 [Compose](../compose.yaml) 仍引用上游镜像，[镜像工作流](../.github/workflows/dockerhub.yml) 也沿用 Lux 的镜像名。后续发布前检查镜像命名、仓库密钥和 [上游许可证](../LICENSE)。本地脚本不会部署或更新线上服务。
+先检查上游改动，再在独立分支合并和测试。同步后复核 [Compose](../compose.yaml) 的本地镜像标签、CI 工作流和[上游许可证](../LICENSE)。[部署说明](DEPLOYMENT.md)介绍了如何构建本地镜像。
+
+## 提交前检查
+
+不要提交 `.env`、插件配置、媒体链接、数据库、日志或抓包文件。安装 Gitleaks 8.24.3 后，在仓库根目录运行以下命令检查暂存区快照。GitHub 也会在推送和拉取请求时扫描当前版本。
+
+```bash
+source scripts/lux-env.sh
+./scripts/check-secrets.sh
+```

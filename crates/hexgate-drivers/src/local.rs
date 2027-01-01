@@ -598,7 +598,7 @@ mod tests {
         // macOS df -k format
         let mac_df = "\
 Filesystem   1024-blocks      Used Available Capacity iused ifree %iused  Mounted on\n\
-/dev/disk4s1  1953514584 500000000 1453514584    26%   100   900   10%   /Volumes/Toshiba\n";
+/dev/disk4s1  1953514584 500000000 1453514584    26%   100   900   10%   /Volumes/Media\n";
         let parsed_mac = parse_df_k_output(mac_df).unwrap();
         assert_eq!(parsed_mac.total_bytes, 1953514584 * 1024);
         assert_eq!(parsed_mac.used_bytes, 500000000 * 1024);

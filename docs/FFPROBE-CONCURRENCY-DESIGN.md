@@ -213,9 +213,9 @@ A → B → C → D → E 顺序实施，B 内先验证纯控制算法，再接�
 实现期最窄检查按改动选择，不在每个增量运行全目标：
 
 ```bash
-mount | rg '/Volumes/Toshiba'
+source scripts/lux-env.sh
 uname -m
-export CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target
+export CARGO_TARGET_DIR=$LUX_ROOT/target
 
 cargo test --locked --lib observability::resources
 cargo test --locked --lib application::probe
@@ -225,8 +225,8 @@ cargo test --locked --test scanning_jobs --test admin_health --test admin_dashbo
 cargo test --release --locked --test performance lux_197_ffprobe_concurrency_benchmark -- --ignored --nocapture --test-threads=1
 ```
 
-只有确认 Toshiba 挂载后才执行 Cargo；共享 target 有其它 Cargo 活动时先协调，不能并行覆盖。
-任务完成运行 `CARGO_TARGET_DIR=/Volumes/Toshiba/mywork/Lux/target ./scripts/check-all.sh`，
+只有确认项目盘挂载后才执行 Cargo；共享 target 有其它 Cargo 活动时先协调，不能并行覆盖。
+任务完成运行 `CARGO_TARGET_DIR=$LUX_ROOT/target ./scripts/check-all.sh`，
 其中包含 Rust build/all-targets/fmt/all-features Clippy 和项目要求的 Web 检查；如有既有失败，记录证据且不宣称全绿。
 本次设计没有执行这些实现/性能检查，也没有访问 FNOS 或变更部署。
 

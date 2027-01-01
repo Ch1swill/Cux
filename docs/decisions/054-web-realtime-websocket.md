@@ -144,7 +144,7 @@ feature flag 设施，回退判定（连续几次失败算失败）本身就是�
 ### 用 query 传 `?token=…` 完成握手认证
 
 浏览器不能给 WebSocket 加自定义头，query 是最省事的替代。否决理由：凭据会进入访问日志、反代日志与
-浏览器历史，违反 `CLAUDE.md` 的凭据不入日志要求；决定 6 已明确禁止。
+浏览器历史，违反 `AGENTS.md` 的凭据不入日志要求；决定 6 已明确禁止。
 
 ### 补 `seq` 做断线续传
 
@@ -263,13 +263,13 @@ Sec-WebSocket-Version: 13
    客户端）。判定方式是在调用 `require_web_user` 之前用现有的 `has_client_token(headers)` 记录凭据
    类别，两个分支最终仍走同一组认证函数。
 7. 该判断**不读取** `X-Forwarded-Proto`、`Forwarded`、`X-Forwarded-Host`、`X-Real-IP` 或任何其它
-   转发头。`CLAUDE.md` 明确 `X-Forwarded-Proto` 只是展示/传输元数据，不得用于认证、授权或 ACL；
+   转发头。`AGENTS.md` 明确 `X-Forwarded-Proto` 只是展示/传输元数据，不得用于认证、授权或 ACL；
    按盘点报告最初建议“scheme 取 `X-Forwarded-Proto`”会直接违反这条规则，因此**该建议作废**。
 
 **为什么不比较 scheme**：
 
 - `luxd` 只提供明文 HTTP（`docs/DEPLOYMENT.md`），浏览器侧是 `https`/`wss`，上游是 `http`。要比较
-  scheme 就必须引入 `X-Forwarded-Proto` 或部署侧配置，前者被 `CLAUDE.md` 禁止，后者被决定 3 排除。
+  scheme 就必须引入 `X-Forwarded-Proto` 或部署侧配置，前者被 `AGENTS.md` 禁止，后者被决定 3 排除。
 - 同源策略的实际边界是“哪个页面能以用户的 cookie 连上来”，而 cookie 的 `SameSite=Lax` 已经让跨站
   握手不带 cookie；scheme 不是这条边界的组成部分。
 - 浏览器在 `https` 页面里本来就禁止 `ws://`（混合内容），所以“https 页面连明文 WS”这条路径不成立。

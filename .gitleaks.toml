@@ -1,0 +1,90 @@
+# Keep the built-in rules. Exempt only the reviewed dummy values in their
+# own test files and the WebSocket handshake example from RFC 6455.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+condition = 'AND'
+paths = ['^crates/hexgate\-drivers/src/cloud189\.rs$']
+regexes = [
+    '^0123456789abcdef$',
+    '^0123456789abcdef0123456789abcdef$',
+    '^fedcba9876543210fedcba9876543210$',
+]
+
+[[rules.allowlists]]
+condition = 'AND'
+paths = ['^crates/hexgate\-server/src/routes/hexpool_pt_mcp\.rs$']
+regexes = [
+    '^0123456789abcdef0123456789abcdef$',
+    '^abcdef1234567890abcdef1234567890$',
+    '^explicit\-api\-key\-123$',
+]
+
+[[rules.allowlists]]
+condition = 'AND'
+paths = ['^crates/hexgate\-server/src/routes/organizer_sub\.rs$']
+regexes = [
+    '^tok\-w20\-budget$',
+]
+
+[[rules.allowlists]]
+condition = 'AND'
+paths = ['^crates/hexgate\-server/src/routes/plugins\.rs$']
+regexes = [
+    '^abcdef0123456789abcdef0123456789$',
+]
+
+[[rules.allowlists]]
+condition = 'AND'
+paths = ['^crates/hexgate\-server/src/scheduler\.rs$']
+regexes = [
+    '^secretkey123456$',
+    '^secretpass1234567890$',
+]
+
+[[rules.allowlists]]
+condition = 'AND'
+paths = ['^crates/hexgate\-sources/src/pt\.rs$']
+regexes = [
+    '^abcdef0123456789abcdef0123456789$',
+    '^secret\-api\-key\-123$',
+    '^secret\-api\-key\-456$',
+    '^secret\-api\-key\-789$',
+]
+
+[[rules.allowlists]]
+condition = 'AND'
+paths = ['^crates/hexgate\-sources/src/tg\.rs$']
+regexes = [
+    '^eyJob21lX2RjIjoyfQ==$',
+]
+
+[[rules.allowlists]]
+condition = 'AND'
+paths = ['^docs/DEPLOYMENT\.md$']
+regexes = [
+    '^dGhlIHNhbXBsZSBub25jZQ==$',
+]
+
+[[rules.allowlists]]
+condition = 'AND'
+paths = ['^src/api/emby_credentials\.rs$']
+regexes = [
+    '^luxpb_123456_abcDEF\-_xyz$',
+]
+
+[[rules.allowlists]]
+condition = 'AND'
+paths = ['^tests/api_web/remote\.rs$']
+regexes = [
+    '^dGhlIHNhbXBsZSBub25jZQ==$',
+]
+
+[[rules.allowlists]]
+condition = 'AND'
+paths = ['^crates/hexgate-server/src/routes/auth_sys\.rs$']
+regexes = ['^abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG$']
