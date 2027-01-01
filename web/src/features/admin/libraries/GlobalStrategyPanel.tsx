@@ -97,6 +97,10 @@ export function GlobalStrategyPanel({
     onSave(nextStrategy);
   };
   const estimate = estimateStrategyStorage(strategy);
+  const repair = strategy.episodeRepair ?? { tmdbConcurrency: 2, frameConcurrency: 1, frameCooldownSeconds: 3 };
+  const updateRepair = (patch: Partial<typeof repair>) =>
+    onChange({ ...strategy, episodeRepair: { ...repair, ...patch } });
+  const concurrencyOptions: Array<[string, string]> = [1, 2, 3, 4].map(n => [String(n), String(n)]);
 
   return (
     <section className="lux-library-strategy-panel">
@@ -210,6 +214,22 @@ export function GlobalStrategyPanel({
             </div>
           </div>
           </ArtworkSettings>
+        </section>
+
+        <section className="lux-library-strategy-card lux-library-strategy-card-wide">
+          <div className="lux-library-strategy-card-heading"><div><h3>单集自动补全</h3></div><RefreshCw size={19} aria-hidden="true" /></div>
+          <div className="lux-library-strategy-form-grid">
+            <StrategySelect label="TMDb 查询并发" value={String(repair.tmdbConcurrency)} options={concurrencyOptions}
+              onChange={value => updateRepair({ tmdbConcurrency: Number(value) })} />
+            <StrategySelect label="截图并发" value={String(repair.frameConcurrency)} options={concurrencyOptions}
+              onChange={value => updateRepair({ frameConcurrency: Number(value) })} />
+            <label className="lux-episode-frame">截图冷却时间<output>{repair.frameCooldownSeconds} 秒</output>
+              <input aria-label="截图冷却时间" type="range" min={0} max={60} step={1}
+                value={repair.frameCooldownSeconds} aria-valuetext={repair.frameCooldownSeconds + " 秒"}
+                onChange={event => updateRepair({ frameCooldownSeconds: Number(event.target.value) })} />
+            </label>
+          </div>
+          <p className="lux-library-strategy-help">所有启用 TMDb 自动刮削的库共用这些上限。保存后下一批生效，无需启动全局刮削。每个截图任务完成后独立冷却，设为 0 秒可连续截图。提高并发会增加网盘流量和 CPU 占用。</p>
         </section>
 
         <section className="lux-library-strategy-card">

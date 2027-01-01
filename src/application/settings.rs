@@ -102,8 +102,37 @@ pub(crate) struct MediaStrategySettings {
     #[serde(default = "default_show_metadata_pending")]
     pub(crate) show_metadata_pending: bool,
     pub(crate) apply_scope: String,
+    #[serde(default)]
+    pub(crate) episode_repair: EpisodeRepairSettings,
     pub(crate) images: MediaImageStrategySettings,
     pub(crate) subtitles: MediaSubtitleStrategySettings,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct EpisodeRepairSettings {
+    pub(crate) tmdb_concurrency: u8,
+    pub(crate) frame_concurrency: u8,
+    pub(crate) frame_cooldown_seconds: u8,
+}
+
+impl Default for EpisodeRepairSettings {
+    fn default() -> Self {
+        Self {
+            tmdb_concurrency: 2,
+            frame_concurrency: 1,
+            frame_cooldown_seconds: 3,
+        }
+    }
+}
+
+impl EpisodeRepairSettings {
+    pub(crate) fn is_valid(&self) -> bool {
+        (1..=4).contains(&self.tmdb_concurrency)
+            && (1..=crate::config::MAX_FFMPEG_CONCURRENCY)
+                .contains(&i64::from(self.frame_concurrency))
+            && self.frame_cooldown_seconds <= 60
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -284,6 +313,7 @@ impl Default for MediaStrategySettings {
             metadata_refresh_mode: default_metadata_refresh_mode(),
             show_metadata_pending: true,
             apply_scope: "NEW_CONTENT".to_owned(),
+            episode_repair: EpisodeRepairSettings::default(),
             images: MediaImageStrategySettings {
                 poster: true,
                 backdrop: true,
@@ -1157,6 +1187,7 @@ pub(crate) fn validate_media_strategy(settings: &MediaStrategySettings) -> bool 
             .map(valid_plugin_id)
             .unwrap_or(true)
         && THUMBNAIL_SCRAPING_MODE_KEYS.contains(&settings.images.thumbnail_scraping_mode.as_str())
+        && settings.episode_repair.is_valid()
         && (1..=99).contains(&settings.images.episode_frame_percent)
         && (0..=20).contains(&settings.images.max_backdrop_count)
         && settings.images.variant_cache.is_valid()
@@ -1413,6 +1444,33 @@ mod variant_cache_tests {
             ]
         );
         assert!(parse_plugin_proxy_bypass("   \n ").is_empty());
+    }
+
+    #[test]
+    fn episode_repair_limits_default_and_validate() -> Result<(), serde_json::Error> {
+        let mut value = serde_json::to_value(MediaStrategySettings::default())?;
+        let defaults = value["episodeRepair"].take();
+        assert_eq!(
+            defaults,
+            serde_json::json!({"tmdbConcurrency":2,"frameConcurrency":1,"frameCooldownSeconds":3})
+        );
+        value.as_object_mut().unwrap().remove("episodeRepair");
+        let legacy: MediaStrategySettings = serde_json::from_value(value.clone())?;
+        assert_eq!(serde_json::to_value(legacy.episode_repair)?, defaults);
+        for (tmdb, frames, cooldown, valid) in [
+            (1, 1, 0, true),
+            (4, 4, 60, true),
+            (0, 1, 3, false),
+            (5, 1, 3, false),
+            (1, 0, 3, false),
+            (1, 5, 3, false),
+            (2, 1, 61, false),
+        ] {
+            value["episodeRepair"] = serde_json::json!({"tmdbConcurrency":tmdb, "frameConcurrency":frames, "frameCooldownSeconds":cooldown});
+            let settings: MediaStrategySettings = serde_json::from_value(value.clone())?;
+            assert_eq!(validate_media_strategy(&settings), valid);
+        }
+        Ok(())
     }
 
     #[test]

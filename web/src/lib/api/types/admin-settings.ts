@@ -58,6 +58,11 @@ export type NewUserPermissions = {
 };
 
 export type MediaStrategySettings = {
+  episodeRepair?: {
+    tmdbConcurrency: number;
+    frameConcurrency: number;
+    frameCooldownSeconds: number;
+  };
   metadataLanguage: string;
   imageLanguage: string;
   region: string;

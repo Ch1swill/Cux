@@ -1177,7 +1177,7 @@ describe("AdminLibrariesPage library cards", () => {
     expect(container.textContent).toContain("锁定的 NFO 字段不会被替换");
   });
 
-  it("saves a separate thumbnail source without changing poster selection", async () => {
+  it("saves global episode limits and a separate thumbnail source without changing poster selection", async () => {
     const updateSettings = vi.spyOn(api, "updateAdminSettings").mockResolvedValue({
       resumePlayedPercent: 90,
       resumeMinTicks: 1_200_000_000,
@@ -1209,6 +1209,16 @@ describe("AdminLibrariesPage library cards", () => {
         .find((button) => button.textContent?.includes("高级"))
         ?.click();
     });
+    expect(container.querySelector('[aria-label="TMDb 查询并发"]')?.textContent).toContain("2");
+    expect(container.querySelector('[aria-label="截图并发"]')?.textContent).toContain("1");
+    const cooldown = container.querySelector<HTMLInputElement>('input[aria-label="截图冷却时间"]')!;
+    expect(cooldown.value).toBe("3");
+    await chooseLuxOptionByValue(container, "TMDb 查询并发", "3");
+    await chooseLuxOptionByValue(container, "截图并发", "2");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(cooldown, "0");
+      cooldown.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     await chooseLuxOptionByValue(container, "横版缩略图来源", "SCREENSHOT");
     expect(container.querySelector<HTMLInputElement>('input[aria-label="电影海报"]')?.checked).toBe(true);
     await act(async () => {
@@ -1219,6 +1229,7 @@ describe("AdminLibrariesPage library cards", () => {
 
     expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({
       mediaStrategy: expect.objectContaining({
+        episodeRepair: { tmdbConcurrency: 3, frameConcurrency: 2, frameCooldownSeconds: 0 },
         images: expect.objectContaining({ poster: true, levels: { movie: { artworks: { thumbnail: { sources: ["SCREENSHOT"] } } } } }),
       }),
     }));

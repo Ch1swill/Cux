@@ -2,6 +2,19 @@ import type { ChangelogRelease } from "../types";
 
 export const changelogReleases10: ChangelogRelease[] = [
   {
+    version: "1.0.7",
+    date: "2027-01-02",
+    sections: [
+      {
+        kind: "changed",
+        items: [
+          "单集自动补全会连续处理已到期的任务，空闲时每 30 秒检查一次。重启后自动继续。",
+          "媒体库全局策略可调整 TMDb 查询并发和截图并发，默认分别为 2 和 1。每路截图默认冷却 3 秒，可调为 0–60 秒。",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.0.6",
     date: "2027-01-02",
     sections: [

@@ -5,6 +5,7 @@ use crate::application::{
     episode_frame,
     images::{ImageWriteService, is_fallback_image_source},
     scraper::{ScraperError, ScraperFailureCause, ScraperImageRequest, ScraperMetadata},
+    settings::{EpisodeRepairSettings, read_media_strategy_settings},
 };
 use crate::storage::StorageError;
 
@@ -38,6 +39,7 @@ enum Outcome {
     RateLimited,
     Configuration,
     Waiting,
+    Deferred,
 }
 impl From<ScraperError> for Outcome {
     fn from(error: ScraperError) -> Self {
@@ -91,6 +93,54 @@ fn episode_patch(needs: &Needs, data: &ScraperMetadata) -> Patch {
     }
 }
 
+const IDLE_SECONDS: u64 = 30;
+
+// A batch owns at most eight jobs. Free the lookup slot before queueing for
+// capture so a slow mount never consumes the metadata concurrency budget.
+struct RepairBatch {
+    queries: Semaphore,
+    frames: Arc<Semaphore>,
+    cooldown: Duration,
+}
+
+impl RepairBatch {
+    fn new(settings: EpisodeRepairSettings) -> Self {
+        Self {
+            queries: Semaphore::new(usize::from(settings.tmdb_concurrency)),
+            frames: Arc::new(Semaphore::new(usize::from(settings.frame_concurrency))),
+            cooldown: Duration::from_secs(u64::from(settings.frame_cooldown_seconds)),
+        }
+    }
+
+    fn stop(&self) {
+        self.queries.close();
+        self.frames.close();
+    }
+}
+
+struct FrameAttempt {
+    after: i64,
+    slot: Option<tokio::sync::OwnedSemaphorePermit>,
+}
+
+impl FrameAttempt {
+    fn new(after: i64) -> Self {
+        Self { after, slot: None }
+    }
+
+    async fn cool_down(self, cooldown: Duration, mut shutdown: tokio::sync::watch::Receiver<bool>) {
+        if let Some(_slot) = self.slot
+            && !cooldown.is_zero()
+            && !*shutdown.borrow()
+        {
+            tokio::select! {
+                _ = shutdown.changed() => {},
+                _ = tokio::time::sleep(cooldown) => {}
+            }
+        }
+    }
+}
+
 impl PluginService {
     pub(crate) async fn run_episode_repairs(
         &self,
@@ -98,98 +148,160 @@ impl PluginService {
         mut shutdown: tokio::sync::watch::Receiver<bool>,
     ) {
         let mut cursor = (now() - 60, String::new());
-        let mut delay = 60;
-        loop {
-            tokio::select! {
-                _=shutdown.changed()=>return,
-                _=tokio::time::sleep(Duration::from_secs(delay))=>{}
-            }
-            let at = now();
-            // An index page always advances, even if every title is locked or already complete.
-            match self
-                .database
-                .discover_episode_repairs((cursor.0, &cursor.1))
-                .await
-            {
-                Ok(rows) => {
-                    cursor = if rows.len() == 256 {
-                        rows.last().map(|r| (r.0, r.1.clone())).unwrap_or_default()
-                    } else {
-                        (at - 60, String::new())
-                    };
-                    let ids: Vec<_> = rows
-                        .into_iter()
-                        .filter(|(_, _, title, state)| {
-                            *state == 2
-                                || *state == 1 && (title.trim().is_empty() || placeholder(title))
-                        })
-                        .map(|r| r.1)
-                        .collect();
-                    if self.database.queue_episode_repairs(&ids, at).await.is_err() {
-                        tracing::warn!("could not queue missing episode artwork and text");
-                    }
+        let mut delay = 0;
+        let mut discover_at = Instant::now();
+        while !*shutdown.borrow() {
+            if delay > 0 {
+                tokio::select! {
+                    _ = shutdown.changed() => return,
+                    _ = tokio::time::sleep(Duration::from_secs(delay)) => {}
                 }
-                Err(_) => tracing::warn!("could not check episode index"),
             }
-            delay = 60;
+            delay = IDLE_SECONDS;
+            let at = now();
+            if Instant::now() >= discover_at {
+                discover_at = Instant::now() + Duration::from_secs(IDLE_SECONDS);
+                // An index page always advances, even if every title is locked or already complete.
+                match self
+                    .database
+                    .discover_episode_repairs((cursor.0, &cursor.1))
+                    .await
+                {
+                    Ok(rows) => {
+                        cursor = if rows.len() == 256 {
+                            rows.last().map(|r| (r.0, r.1.clone())).unwrap_or_default()
+                        } else {
+                            (at - 60, String::new())
+                        };
+                        let ids: Vec<_> = rows
+                            .into_iter()
+                            .filter(|(_, _, title, state)| {
+                                *state == 2
+                                    || *state == 1
+                                        && (title.trim().is_empty() || placeholder(title))
+                            })
+                            .map(|r| r.1)
+                            .collect();
+                        if self.database.queue_episode_repairs(&ids, at).await.is_err() {
+                            tracing::warn!("could not queue missing episode artwork and text");
+                        }
+                    }
+                    Err(_) => tracing::warn!("could not check episode index"),
+                }
+            }
             let Ok(batch) = self.database.due_episode_repairs(at).await else {
                 continue;
             };
-            for (id, first, failures, mut frame_after) in batch {
-                if *shutdown.borrow() {
-                    return;
-                }
-                let previous_frame_after = frame_after;
-                let result = self
-                    .repair_episode(&id, &images, &mut frame_after)
-                    .await
-                    .unwrap_or_else(|e| e);
-                let at = now();
-                let mut errors = 0;
-                let next = match result {
-                    Outcome::Done => None,
-                    Outcome::Waiting => Some(at + 6 * HOUR),
-                    Outcome::Missing => Some(next_check(first, at)),
-                    Outcome::Transient => {
-                        errors = (failures + 1).min(7);
-                        Some(at + (300_i64 << errors.saturating_sub(1)).min(6 * HOUR))
+            if batch.is_empty() {
+                continue;
+            }
+            let Ok(strategy) = read_media_strategy_settings(&self.database).await else {
+                continue;
+            };
+            if !strategy.episode_repair.is_valid() {
+                continue;
+            }
+            let limits = Arc::new(RepairBatch::new(strategy.episode_repair));
+            let mut workers = tokio::task::JoinSet::new();
+            for (id, first, failures, frame_after) in batch {
+                let service = self.clone();
+                let images = images.clone();
+                let gate = limits.clone();
+                let stop = shutdown.clone();
+                workers.spawn(async move {
+                    let mut frame = FrameAttempt::new(frame_after);
+                    let result = service
+                        .repair_episode(&id, &images, &gate, &mut frame)
+                        .await
+                        .unwrap_or_else(|e| e);
+                    if matches!(result, Outcome::RateLimited | Outcome::Configuration) {
+                        gate.stop();
                     }
-                    Outcome::RateLimited => {
-                        delay = 900;
-                        Some(at + 900)
+                    let pause = service
+                        .schedule_episode_result(&id, first, failures, frame.after, result)
+                        .await;
+                    // Persist first, then hold only this capture slot through the cooldown.
+                    frame.cool_down(gate.cooldown, stop).await;
+                    pause
+                });
+            }
+            // Wait for every writer before re-selecting due IDs. On shutdown stop
+            // admitting work but let active writes finish before closing SQLite.
+            delay = 0;
+            while !workers.is_empty() {
+                tokio::select! {
+                    _ = shutdown.changed(), if !limits.queries.is_closed() => limits.stop(),
+                    result = workers.join_next() => {
+                        match result {
+                            Some(Ok(pause)) => delay = delay.max(pause),
+                            Some(Err(_)) => {
+                                tracing::warn!("episode repair task stopped unexpectedly");
+                                delay = delay.max(IDLE_SECONDS);
+                            }
+                            None => break,
+                        }
                     }
-                    Outcome::Configuration => {
-                        tracing::warn!(
-                            "episode repair paused: check TMDb plugin availability and credentials"
-                        );
-                        delay = 3600;
-                        Some(at + HOUR)
-                    }
-                };
-                if self
-                    .database
-                    .finish_episode_repair(&id, next, errors, frame_after)
-                    .await
-                    .is_err()
-                {
-                    tracing::warn!("could not update episode repair schedule");
                 }
-                // Limit even a deep backlog to one video read per round.
-                if delay > 60 || previous_frame_after != frame_after {
-                    break;
-                }
-                // Serial dispatch bounds both the plugin rate and concurrent frame decoding.
-                tokio::select! {_=shutdown.changed()=>return,_=tokio::time::sleep(Duration::from_secs(2))=>{}}
             }
         }
+    }
+
+    async fn schedule_episode_result(
+        &self,
+        id: &str,
+        first: i64,
+        failures: i64,
+        frame_after: i64,
+        result: Outcome,
+    ) -> u64 {
+        let mut delay = 0;
+        let at = now();
+        let mut errors = 0;
+        let next = match result {
+            Outcome::Deferred => return 0,
+            Outcome::Done => None,
+            Outcome::Waiting => Some(at + 6 * HOUR),
+            Outcome::Missing => Some(next_check(first, at)),
+            Outcome::Transient => {
+                errors = (failures + 1).min(7);
+                Some(at + (300_i64 << errors.saturating_sub(1)).min(6 * HOUR))
+            }
+            Outcome::RateLimited => {
+                delay = 900;
+                Some(at + 900)
+            }
+            Outcome::Configuration => {
+                tracing::warn!(
+                    "episode repair paused: check TMDb plugin availability and credentials"
+                );
+                delay = 3600;
+                Some(at + HOUR)
+            }
+        };
+        if self
+            .database
+            .finish_episode_repair(id, next, errors, frame_after)
+            .await
+            .is_err()
+        {
+            tracing::warn!("could not update episode repair schedule");
+            delay = delay.max(IDLE_SECONDS);
+        }
+        delay
     }
 
     async fn repair_episode(
         &self,
         id: &str,
         images: &ImageWriteService,
-        frame_after: &mut i64,
+        limits: &RepairBatch,
+        frame: &mut FrameAttempt,
     ) -> Result<Outcome, Outcome> {
+        let query = limits
+            .queries
+            .acquire()
+            .await
+            .map_err(|_| Outcome::Deferred)?;
         let db = &self.database;
         if !db.episode_repair_enabled(id).await? {
             return Ok(Outcome::Waiting);
@@ -317,8 +429,21 @@ impl PluginService {
                 confirmed_empty = url.is_none();
             }
         }
-        if missing && (url.is_some() || screenshot && confirmed_empty && now() >= *frame_after) {
+        if missing && (url.is_some() || screenshot && confirmed_empty && now() >= frame.after) {
+            if url.is_none() {
+                drop(query);
+                frame.slot = Some(
+                    limits
+                        .frames
+                        .clone()
+                        .acquire_owned()
+                        .await
+                        .map_err(|_| Outcome::Deferred)?,
+                );
+            }
             if !db.episode_repair_enabled(id).await?
+                || db.find_item_media_strategy_settings(id).await?
+                    != Some((library.clone(), global.clone()))
                 || images
                     .has_local_image(id, "FANART")
                     .await
@@ -331,7 +456,7 @@ impl PluginService {
                 return Ok(Outcome::Waiting);
             }
             let frame = if url.is_none() {
-                *frame_after = now() + 7 * DAY;
+                frame.after = now() + 7 * DAY;
                 episode_frame::capture(db, id, &self.config_dir, policy.episode_frame_percent).await
             } else {
                 None
@@ -499,9 +624,12 @@ for line in sys.stdin:
         1,
         image::ExtendedColorType::Rgb8,
     )?;
-    let mut after = i64::MAX;
+    let mut after = FrameAttempt::new(i64::MAX);
+    let limits = RepairBatch::new(EpisodeRepairSettings::default());
     assert_eq!(
-        plugins.repair_episode(&item.id, &images, &mut after).await,
+        plugins
+            .repair_episode(&item.id, &images, &limits, &mut after)
+            .await,
         Ok(Outcome::Missing)
     );
     assert_eq!(
@@ -523,7 +651,9 @@ for line in sys.stdin:
         socket.write_all(&jpeg).await.unwrap();
     });
     assert_eq!(
-        plugins.repair_episode(&item.id, &images, &mut after).await,
+        plugins
+            .repair_episode(&item.id, &images, &limits, &mut after)
+            .await,
         Ok(Outcome::Done)
     );
     server.await?;
@@ -545,6 +675,102 @@ for line in sys.stdin:
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn episode_repair_resumes_and_drains_two_batches_before_idle_poll()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use crate::{
+            application::{libraries::LibraryService, scanner::LibraryScanner},
+            config::Config,
+            library::LibraryKind,
+        };
+        let dir = tempfile::tempdir()?;
+        let config = Config {
+            http_addr: "127.0.0.1:8097".parse()?,
+            config_dir: dir.path().join("config"),
+        };
+        let db = crate::storage::Database::connect(&config).await?;
+        let root = dir.path().join("Series");
+        let season = root.join("Fixture/Season 01");
+        fs::create_dir_all(&season).await?;
+        for number in 1..=9 {
+            fs::write(
+                season.join(format!("Fixture.S01E{number:02}.strm")),
+                "https://example.invalid/test.mkv",
+            )
+            .await?;
+        }
+        let libraries = LibraryService::new(db.clone());
+        let library = libraries
+            .create_library_with_scraper(
+                "test",
+                LibraryKind::Series,
+                false,
+                Some("org.lux.tmdb"),
+                true,
+            )
+            .await?;
+        libraries
+            .add_root(library.id, root.to_str().ok_or("bad root")?)
+            .await?;
+        LibraryScanner::new(db.clone())
+            .scan_series_library(library.id)
+            .await?;
+        let ids = db
+            .text_repair_page("", None)
+            .await?
+            .into_iter()
+            .map(|row| row.id)
+            .collect::<Vec<_>>();
+        assert_eq!(ids.len(), 9);
+        db.queue_episode_repairs(&ids, now() - 1).await?;
+        assert_eq!(db.due_episode_repairs(now()).await?.len(), 8);
+        // Missing show IDs defer these jobs without contacting any external service.
+        let images = ImageWriteService::new_with_config_dir(db.clone(), config.config_dir.clone())?;
+        let plugins = PluginService::new_without_login_background_worker_for_test(
+            db.clone(),
+            config.config_dir,
+        );
+        let (shutdown, rx) = tokio::sync::watch::channel(false);
+        let task = tokio::spawn(async move {
+            plugins.run_episode_repairs(images, rx).await;
+        });
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !db.due_episode_repairs(now()).await?.is_empty() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            Ok::<(), StorageError>(())
+        })
+        .await??;
+        shutdown.send_replace(true);
+        tokio::time::timeout(Duration::from_secs(2), task).await??;
+        assert_eq!(db.due_episode_repairs(now() + 7 * HOUR).await?.len(), 8);
+        db.close().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn episode_repair_gates_are_independent_and_cooldown_holds_only_a_frame_slot() {
+        let limits = RepairBatch::new(EpisodeRepairSettings::default());
+        let _query1 = limits.queries.try_acquire().unwrap();
+        let _query2 = limits.queries.try_acquire().unwrap();
+        assert!(limits.queries.try_acquire().is_err());
+        let frame = FrameAttempt {
+            after: 0,
+            slot: Some(limits.frames.clone().try_acquire_owned().unwrap()),
+        };
+        assert!(limits.frames.try_acquire().is_err());
+        let (shutdown, rx) = tokio::sync::watch::channel(false);
+        let wait = tokio::spawn(frame.cool_down(limits.cooldown, rx));
+        tokio::task::yield_now().await;
+        assert!(limits.frames.try_acquire().is_err());
+        shutdown.send_replace(true);
+        wait.await.unwrap();
+        assert!(limits.frames.try_acquire().is_ok());
+        limits.stop();
+        assert!(limits.queries.acquire().await.is_err());
+        assert!(limits.frames.acquire().await.is_err());
+    }
+
     #[test]
     fn episode_frame_percent_uses_the_library_setting_before_global() {
         let library = r#"{"images":{"episodeFramePercent":73}}"#;
