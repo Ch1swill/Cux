@@ -1,11 +1,11 @@
 const SCAN_MANIFEST_DIFF_TRANSACTION_BATCH_SIZE: usize = 500;
 
+#[cfg(all(test, feature = "performance-benchmarks"))]
+use crate::storage::sql_templates::SqlTemplateCache;
 use crate::storage::sql_templates::{
     manifest_filesystem_baselines_by_paths_capacity,
     manifest_filesystem_baselines_by_paths_template,
 };
-#[cfg(all(test, feature = "performance-benchmarks"))]
-use crate::{config::DatabaseBackend, storage::sql_templates::SqlTemplateCache};
 
 use super::*;
 
@@ -114,8 +114,7 @@ impl Database {
     /// lookups probe `(manifest_id, library_root_id, relative_path)` via PK in O(log D) instead of
     /// scanning every directory with `REPLACE`/`LIKE`.
     pub(super) fn manifest_file_parent_directory_sql(&self) -> &'static str {
-        self.select_sql(
-            "CASE WHEN instr(fe.relative_path, '/') = 0 THEN ''
+        "CASE WHEN instr(fe.relative_path, '/') = 0 THEN ''
              ELSE NULLIF(
                  substr(
                      fe.relative_path,
@@ -132,16 +131,7 @@ impl Database {
                      )
                  ),
                  ''
-             ) END",
-            "CASE WHEN strpos(fe.relative_path, '/') = 0 THEN ''
-             ELSE NULLIF(
-                 left(
-                     fe.relative_path,
-                     length(fe.relative_path) - strpos(reverse(fe.relative_path), '/')
-                 ),
-                 ''
-             ) END",
-        )
+             ) END"
     }
 
     pub(crate) async fn scan_manifest_has_uncovered_files(
@@ -218,7 +208,7 @@ impl Database {
             }
         }
 
-        let collation = self.select_sql("BINARY", "\"C\"");
+        let collation = "BINARY";
         let after_path = after_relative_path.unwrap_or_default();
         let unseen_path_predicate = if discovery_format_version == 3 {
             "AND COALESCE(fe.last_seen_generation, '') <> (
@@ -469,20 +459,18 @@ impl Database {
         relative_paths: &[String],
     ) -> Result<HashMap<String, StoredScanManifestFilesystemBaseline>, StorageError> {
         let mut baselines = HashMap::with_capacity(relative_paths.len());
-        for paths in relative_paths.chunks(super::manifest_path_query_chunk_size(self.backend())) {
+        for paths in relative_paths.chunks(super::manifest_path_query_chunk_size()) {
             if paths.is_empty() {
                 continue;
             }
             let template =
-                manifest_filesystem_baselines_by_paths_capacity(self.backend(), paths.len())
-                    .and_then(|capacity| {
-                        manifest_filesystem_baselines_by_paths_template(
-                            &self.filesystem_path_templates,
-                            self.backend(),
-                            capacity,
-                        )
-                        .map(|sql| (capacity, sql))
-                    });
+                manifest_filesystem_baselines_by_paths_capacity(paths.len()).and_then(|capacity| {
+                    manifest_filesystem_baselines_by_paths_template(
+                        &self.filesystem_path_templates,
+                        capacity,
+                    )
+                    .map(|sql| (capacity, sql))
+                });
             let (mut statement, padding_count) = match template {
                 Ok((capacity, sql)) => (
                     self.query(sqlx::AssertSqlSafe(sql)).bind(library_root_id),
@@ -753,14 +741,13 @@ fn manifest_baseline_template_construction_benchmark() {
     use std::{hint::black_box, time::Instant};
 
     let cache = SqlTemplateCache::default();
-    let sqlite = DatabaseBackend::Sqlite;
     let path_count = 257;
     let iterations = 50_000;
-    let capacity = manifest_filesystem_baselines_by_paths_capacity(sqlite, path_count)
+    let capacity = manifest_filesystem_baselines_by_paths_capacity(path_count)
         .expect("valid manifest path count");
     assert_eq!(capacity, 512);
     black_box(
-        manifest_filesystem_baselines_by_paths_template(&cache, sqlite, capacity)
+        manifest_filesystem_baselines_by_paths_template(&cache, capacity)
             .expect("cached manifest baseline template"),
     );
 
@@ -775,10 +762,10 @@ fn manifest_baseline_template_construction_benchmark() {
 
         let started = Instant::now();
         for _ in 0..iterations {
-            let capacity = manifest_filesystem_baselines_by_paths_capacity(sqlite, path_count)
+            let capacity = manifest_filesystem_baselines_by_paths_capacity(path_count)
                 .expect("valid manifest path count");
             black_box(
-                manifest_filesystem_baselines_by_paths_template(&cache, sqlite, capacity)
+                manifest_filesystem_baselines_by_paths_template(&cache, capacity)
                     .expect("cached manifest baseline template"),
             );
         }

@@ -266,6 +266,14 @@ impl TranscodingSettings {
 
 /// Reads the stored policy, falling back to defaults for missing or unusable rows.
 pub(crate) async fn read_transcoding_settings(database: &Database) -> TranscodingSettings {
+    let mut settings = stored_transcoding_settings(database).await;
+    // CUX does not provide a local encoder, including after an upgrade from another edition.
+    settings.enabled = false;
+    settings.hardware_encoder = HARDWARE_ENCODER_NONE.to_owned();
+    settings
+}
+
+pub(crate) async fn stored_transcoding_settings(database: &Database) -> TranscodingSettings {
     let stored = match database.transcoding_settings().await {
         Ok(stored) => stored,
         Err(_) => return TranscodingSettings::default(),
@@ -277,13 +285,7 @@ pub(crate) async fn read_transcoding_settings(database: &Database) -> Transcodin
         .ok()
         .and_then(|settings| settings.normalized().ok())
     {
-        Some(mut settings) => {
-            // Zero-FFmpeg build: server-side FFmpeg transcoding is permanently disabled even when
-            // upgrading from an existing database row that previously had `enabled: true`.
-            settings.enabled = false;
-            settings.hardware_encoder = HARDWARE_ENCODER_NONE.to_owned();
-            settings
-        }
+        Some(settings) => settings,
         None => {
             tracing::warn!("stored transcoding settings are invalid; using defaults");
             TranscodingSettings::default()
@@ -309,8 +311,8 @@ pub(crate) async fn write_transcoding_settings(
 mod tests {
     use super::{
         DEFAULT_HARDWARE_DEVICE, HARDWARE_ENCODER_NONE, HARDWARE_ENCODERS, TranscodingSettings,
-        TranscodingSettingsError, detected_hardware_encoders, read_transcoding_settings, warm_up,
-        write_transcoding_settings,
+        TranscodingSettingsError, detected_hardware_encoders, read_transcoding_settings,
+        stored_transcoding_settings, warm_up, write_transcoding_settings,
     };
     use crate::{config::Config, storage::Database};
 
@@ -463,6 +465,17 @@ mod tests {
             read_transcoding_settings(&database).await,
             TranscodingSettings::default()
         );
+
+        let legacy = TranscodingSettings {
+            enabled: true,
+            hardware_encoder: "h264_videotoolbox".to_owned(),
+            ..TranscodingSettings::default()
+        };
+        write_transcoding_settings(&database, &legacy).await?;
+        assert_eq!(stored_transcoding_settings(&database).await, legacy);
+        let effective = read_transcoding_settings(&database).await;
+        assert!(!effective.enabled);
+        assert_eq!(effective.hardware_encoder, HARDWARE_ENCODER_NONE);
 
         let saved = write_transcoding_settings(
             &database,

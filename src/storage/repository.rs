@@ -164,10 +164,9 @@ mod users;
 mod watch_state_archive;
 pub use watch_state_archive::DetachedStateReconcileWorker;
 
-// A media_sources row uses 11 bind values. Keep each backend's positive-index batches
-// below its parameter limit while allowing PostgreSQL fewer round trips per transaction.
+// Keep the positive index batch within the SQLite bind limit.
 const MANIFEST_POSITIVE_INDEX_INSERT_CHUNK_SIZE: usize = 2_900;
-const POSTGRES_MANIFEST_POSITIVE_INDEX_INSERT_CHUNK_SIZE: usize = 5_000;
+
 const MANIFEST_POSITIVE_INDEX_MAX_BIND_VALUES_PER_ROW: usize = 11;
 const MANIFEST_EXISTING_FILE_UPDATE_SQLITE_CHUNK_SIZE: usize = 1_800;
 
@@ -190,54 +189,24 @@ pub(super) fn record_manifest_storage_stage(
         );
     }
 }
-const MANIFEST_EXISTING_FILE_UPDATE_POSTGRES_CHUNK_SIZE: usize = 3_800;
+
 const MANIFEST_EXISTING_FILE_UPDATE_MAX_BIND_VALUES_PER_ROW: usize = 17;
 const SQLITE_MAX_BIND_PARAMETERS: usize = 32_766;
-const POSTGRES_MAX_BIND_PARAMETERS: usize = 65_535;
+
 // Manifest path queries have at most a handful of fixed binds in addition to each path.
-// Keep a generous safety margin below both backend parameter limits.
+// keep a generous safety margin below the SQLite parameter limit.
 const MANIFEST_PATH_QUERY_SQLITE_CHUNK_SIZE: usize = 2_900;
-const MANIFEST_PATH_QUERY_POSTGRES_CHUNK_SIZE: usize = 5_000;
-// A media_items hierarchy row has 15 bound columns; these sizes stay below each backend limit.
+
+// A media_items hierarchy row has 15 bound columns; these sizes stay below the SQLite bind limit.
 const MEDIA_ITEM_HIERARCHY_SQLITE_CHUNK_SIZE: usize = 2_000;
-const MEDIA_ITEM_HIERARCHY_POSTGRES_CHUNK_SIZE: usize = 4_000;
+
 const MEDIA_ITEM_HIERARCHY_MAX_BIND_VALUES_PER_ROW: usize = 15;
 pub(crate) const MANIFEST_POSTPROCESSING_TARGET_PAGE_SIZE: usize = 32_000;
 
-/// Selects a backend-specific value without scattering per-backend matches across storage modules.
-#[inline]
-pub(in crate::storage) fn select_by_backend<T>(
-    backend: DatabaseBackend,
-    sqlite: T,
-    postgres: T,
-) -> T {
-    match backend {
-        DatabaseBackend::Sqlite => sqlite,
-        DatabaseBackend::Postgres => postgres,
-    }
-}
-
-#[inline]
-pub(in crate::storage) fn is_sqlite_backend(backend: DatabaseBackend) -> bool {
-    select_by_backend(backend, true, false)
-}
-
-#[inline]
-pub(in crate::storage) fn is_postgres_backend(backend: DatabaseBackend) -> bool {
-    select_by_backend(backend, false, true)
-}
-
-pub(crate) fn manifest_positive_index_insert_chunk_size(backend: DatabaseBackend) -> usize {
-    let (chunk_size, max_bind_parameters) = select_by_backend(
-        backend,
-        (
-            MANIFEST_POSITIVE_INDEX_INSERT_CHUNK_SIZE,
-            SQLITE_MAX_BIND_PARAMETERS,
-        ),
-        (
-            POSTGRES_MANIFEST_POSITIVE_INDEX_INSERT_CHUNK_SIZE,
-            POSTGRES_MAX_BIND_PARAMETERS,
-        ),
+pub(crate) fn manifest_positive_index_insert_chunk_size() -> usize {
+    let (chunk_size, max_bind_parameters) = (
+        MANIFEST_POSITIVE_INDEX_INSERT_CHUNK_SIZE,
+        SQLITE_MAX_BIND_PARAMETERS,
     );
     debug_assert!(
         chunk_size <= max_bind_parameters / MANIFEST_POSITIVE_INDEX_MAX_BIND_VALUES_PER_ROW
@@ -245,17 +214,10 @@ pub(crate) fn manifest_positive_index_insert_chunk_size(backend: DatabaseBackend
     chunk_size
 }
 
-pub(crate) fn manifest_existing_file_update_chunk_size(backend: DatabaseBackend) -> usize {
-    let (chunk_size, max_bind_parameters) = select_by_backend(
-        backend,
-        (
-            MANIFEST_EXISTING_FILE_UPDATE_SQLITE_CHUNK_SIZE,
-            SQLITE_MAX_BIND_PARAMETERS,
-        ),
-        (
-            MANIFEST_EXISTING_FILE_UPDATE_POSTGRES_CHUNK_SIZE,
-            POSTGRES_MAX_BIND_PARAMETERS,
-        ),
+pub(crate) fn manifest_existing_file_update_chunk_size() -> usize {
+    let (chunk_size, max_bind_parameters) = (
+        MANIFEST_EXISTING_FILE_UPDATE_SQLITE_CHUNK_SIZE,
+        SQLITE_MAX_BIND_PARAMETERS,
     );
     debug_assert!(
         chunk_size * MANIFEST_EXISTING_FILE_UPDATE_MAX_BIND_VALUES_PER_ROW <= max_bind_parameters
@@ -263,53 +225,34 @@ pub(crate) fn manifest_existing_file_update_chunk_size(backend: DatabaseBackend)
     chunk_size
 }
 
-/// Maximum bind parameters SQLite/PostgreSQL accept for one prepared statement.
-pub(crate) fn max_sql_bind_parameters(backend: DatabaseBackend) -> usize {
-    select_by_backend(
-        backend,
-        SQLITE_MAX_BIND_PARAMETERS,
-        POSTGRES_MAX_BIND_PARAMETERS,
-    )
+/// Maximum bind parameters SQLite accept for one prepared statement.
+pub(crate) fn max_sql_bind_parameters() -> usize {
+    SQLITE_MAX_BIND_PARAMETERS
 }
 
 /// Rows per media-source insert, capped by the backend's bind budget (13 binds per row).
-pub(crate) fn media_source_insert_chunk_size(backend: DatabaseBackend, requested: usize) -> usize {
+pub(crate) fn media_source_insert_chunk_size(requested: usize) -> usize {
     const BIND_VALUES_PER_ROW: usize = 13;
-    (max_sql_bind_parameters(backend) / BIND_VALUES_PER_ROW)
+    (max_sql_bind_parameters() / BIND_VALUES_PER_ROW)
         .min(requested)
         .max(1)
 }
 
-pub(crate) fn manifest_path_query_chunk_size(backend: DatabaseBackend) -> usize {
-    select_by_backend(
-        backend,
-        MANIFEST_PATH_QUERY_SQLITE_CHUNK_SIZE,
-        MANIFEST_PATH_QUERY_POSTGRES_CHUNK_SIZE,
-    )
+pub(crate) fn manifest_path_query_chunk_size() -> usize {
+    MANIFEST_PATH_QUERY_SQLITE_CHUNK_SIZE
 }
 
-pub(crate) fn manifest_seen_filesystem_update_chunk_size(backend: DatabaseBackend) -> usize {
+pub(crate) fn manifest_seen_filesystem_update_chunk_size() -> usize {
     // The SQLite presence path binds seven values per row when filling its
     // temporary table; keep the chunk below SQLite's variable limit instead
     // of assuming three binds per row.
-    select_by_backend(
-        backend,
-        SQLITE_MAX_BIND_PARAMETERS.saturating_sub(2) / 7,
-        MANIFEST_PATH_QUERY_POSTGRES_CHUNK_SIZE,
-    )
+    SQLITE_MAX_BIND_PARAMETERS.saturating_sub(2) / 7
 }
 
-pub(crate) fn media_item_hierarchy_insert_chunk_size(backend: DatabaseBackend) -> usize {
-    let (chunk_size, max_bind_parameters) = select_by_backend(
-        backend,
-        (
-            MEDIA_ITEM_HIERARCHY_SQLITE_CHUNK_SIZE,
-            SQLITE_MAX_BIND_PARAMETERS,
-        ),
-        (
-            MEDIA_ITEM_HIERARCHY_POSTGRES_CHUNK_SIZE,
-            POSTGRES_MAX_BIND_PARAMETERS,
-        ),
+pub(crate) fn media_item_hierarchy_insert_chunk_size() -> usize {
+    let (chunk_size, max_bind_parameters) = (
+        MEDIA_ITEM_HIERARCHY_SQLITE_CHUNK_SIZE,
+        SQLITE_MAX_BIND_PARAMETERS,
     );
     debug_assert!(chunk_size * MEDIA_ITEM_HIERARCHY_MAX_BIND_VALUES_PER_ROW <= max_bind_parameters);
     chunk_size
@@ -339,7 +282,6 @@ use crate::{
 
 // Keep the embedded migrator source coupled to newly added migration files.
 static SQLITE_MIGRATOR: Migrator = sqlx::migrate!("./migrations");
-static POSTGRES_MIGRATOR: Migrator = sqlx::migrate!("./migrations-postgres");
 
 // SQLite migration 0126 used this checksum before the ALTER TABLE default was made compatible
 // with populated databases. Accept only this exact already-applied version; new databases keep
@@ -364,7 +306,7 @@ const SCAN_MANIFEST_DELTA_BATCH_SIZE: usize = 100;
 const RECOMMENDATION_RATING_CACHE_TTL_SECONDS: i64 = 30 * 86_400;
 const DATABASE_POOL_MAX_CONNECTIONS_ENV: &str = "LUX_DB_MAX_CONNECTIONS";
 const SQLITE_DATABASE_POOL_MAX_CONNECTIONS: u32 = 8;
-const POSTGRES_DATABASE_POOL_MAX_CONNECTIONS: u32 = 20;
+
 const MIN_DATABASE_POOL_MAX_CONNECTIONS: u32 = 1;
 const MAX_DATABASE_POOL_MAX_CONNECTIONS: u32 = 100;
 
@@ -488,47 +430,17 @@ fn sqlite_read_after_connect_sql() -> &'static str {
      PRAGMA analysis_limit = 1000;"
 }
 
-fn postgres_after_connect_sql() -> &'static str {
-    "SET TIME ZONE 'UTC';
-     SET application_name = 'lux';
-     SET idle_in_transaction_session_timeout = '60s';
-     SET work_mem = '16MB';
-     SET jit = off;
-     SET max_parallel_workers_per_gather = 1;
-     SET statement_timeout = '1800s'"
-}
-
-fn postgres_read_after_connect_sql() -> &'static str {
-    "SET TIME ZONE 'UTC';
-     SET application_name = 'lux-read';
-     SET idle_in_transaction_session_timeout = '30s';
-     SET work_mem = '16MB';
-     SET jit = off;
-     SET max_parallel_workers_per_gather = 1;
-     SET statement_timeout = '30s';
-     SET default_transaction_read_only = on"
-}
-
 /// Splits the configured total connection budget between the RW pool and an isolated RO pool.
 ///
 /// The sum of RW and RO connections never exceeds `total_max`. When `total_max` is too small to
 /// split safely, `None` signals that `read_pool` shares the primary RW pool.
-fn resolve_database_pool_connection_split(
-    backend: DatabaseBackend,
-    total_max: u32,
-) -> (u32, Option<u32>) {
-    if is_sqlite_backend(backend) {
+fn resolve_database_pool_connection_split(total_max: u32) -> (u32, Option<u32>) {
+    {
         if total_max <= 1 {
             return (1, None);
         }
         let rw = if total_max >= 4 { 2 } else { 1 };
         (rw, Some(total_max - rw))
-    } else {
-        if total_max < 4 {
-            return (total_max.max(1), None);
-        }
-        let ro = total_max / 2;
-        (total_max - ro, Some(ro))
     }
 }
 
@@ -571,9 +483,6 @@ const WAL_TRUNCATE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs
 const WRITE_LOCK_WAIT_LOG_THRESHOLD: Duration = Duration::from_secs(1);
 const DATABASE_POOL_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
 const DATABASE_POOL_MAX_LIFETIME: std::time::Duration = std::time::Duration::from_secs(1800);
-/// Idle PostgreSQL connections older than this are pinged before checkout so half-closed sockets
-/// behind firewalls or server restarts are recycled without paying a ping on every hot acquire.
-const POSTGRES_BEFORE_ACQUIRE_PING_IDLE_THRESHOLD: Duration = Duration::from_secs(30);
 
 /// Acquires one of the process-wide write locks, reporting a wait that stops being negligible.
 ///
@@ -599,10 +508,7 @@ const WRITE_LOCK_HOLD_LOG_THRESHOLD: Duration = Duration::from_secs(1);
 
 impl Drop for WriteLockGuard {
     fn drop(&mut self) {
-        // The guard outlives the caller's transaction, so this runs after the commit: every write
-        // that goes through `acquire_metadata_write_lock` wakes the derived-data consumers without
-        // each write site having to remember to. On PostgreSQL there is no shared lock (the guard
-        // carries none) but the drop still signals.
+        // Signal the outbox consumers when the writer releases the guard after committing.
         if let Some(outbox_signals) = &self.outbox_signals {
             outbox_signals.notify_writers();
         }
@@ -689,34 +595,10 @@ fn database_pool_options(max_connections: u32) -> AnyPoolOptions {
         .test_before_acquire(false)
 }
 
-fn database_pool_options_for_backend(
-    backend: DatabaseBackend,
-    max_connections: u32,
-) -> AnyPoolOptions {
-    let options = database_pool_options(max_connections);
-    if is_postgres_backend(backend) {
-        options.before_acquire(|connection, meta| {
-            Box::pin(async move {
-                if meta.idle_for > POSTGRES_BEFORE_ACQUIRE_PING_IDLE_THRESHOLD {
-                    sqlx::Connection::ping(connection).await?;
-                }
-                Ok(true)
-            })
-        })
-    } else {
-        options
-    }
-}
-
 fn resolve_database_pool_max_connections(
-    backend: DatabaseBackend,
     configured: Option<&str>,
 ) -> Result<u32, DatabaseConfigurationError> {
-    let default = select_by_backend(
-        backend,
-        SQLITE_DATABASE_POOL_MAX_CONNECTIONS,
-        POSTGRES_DATABASE_POOL_MAX_CONNECTIONS,
-    );
+    let default = SQLITE_DATABASE_POOL_MAX_CONNECTIONS;
     let Some(configured) = configured
         .map(str::trim)
         .filter(|configured| !configured.is_empty())
@@ -855,7 +737,12 @@ use sql_adapter::*;
 
 impl Database {
     pub async fn connect(config: &Config) -> Result<Self, StorageError> {
-        Self::connect_with_configuration(config, &DatabaseConfiguration::Sqlite).await
+        let configuration = config
+            .load_explicit_database_configuration()
+            .await
+            .map_err(StorageError::Configuration)?
+            .unwrap_or(DatabaseConfiguration::Sqlite);
+        Self::connect_with_configuration(config, &configuration).await
     }
 
     pub async fn connect_with_configuration(
@@ -874,13 +761,10 @@ impl Database {
         configuration: &DatabaseConfiguration,
         sqlite_synchronous: SqliteSynchronous,
     ) -> Result<Self, StorageError> {
-        configuration
-            .validate()
-            .map_err(StorageError::Configuration)?;
         let backend = configuration.backend();
         let configured_max_connections = std::env::var(DATABASE_POOL_MAX_CONNECTIONS_ENV).ok();
         let pool_max_connections =
-            resolve_database_pool_max_connections(backend, configured_max_connections.as_deref())
+            resolve_database_pool_max_connections(configured_max_connections.as_deref())
                 .map_err(StorageError::Configuration)?;
         fs::create_dir_all(&config.config_dir)
             .await
@@ -889,36 +773,18 @@ impl Database {
                 source,
             })?;
 
-        let path = if is_sqlite_backend(backend) {
-            config.config_dir.join("lux.db")
-        } else {
-            PathBuf::from("external PostgreSQL")
-        };
+        let path = config.config_dir.join("lux.db");
         sqlx::any::install_default_drivers();
         let database_url = match configuration {
             DatabaseConfiguration::Sqlite => format!("sqlite://{}?mode=rwc", path.display()),
-            DatabaseConfiguration::Postgres(_) => configuration
-                .postgres_url()
-                .map_err(StorageError::Configuration)?
-                .ok_or_else(|| {
-                    StorageError::Configuration(DatabaseConfigurationError::Invalid(
-                        "PostgreSQL 连接配置缺失".to_owned(),
-                    ))
-                })?,
         };
-        migration::refuse_empty_database_when_initialized(
-            &config.config_dir,
-            &path,
-            backend,
-            &database_url,
-        )
-        .await?;
+        migration::refuse_empty_database_when_initialized(&config.config_dir, &path).await?;
         let options =
             AnyConnectOptions::from_str(&database_url).map_err(|source| StorageError::Sqlx {
                 path: path.clone(),
                 source,
             })?;
-        let after_connect_sql = if is_sqlite_backend(backend) {
+        let after_connect_sql = {
             // The level is connection state and never stored in the file, so this line is
             // how an A/B run confirms which level the running process applied.
             tracing::info!(
@@ -926,20 +792,14 @@ impl Database {
                 "sqlite connection durability level"
             );
             sqlite_after_connect_sql(sqlite_synchronous)
-        } else {
-            postgres_after_connect_sql().to_owned()
         };
         let (rw_max_connections, read_max_connections) =
-            resolve_database_pool_connection_split(backend, pool_max_connections);
-        let pool = database_pool_options_for_backend(backend, rw_max_connections)
+            resolve_database_pool_connection_split(pool_max_connections);
+        let pool = database_pool_options(rw_max_connections)
             .after_connect(move |connection, _| {
                 // The only interpolated value is the pragma keyword from `SqliteSynchronous`.
                 let after_connect_sql = after_connect_sql.clone();
                 Box::pin(async move {
-                    // Several settings are applied at once, and PostgreSQL rejects a
-                    // multi-statement string on the extended query protocol with
-                    // `cannot insert multiple commands into a prepared statement`. The
-                    // simple query path is the only one that accepts this batch.
                     connection
                         .execute(sqlx::raw_sql(sqlx::AssertSqlSafe(after_connect_sql)))
                         .await?;
@@ -952,7 +812,7 @@ impl Database {
                 path: path.clone(),
                 source,
             })?;
-        if is_sqlite_backend(backend) && sqlite_incremental_auto_vacuum_requested() {
+        if sqlite_incremental_auto_vacuum_requested() {
             reserve_sqlite_incremental_vacuum(&pool)
                 .await
                 .map_err(|source| StorageError::Sqlx {
@@ -961,14 +821,7 @@ impl Database {
                 })?;
         }
 
-        if is_postgres_backend(backend)
-            && let Err(error) = migration::validate_postgres_schema(&pool).await
-        {
-            pool.close().await;
-            return Err(error);
-        }
-
-        let migration_result = if is_sqlite_backend(backend) {
+        let migration_result = {
             match sqlite_has_legacy_timestamp_migration_checksum(&pool).await {
                 Ok(true) => {
                     if let Some(legacy_migrator) = sqlite_migrator_with_legacy_timestamp_checksum()
@@ -981,22 +834,19 @@ impl Database {
                 Ok(false) => SQLITE_MIGRATOR.run(&pool).await,
                 Err(source) => Err(MigrateError::Execute(source)),
             }
-        } else {
-            POSTGRES_MIGRATOR.run(&pool).await
         };
         if let Err(source) = migration_result {
             pool.close().await;
             return Err(StorageError::Migration { path, source });
         }
-        if is_sqlite_backend(backend) {
-            migration::migrate_sqlite_catalog_constraints(&pool, &path).await?;
-        }
-        let server_id = migration::ensure_server_id(&pool, backend)
-            .await
-            .map_err(|source| StorageError::Sqlx {
-                path: path.clone(),
-                source,
-            })?;
+        migration::migrate_sqlite_catalog_constraints(&pool, &path).await?;
+        let server_id =
+            migration::ensure_server_id(&pool)
+                .await
+                .map_err(|source| StorageError::Sqlx {
+                    path: path.clone(),
+                    source,
+                })?;
         // While the wizard still has to pick a database, this one is a placeholder. Recording it
         // would make the database chosen next look like a lost one at the restart setup requires.
         if !config.database_selection_pending().await {
@@ -1007,11 +857,7 @@ impl Database {
         // mode and completed all schema migrations.
         let (read_pool, has_dedicated_read_pool) =
             if let Some(ro_max_connections) = read_max_connections {
-                let read_database_url = if is_sqlite_backend(backend) {
-                    format!("sqlite://{}?mode=ro", path.display())
-                } else {
-                    database_url
-                };
+                let read_database_url = format!("sqlite://{}?mode=ro", path.display());
                 let read_options = match AnyConnectOptions::from_str(&read_database_url) {
                     Ok(options) => options,
                     Err(source) => {
@@ -1019,12 +865,8 @@ impl Database {
                         return Err(StorageError::Sqlx { path, source });
                     }
                 };
-                let read_after_connect_sql = if is_sqlite_backend(backend) {
-                    sqlite_read_after_connect_sql()
-                } else {
-                    postgres_read_after_connect_sql()
-                };
-                match database_pool_options_for_backend(backend, ro_max_connections)
+                let read_after_connect_sql = sqlite_read_after_connect_sql();
+                match database_pool_options(ro_max_connections)
                     .after_connect(move |connection, _| {
                         Box::pin(async move {
                             connection
@@ -1093,32 +935,19 @@ impl Database {
         &self,
     ) -> impl std::future::Future<Output = Option<WriteLockGuard>> {
         let caller = std::panic::Location::caller();
-        let backend = self.backend;
         let lock = self.metadata_write_lock.clone();
         let outbox_signals = Arc::clone(&self.outbox_signals);
         async move {
-            if is_sqlite_backend(backend) {
-                Some(
-                    acquire_write_lock_after(
-                        &lock,
-                        "metadata_write",
-                        WRITE_LOCK_WAIT_LOG_THRESHOLD,
-                        caller,
-                        Some(outbox_signals),
-                    )
-                    .await,
-                )
-            } else {
-                // PostgreSQL needs no shared lock, but the guard still carries the outbox signal:
-                // dropping it after the commit is what wakes the derived-data consumers.
-                Some(WriteLockGuard {
-                    _guard: None,
-                    operation: "metadata_write",
+            Some(
+                acquire_write_lock_after(
+                    &lock,
+                    "metadata_write",
+                    WRITE_LOCK_WAIT_LOG_THRESHOLD,
                     caller,
-                    acquired_at: Instant::now(),
-                    outbox_signals: Some(outbox_signals),
-                })
-            }
+                    Some(outbox_signals),
+                )
+                .await,
+            )
         }
     }
 
@@ -1134,38 +963,23 @@ impl Database {
         operation: &'static str,
     ) -> impl std::future::Future<Output = WriteLockGuard> {
         let caller = std::panic::Location::caller();
-        let backend = self.backend;
         let lock = self.metadata_write_lock.clone();
         async move {
-            if is_sqlite_backend(backend) {
-                acquire_write_lock_after(
-                    &lock,
-                    operation,
-                    WRITE_LOCK_WAIT_LOG_THRESHOLD,
-                    caller,
-                    None,
-                )
-                .await
-            } else {
-                WriteLockGuard {
-                    _guard: None,
-                    operation,
-                    caller,
-                    acquired_at: Instant::now(),
-                    outbox_signals: None,
-                }
-            }
+            acquire_write_lock_after(
+                &lock,
+                operation,
+                WRITE_LOCK_WAIT_LOG_THRESHOLD,
+                caller,
+                None,
+            )
+            .await
         }
     }
 
     async fn begin_immediate_write_transaction(
         &self,
     ) -> Result<sqlx::Transaction<'_, Any>, StorageError> {
-        let transaction = if self.is_sqlite() {
-            self.pool.begin_with("BEGIN IMMEDIATE").await
-        } else {
-            self.pool.begin().await
-        };
+        let transaction = self.pool.begin_with("BEGIN IMMEDIATE").await;
         transaction.map_err(self.sqlx_err())
     }
 
@@ -1206,15 +1020,7 @@ impl Database {
     pub(crate) async fn begin_scan_write_transaction(
         &self,
     ) -> Result<sqlx::Transaction<'_, Any>, StorageError> {
-        let mut transaction = self.begin_immediate_write_transaction().await?;
-        if self.is_postgres() {
-            // Keep the reduced commit durability limited to this rebuildable scan transaction.
-            sqlx::query("SET LOCAL synchronous_commit = off")
-                .execute(&mut *transaction)
-                .await
-                .map_err(self.sqlx_err())?;
-        }
-        Ok(transaction)
+        self.begin_immediate_write_transaction().await
     }
 
     pub(crate) async fn lock_scan_fingerprint_migration_state(
@@ -1249,86 +1055,6 @@ impl Database {
         .await
         .map(|value: i64| value == 0)
         .map_err(self.sqlx_err())
-    }
-
-    pub(crate) async fn lock_media_items_for_update(
-        &self,
-        transaction: &mut sqlx::Transaction<'_, Any>,
-        item_ids: &[String],
-    ) -> Result<(), StorageError> {
-        if !self.is_postgres() || item_ids.is_empty() {
-            return Ok(());
-        }
-        let mut unique_ids = item_ids.to_vec();
-        unique_ids.sort_unstable();
-        unique_ids.dedup();
-        self.fetch_all_by_chunked_ids_in_transaction::<(String,), _>(
-            transaction,
-            &unique_ids,
-            BATCH_INSERT_CHUNK_SIZE,
-            &[],
-            |placeholders| {
-                format!(
-                    "SELECT id FROM media_items
-                     WHERE id IN ({placeholders}) ORDER BY id FOR UPDATE"
-                )
-            },
-        )
-        .await?;
-        Ok(())
-    }
-
-    pub async fn test_configuration(
-        configuration: &DatabaseConfiguration,
-    ) -> Result<(), StorageError> {
-        configuration
-            .validate()
-            .map_err(StorageError::Configuration)?;
-        if is_sqlite_backend(configuration.backend()) {
-            return Ok(());
-        }
-
-        sqlx::any::install_default_drivers();
-        let database_url = configuration
-            .postgres_url()
-            .map_err(StorageError::Configuration)?
-            .ok_or_else(|| {
-                StorageError::Configuration(DatabaseConfigurationError::Invalid(
-                    "PostgreSQL 连接配置缺失".to_owned(),
-                ))
-            })?;
-        let options =
-            AnyConnectOptions::from_str(&database_url).map_err(|source| StorageError::Sqlx {
-                path: PathBuf::from("external PostgreSQL"),
-                source,
-            })?;
-        let pool = database_pool_options_for_backend(configuration.backend(), 1)
-            .after_connect(|connection, _| {
-                Box::pin(async move {
-                    connection
-                        .execute(sqlx::raw_sql(
-                            "SET TIME ZONE 'UTC'; SET application_name = 'lux'",
-                        ))
-                        .await?;
-                    Ok(())
-                })
-            })
-            .connect_with(options)
-            .await
-            .map_err(|source| StorageError::Sqlx {
-                path: PathBuf::from("external PostgreSQL"),
-                source,
-            })?;
-        migration::validate_postgres_schema(&pool).await?;
-        sqlx::query_scalar::<_, i64>("SELECT 1")
-            .fetch_one(&pool)
-            .await
-            .map_err(|source| StorageError::Sqlx {
-                path: PathBuf::from("external PostgreSQL"),
-                source,
-            })?;
-        pool.close().await;
-        Ok(())
     }
 
     pub fn pool(&self) -> &AnyPool {
@@ -1386,61 +1112,16 @@ impl Database {
         self.backend
     }
 
-    #[inline]
-    pub(in crate::storage) fn select_by_backend<T>(&self, sqlite: T, postgres: T) -> T {
-        select_by_backend(self.backend, sqlite, postgres)
-    }
-
-    #[inline]
-    pub(in crate::storage) fn select_sql(
-        &self,
-        sqlite: &'static str,
-        postgres: &'static str,
-    ) -> &'static str {
-        self.select_by_backend(sqlite, postgres)
-    }
-
-    #[inline]
-    pub(in crate::storage) fn is_sqlite(&self) -> bool {
-        is_sqlite_backend(self.backend)
-    }
-
-    #[inline]
-    pub(crate) fn is_postgres(&self) -> bool {
-        is_postgres_backend(self.backend)
-    }
-
     pub(crate) fn health_backend_info(&self) -> (&'static str, &'static str) {
-        self.select_by_backend(("SQLITE", "wal"), ("POSTGRESQL", ""))
-    }
-
-    pub(crate) fn supports_concurrent_writers(&self) -> bool {
-        self.is_postgres()
-    }
-
-    fn for_update_clause(&self) -> &'static str {
-        self.select_sql("", " FOR UPDATE")
-    }
-
-    #[cfg(test)]
-    fn for_update_skip_locked_clause(&self) -> &'static str {
-        self.select_sql("", " FOR UPDATE SKIP LOCKED")
-    }
-
-    fn for_update_of_clause(&self, targets: &str) -> std::borrow::Cow<'static, str> {
-        if self.is_postgres() {
-            std::borrow::Cow::Owned(format!(" FOR UPDATE OF {targets}"))
-        } else {
-            std::borrow::Cow::Borrowed("")
-        }
+        ("SQLITE", "wal")
     }
 
     fn scalar_max_function(&self) -> &'static str {
-        self.select_sql("MAX", "GREATEST")
+        "MAX"
     }
 
     fn scalar_min_function(&self) -> &'static str {
-        self.select_sql("MIN", "LEAST")
+        "MIN"
     }
 
     pub async fn schema_version(&self) -> Result<i64, StorageError> {
@@ -1549,21 +1230,19 @@ impl Database {
         if self.has_dedicated_read_pool {
             self.read_pool.close().await;
         }
-        if self.is_sqlite() {
-            match tokio::time::timeout(
-                WAL_TRUNCATE_TIMEOUT,
-                self.query("PRAGMA wal_checkpoint(TRUNCATE)")
-                    .fetch_optional(&self.pool),
-            )
-            .await
-            {
-                Ok(Ok(_)) => {}
-                Ok(Err(error)) => {
-                    tracing::warn!(%error, "could not truncate the write-ahead log before closing");
-                }
-                Err(_) => {
-                    tracing::warn!("truncating the write-ahead log timed out before closing");
-                }
+        match tokio::time::timeout(
+            WAL_TRUNCATE_TIMEOUT,
+            self.query("PRAGMA wal_checkpoint(TRUNCATE)")
+                .fetch_optional(&self.pool),
+        )
+        .await
+        {
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "could not truncate the write-ahead log before closing");
+            }
+            Err(_) => {
+                tracing::warn!("truncating the write-ahead log timed out before closing");
             }
         }
         self.pool.close().await;
@@ -1841,7 +1520,7 @@ impl Database {
     ) -> sqlx::query::Query<'static, sqlx::Any, sqlx::any::AnyArguments> {
         #[cfg(test)]
         self.query_count.fetch_add(1, AtomicOrdering::Relaxed);
-        let adapted = adapt_sql_for_backend(self.backend, sql);
+        let adapted = sql.into_sql_str();
         maybe_notify_scheduled_tasks_for_sql(&self.outbox_signals, adapted.as_str());
         maybe_invalidate_caches_for_sql(
             &self.library_version,
@@ -1860,7 +1539,7 @@ impl Database {
     {
         #[cfg(test)]
         self.query_count.fetch_add(1, AtomicOrdering::Relaxed);
-        sqlx::query_as(adapt_sql_for_backend(self.backend, sql))
+        sqlx::query_as(sql.into_sql_str())
     }
 
     pub(in crate::storage) fn query_scalar<O>(
@@ -1872,7 +1551,7 @@ impl Database {
     {
         #[cfg(test)]
         self.query_count.fetch_add(1, AtomicOrdering::Relaxed);
-        sqlx::query_scalar(adapt_sql_for_backend(self.backend, sql))
+        sqlx::query_scalar(sql.into_sql_str())
     }
 
     /// Builds a dynamically-shaped statement with `.persistent(false)` so varying-length
@@ -2030,14 +1709,6 @@ fn maybe_notify_scheduled_tasks_for_sql(signals: &OutboxSignals, sql: &str) {
     }
 }
 
-fn adapt_sql_for_backend(backend: DatabaseBackend, sql: impl AdaptSqlText) -> sqlx::SqlStr {
-    if is_sqlite_backend(backend) {
-        // SQLite accepts `?` as-is: the text is never rewritten and never enters the memo.
-        return sql.into_sql_str();
-    }
-    sql.into_postgres_sql()
-}
-
 #[cfg(test)]
 #[path = "repository_tests/mod.rs"]
 mod repository_tests;
@@ -2150,118 +1821,20 @@ mod outbox_lock_tests {
 #[cfg(test)]
 mod pool_and_session_config_tests {
     use super::*;
-    use crate::config::PostgresConnection;
     use crate::storage::test_database;
 
     #[test]
     fn pool_options_disable_unconditional_test_before_acquire() {
         assert!(!database_pool_options(4).get_test_before_acquire());
-        assert!(
-            !database_pool_options_for_backend(DatabaseConfiguration::Sqlite.backend(), 4)
-                .get_test_before_acquire()
-        );
-        let postgres = DatabaseConfiguration::Postgres(PostgresConnection {
-            host: "127.0.0.1".to_owned(),
-            port: 5432,
-            database: "lux".to_owned(),
-            username: "lux".to_owned(),
-            password: "secret".to_owned(),
-            ssl_mode: "disable".to_owned(),
-        });
-        assert!(
-            !database_pool_options_for_backend(postgres.backend(), 4).get_test_before_acquire()
-        );
     }
 
     #[test]
-    fn postgres_after_connect_sql_batches_application_name_with_session_settings() {
-        let sql = postgres_after_connect_sql();
-        for expected in [
-            "SET TIME ZONE 'UTC';",
-            "SET application_name = 'lux';",
-            "SET idle_in_transaction_session_timeout = '60s';",
-            "SET work_mem = '16MB';",
-            "SET jit = off;",
-            "SET max_parallel_workers_per_gather = 1;",
-            "SET statement_timeout = '1800s'",
-        ] {
-            assert!(
-                sql.contains(expected),
-                "postgres_after_connect_sql missing {expected:?}: {sql}"
-            );
-        }
-    }
-
-    #[test]
-    fn postgres_read_after_connect_sql_enforces_interactive_read_only_timeout() {
-        let sql = postgres_read_after_connect_sql();
-        for expected in [
-            "SET TIME ZONE 'UTC';",
-            "SET application_name = 'lux-read';",
-            "SET idle_in_transaction_session_timeout = '30s';",
-            "SET work_mem = '16MB';",
-            "SET jit = off;",
-            "SET max_parallel_workers_per_gather = 1;",
-            "SET statement_timeout = '30s';",
-            "SET default_transaction_read_only = on",
-        ] {
-            assert!(
-                sql.contains(expected),
-                "postgres_read_after_connect_sql missing {expected:?}: {sql}"
-            );
-        }
-    }
-
-    #[test]
-    fn pool_connection_split_stays_within_total_budget_for_both_backends() {
-        let sqlite = DatabaseConfiguration::Sqlite.backend();
-        assert_eq!(resolve_database_pool_connection_split(sqlite, 1), (1, None));
-        assert_eq!(
-            resolve_database_pool_connection_split(sqlite, 2),
-            (1, Some(1))
-        );
-        assert_eq!(
-            resolve_database_pool_connection_split(sqlite, 3),
-            (1, Some(2))
-        );
-        assert_eq!(
-            resolve_database_pool_connection_split(sqlite, 4),
-            (2, Some(2))
-        );
-        assert_eq!(
-            resolve_database_pool_connection_split(sqlite, 8),
-            (2, Some(6))
-        );
-
-        let postgres = DatabaseConfiguration::Postgres(PostgresConnection {
-            host: "127.0.0.1".to_owned(),
-            port: 5432,
-            database: "lux".to_owned(),
-            username: "lux".to_owned(),
-            password: "secret".to_owned(),
-            ssl_mode: "disable".to_owned(),
-        })
-        .backend();
-        assert_eq!(
-            resolve_database_pool_connection_split(postgres, 1),
-            (1, None)
-        );
-        assert_eq!(
-            resolve_database_pool_connection_split(postgres, 3),
-            (3, None)
-        );
-        assert_eq!(
-            resolve_database_pool_connection_split(postgres, 4),
-            (2, Some(2))
-        );
-        assert_eq!(
-            resolve_database_pool_connection_split(postgres, 5),
-            (3, Some(2))
-        );
-        assert_eq!(
-            resolve_database_pool_connection_split(postgres, 20),
-            (10, Some(10))
-        );
+    fn pool_connection_split_stays_within_total_budget() {
+        assert_eq!(resolve_database_pool_connection_split(1), (1, None));
+        assert_eq!(resolve_database_pool_connection_split(2), (1, Some(1)));
+        assert_eq!(resolve_database_pool_connection_split(3), (1, Some(2)));
+        assert_eq!(resolve_database_pool_connection_split(4), (2, Some(2)));
+        assert_eq!(resolve_database_pool_connection_split(8), (2, Some(6)));
     }
 
     #[tokio::test]

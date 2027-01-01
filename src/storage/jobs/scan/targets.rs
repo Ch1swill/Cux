@@ -441,7 +441,7 @@ impl Database {
             return Ok(false);
         }
         let mut changed = false;
-        for paths in relative_paths.chunks(super::manifest_path_query_chunk_size(self.backend())) {
+        for paths in relative_paths.chunks(super::manifest_path_query_chunk_size()) {
             let placeholders = crate::storage::repository::sql_placeholders(paths.len());
             let source_query = format!(
                 "INSERT INTO scan_job_targets (

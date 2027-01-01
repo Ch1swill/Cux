@@ -148,7 +148,7 @@ pub(crate) struct StoredPersonIndexRebuildJob {
 /// Row of the person-index rebuild job projections that decode into
 /// [`StoredPersonIndexRebuildJob`].
 ///
-/// `cancel_requested` stays `i64` because both backends store it as `BIGINT` 0/1.
+/// `cancel_requested` stays `i64` because SQLite stores it as integer 0/1.
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct StoredPersonIndexRebuildJobRow {
     pub(crate) library_id: String,
@@ -389,7 +389,7 @@ pub(crate) struct StoredJobActivityItem {
 
 /// Row of every [`StoredMetadataReidentifyJob`] projection.
 ///
-/// `cancel_requested` stays `i64` because both backends store the flag as `BIGINT` 0/1 and the
+/// `cancel_requested` stays `i64` because SQLite stores the flag as integer 0/1 and the
 /// conversion to `bool` happens in [`stored_metadata_reidentify_job`].
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct StoredMetadataReidentifyJobRow {

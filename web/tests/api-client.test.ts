@@ -956,37 +956,21 @@ describe("LuxApiClient", () => {
     }));
   });
 
-  it("checks and selects the configured database backend with backend snake_case ssl_mode", async () => {
+  it("checks and selects embedded SQLite without connection settings", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const path = String(input);
       expect(path).toMatch(/\/api\/v1\/setup\/database/);
       expect(init?.method).toBe("POST");
       const body = JSON.parse(String(init?.body));
-      expect(body).toMatchObject({
-        backend: "POSTGRESQL",
-        host: "127.0.0.1",
-        port: 5432,
-        database: "lux",
-        username: "lux",
-        ssl_mode: "disable",
-      });
-      expect(body.sslMode).toBeUndefined();
+      expect(body).toEqual({ backend: "SQLITE" });
       return path.endsWith("/test")
-        ? new Response(JSON.stringify({ ok: true, backend: "POSTGRES" }), { status: 200 })
-        : new Response(JSON.stringify({ selected: true, backend: "POSTGRES", restartRequired: true }), { status: 200 });
+        ? new Response(JSON.stringify({ ok: true, backend: "SQLITE" }), { status: 200 })
+        : new Response(JSON.stringify({ selected: true, backend: "SQLITE", restartRequired: false }), { status: 200 });
     });
 
-    const input = {
-      backend: "POSTGRESQL" as const,
-      host: "127.0.0.1",
-      port: 5432,
-      database: "lux",
-      username: "lux",
-      password: "test-only-password",
-      sslMode: "disable" as const,
-    };
+    const input = { backend: "SQLITE" } as const;
     await expect(new LuxApiClient().testDatabase(input)).resolves.toMatchObject({ ok: true });
-    await expect(new LuxApiClient().selectDatabase(input)).resolves.toMatchObject({ restartRequired: true });
+    await expect(new LuxApiClient().selectDatabase(input)).resolves.toMatchObject({ restartRequired: false });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -1025,19 +1009,6 @@ describe("LuxApiClient", () => {
       username: "admin",
       password: "correct password",
     });
-  });
-
-  it("requests a Lux process restart after database setup", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ restarting: true }), { status: 202 }),
-    );
-
-    await expect(new LuxApiClient().restartSetupDatabase()).resolves.toEqual({ restarting: true });
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/setup/database/restart",
-      expect.objectContaining({ method: "POST", credentials: "same-origin" }),
-    );
   });
 
   it("turns the Lux error envelope into a typed error", async () => {

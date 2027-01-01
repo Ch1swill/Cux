@@ -96,7 +96,7 @@ impl Database {
             return Ok(Vec::new());
         }
 
-        let collation = self.select_sql("BINARY", "\"C\"");
+        let collation = "BINARY";
         let mut sources = Vec::new();
         let mut directories_with_direct_sources = std::collections::HashSet::new();
         for directories in referenced_directories.chunks(MAX_SCAN_LOCAL_METADATA_BATCH_SOURCES) {

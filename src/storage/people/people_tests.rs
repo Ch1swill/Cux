@@ -148,42 +148,6 @@ async fn allocating_and_splitting_after_restoring_higher_person_id_skips_occupie
     Ok(())
 }
 
-#[test]
-fn postgres_sequence_sql_is_monotonic_and_uses_non_aborting_conflict_clause() {
-    assert_eq!(
-        ADVANCE_PERSON_ID_SEQUENCE_POSTGRES_SQL
-            .matches("pg_sequence_last_value")
-            .count(),
-        1
-    );
-    assert!(ADVANCE_PERSON_ID_SEQUENCE_POSTGRES_SQL.contains("GREATEST"));
-    assert!(
-        ADVANCE_PERSON_ID_SEQUENCE_POSTGRES_SQL
-            .contains("pg_get_serial_sequence('person_id_sequence', 'id')")
-    );
-    assert!(
-        ADVANCE_PERSON_ID_SEQUENCE_POSTGRES_SQL
-            .contains("THEN setval(state.name::regclass, state.target, true)")
-    );
-    assert!(!ADVANCE_PERSON_ID_SEQUENCE_POSTGRES_SQL.contains(
-        "setval(\n                        pg_get_serial_sequence('person_id_sequence', 'id')"
-    ));
-
-    let rewritten = super::adapt_postgres_sql_uncached(ADVANCE_PERSON_ID_SEQUENCE_POSTGRES_SQL);
-    assert!(rewritten.as_str().contains("GREATEST($1,"));
-    assert!(!rewritten.as_str().contains('?'));
-
-    assert!(ALLOCATE_PERSON_ID_POSTGRES_SQL.contains("ON CONFLICT(id) DO NOTHING RETURNING id"));
-    assert!(
-        ALLOCATE_PERSON_ID_POSTGRES_SQL.contains("INSERT INTO person_id_sequence DEFAULT VALUES")
-    );
-    assert!(PERSON_ID_SEQUENCE_LOCK_POSTGRES_SQL.contains("pg_advisory_xact_lock("));
-    assert_eq!(
-        super::adapt_postgres_sql_uncached(PERSON_ID_SEQUENCE_LOCK_POSTGRES_SQL).as_str(),
-        PERSON_ID_SEQUENCE_LOCK_POSTGRES_SQL
-    );
-}
-
 #[tokio::test]
 async fn choose_preferred_canonical_person_is_read_only_without_write_tx_or_outbox_signal()
 -> Result<(), Box<dyn std::error::Error>> {

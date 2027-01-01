@@ -98,6 +98,12 @@ impl WebPlaybackSessionService {
     pub(crate) async fn transcoding_settings(
         &self,
     ) -> crate::application::transcoding::TranscodingSettings {
+        // Only the explicit Rust builder can supply an executable for integration tests.
+        // Neither a settings row nor an environment variable enables it on the CUX server.
+        if self.hls.has_injected_executable() {
+            return crate::application::transcoding::stored_transcoding_settings(&self.database)
+                .await;
+        }
         crate::application::transcoding::read_transcoding_settings(&self.database).await
     }
 

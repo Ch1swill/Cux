@@ -101,16 +101,6 @@ async fn user_activity_events_migration_runs_from_an_empty_database()
     assert_eq!(target_id, None);
     assert!(occurred_at > 0);
 
-    let postgres_migration =
-        include_str!("../../migrations-postgres/0193_user_activity_events.sql");
-    assert!(postgres_migration.contains("user_id TEXT NOT NULL"));
-    assert!(postgres_migration.contains("actor_user_id TEXT"));
-    assert!(postgres_migration.contains("occurred_at BIGINT NOT NULL"));
-    assert!(postgres_migration.contains("idx_user_activity_events_user_time"));
-    assert!(postgres_migration.contains("idx_user_activity_events_user_type_time"));
-    assert!(postgres_migration.contains("idx_user_activity_events_retention"));
-    assert!(!postgres_migration.contains("REFERENCES users"));
-
     Ok(())
 }
 
@@ -238,12 +228,6 @@ async fn user_invitations_migration_runs_from_an_empty_database()
     .await?;
     assert_eq!(preserved_links, (None, None));
 
-    let postgres_migration = fs::read_to_string("migrations-postgres/0201_user_invitations.sql")?;
-    assert!(postgres_migration.contains("permission_snapshot_json TEXT NOT NULL"));
-    assert!(postgres_migration.contains("ON DELETE SET NULL"));
-    assert!(postgres_migration.contains("ux_user_invitations_pending_email"));
-    assert!(!postgres_migration.contains("token"));
-    assert!(!postgres_migration.contains("password"));
     Ok(())
 }
 
@@ -325,23 +309,6 @@ async fn user_device_inventory_migration_runs_from_an_empty_database()
             .fetch_one(database.pool())
             .await?;
     assert_eq!(cascaded_devices, 0);
-
-    let postgres_migration = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations-postgres/0194_user_devices.sql"),
-    )?;
-    for expected in [
-        "CREATE TABLE user_devices",
-        "REFERENCES users(id) ON DELETE CASCADE",
-        "idx_user_devices_user_activity",
-        "INSERT INTO user_devices",
-        "last_remote_ip",
-    ] {
-        assert!(postgres_migration.contains(expected), "missing {expected}");
-    }
-    assert_eq!(
-        include_str!("../../migrations/0195_web_session_device_id.sql"),
-        include_str!("../../migrations-postgres/0195_web_session_device_id.sql")
-    );
 
     Ok(())
 }
@@ -804,13 +771,6 @@ async fn scan_job_processed_media_storage_is_migrated_from_an_empty_database()
     .await?;
     assert_eq!(job_foreign_key, 1);
 
-    let postgres_migration =
-        include_str!("../../migrations-postgres/0183_scan_job_processed_media.sql");
-    assert!(postgres_migration.contains("processed_media_count BIGINT"));
-    assert!(postgres_migration.contains("scan_job_processed_media_items"));
-    assert!(postgres_migration.contains("ON DELETE CASCADE"));
-    assert!(postgres_migration.contains("UPDATE scan_jobs SET processed_media_count = NULL"));
-
     let libraries = LibraryService::new(database.clone());
     let library = libraries
         .create_library("Progress migration", LibraryKind::Movie, false)
@@ -1030,12 +990,6 @@ async fn user_content_restrictions_migration_runs_from_an_empty_database()
         .await
         .is_err()
     );
-
-    let postgres_migration =
-        include_str!("../../migrations-postgres/0190_user_content_restrictions.sql");
-    assert!(postgres_migration.contains("CREATE TABLE user_content_restrictions"));
-    assert!(postgres_migration.contains("CREATE TABLE user_content_restriction_tags"));
-    assert!(postgres_migration.contains("ON DELETE CASCADE"));
 
     sqlx::query("DELETE FROM users WHERE id = 'content-restriction-user'")
         .execute(database.pool())
@@ -1465,13 +1419,6 @@ async fn user_permission_preset_source_migration_runs_from_an_empty_database()
     .await?;
     assert_eq!(remaining_sources, 0);
 
-    let postgres_migration =
-        fs::read_to_string("migrations-postgres/0188_user_permission_preset_sources.sql")?;
-    assert!(postgres_migration.contains("user_permission_preset_sources"));
-    assert!(postgres_migration.contains("REFERENCES users(id) ON DELETE CASCADE"));
-    assert!(
-        postgres_migration.contains("preset_version BIGINT NOT NULL CHECK (preset_version > 0)")
-    );
     Ok(())
 }
 
@@ -1714,82 +1661,73 @@ struct FillRequestSnapshotRow {
 }
 
 #[test]
-fn migration_versions_are_unique_per_backend() -> Result<(), Box<dyn std::error::Error>> {
-    for directory in ["migrations", "migrations-postgres"] {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(directory);
-        let mut versions = BTreeMap::<i64, Vec<String>>::new();
+fn sqlite_migration_versions_are_unique() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = "migrations";
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(directory);
+    let mut versions = BTreeMap::<i64, Vec<String>>::new();
 
-        for entry in fs::read_dir(path)? {
-            let path = entry?.path();
-            if path.extension() != Some(OsStr::new("sql")) {
-                continue;
-            }
-            let file_name = path
-                .file_name()
-                .and_then(OsStr::to_str)
-                .ok_or("migration filename is not valid UTF-8")?;
-            let version = file_name
-                .split_once('_')
-                .ok_or("migration filename has no version separator")?
-                .0
-                .parse::<i64>()?;
-            versions
-                .entry(version)
-                .or_default()
-                .push(file_name.to_owned());
+    for entry in fs::read_dir(path)? {
+        let path = entry?.path();
+        if path.extension() != Some(OsStr::new("sql")) {
+            continue;
         }
+        let file_name = path
+            .file_name()
+            .and_then(OsStr::to_str)
+            .ok_or("migration filename is not valid UTF-8")?;
+        let version = file_name
+            .split_once('_')
+            .ok_or("migration filename has no version separator")?
+            .0
+            .parse::<i64>()?;
+        versions
+            .entry(version)
+            .or_default()
+            .push(file_name.to_owned());
+    }
 
-        let duplicates: Vec<_> = versions
-            .into_iter()
-            .filter(|(_, files)| files.len() > 1)
-            .collect();
+    let duplicates: Vec<_> = versions
+        .into_iter()
+        .filter(|(_, files)| files.len() > 1)
+        .collect();
+    assert!(
+        duplicates.is_empty(),
+        "{directory} has duplicate migration versions: {duplicates:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn scan_job_file_changes_migration_defines_key_states_and_pending_index()
+-> Result<(), Box<dyn std::error::Error>> {
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let migration =
+        fs::read_to_string(repository.join("migrations/0174_scan_job_file_changes.sql"))?;
+
+    assert!(migration.contains("CREATE TABLE scan_job_file_changes"));
+    assert!(migration.contains("PRIMARY KEY (job_id, library_root_id, relative_path)"));
+    assert!(migration.contains("idx_scan_job_file_changes_pending"));
+    for state in [
+        "ADD", "CHANGE", "REMOVE", "PENDING", "RUNNING", "DONE", "FAILED", "SKIPPED",
+    ] {
         assert!(
-            duplicates.is_empty(),
-            "{directory} has duplicate migration versions: {duplicates:?}"
+            migration.contains(state),
+            "missing {state} in migration: {migration}"
         );
     }
+    assert!(migration.contains("unixepoch()"));
+
     Ok(())
 }
 
 #[test]
-fn scan_job_file_changes_migration_matches_both_backends() -> Result<(), Box<dyn std::error::Error>>
-{
-    let repository = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let sqlite = fs::read_to_string(repository.join("migrations/0174_scan_job_file_changes.sql"))?;
-    let postgres =
-        fs::read_to_string(repository.join("migrations-postgres/0174_scan_job_file_changes.sql"))?;
-
-    for migration in [&sqlite, &postgres] {
-        assert!(migration.contains("CREATE TABLE scan_job_file_changes"));
-        assert!(migration.contains("PRIMARY KEY (job_id, library_root_id, relative_path)"));
-        assert!(migration.contains("idx_scan_job_file_changes_pending"));
-        for state in [
-            "ADD", "CHANGE", "REMOVE", "PENDING", "RUNNING", "DONE", "FAILED", "SKIPPED",
-        ] {
-            assert!(
-                migration.contains(state),
-                "missing {state} in migration: {migration}"
-            );
-        }
-    }
-    assert!(sqlite.contains("unixepoch()"));
-    assert!(postgres.contains("EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)"));
-    assert!(!postgres.contains("unixepoch()"));
-    Ok(())
-}
-
-#[test]
-fn global_collection_reference_reconciliation_index_matches_both_backends()
+fn global_collection_reference_reconciliation_index_covers_pending_movies()
 -> Result<(), Box<dyn std::error::Error>> {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR"));
     let sqlite = fs::read_to_string(
         repository.join("migrations/0175_global_collection_reference_reconciliation_index.sql"),
     )?;
-    let postgres = fs::read_to_string(
-        repository
-            .join("migrations-postgres/0175_global_collection_reference_reconciliation_index.sql"),
-    )?;
-    assert_eq!(sqlite, postgres);
+
     assert!(sqlite.contains("idx_media_items_nfo_collection_reference_pending"));
     assert!(sqlite.contains("item_type = 'MOVIE'"));
     assert!(sqlite.contains("nfo_metadata_json IS NOT NULL"));
@@ -2162,30 +2100,15 @@ async fn sqlite_upgrade_and_missing_transitions_clear_file_fingerprints()
 }
 
 #[test]
-fn postgres_migration_0158_preserves_legacy_media_chapters_version() {
-    let legacy = include_str!("../../migrations-postgres/0158_media_info_chapters.sql");
-    let additive = include_str!(
-        "../../migrations-postgres/0160_scan_local_metadata_backfill_non_retryable_items.sql"
+fn person_index_relation_checksum_migration_is_nullable() {
+    let migration = include_str!("../../migrations/0166_person_index_relation_checksum.sql");
+
+    let normalized = migration.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        normalized
+            .contains("ALTER TABLE person_index_item_state ADD COLUMN relation_checksum TEXT;")
     );
-
-    assert!(legacy.contains("CREATE TABLE media_info_chapters"));
-    assert!(additive.contains("non_retryable_item_ids_json"));
-}
-
-#[test]
-fn person_index_relation_checksum_migration_is_nullable_on_both_backends() {
-    let sqlite = include_str!("../../migrations/0166_person_index_relation_checksum.sql");
-    let postgres =
-        include_str!("../../migrations-postgres/0166_person_index_relation_checksum.sql");
-
-    for migration in [sqlite, postgres] {
-        let normalized = migration.split_whitespace().collect::<Vec<_>>().join(" ");
-        assert!(
-            normalized
-                .contains("ALTER TABLE person_index_item_state ADD COLUMN relation_checksum TEXT;")
-        );
-        assert!(!normalized.contains("relation_checksum TEXT NOT NULL"));
-    }
+    assert!(!normalized.contains("relation_checksum TEXT NOT NULL"));
 }
 
 #[test]
@@ -2193,53 +2116,46 @@ fn metadata_migrations_preserve_historical_version_sequence()
 -> Result<(), Box<dyn std::error::Error>> {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR"));
 
-    for directory in ["migrations", "migrations-postgres"] {
-        let migrations = repository.join(directory);
-        for name in [
-            "0158_media_info_chapters.sql",
-            "0160_scan_local_metadata_backfill_non_retryable_items.sql",
-            "0161_reconcile_cancelled_metadata_job_items.sql",
-            "0162_filesystem_entry_directory_prefix_index.sql",
-            "0163_scan_job_failed_count_index.sql",
-            "0164_metadata_fill_request_snapshots.sql",
-            "0165_metadata_fill_missing_retry_backoff.sql",
-            "0166_person_index_relation_checksum.sql",
-            "0169_metadata_reidentify_dispatch_source.sql",
-        ] {
-            assert!(
-                migrations.join(name).is_file(),
-                "{directory} must preserve the historical migration sequence at {name}"
-            );
-        }
-
-        let chapters = fs::read_to_string(migrations.join("0158_media_info_chapters.sql"))?;
-        let backfill = fs::read_to_string(
-            migrations.join("0160_scan_local_metadata_backfill_non_retryable_items.sql"),
-        )?;
-        let dispatch_source =
-            fs::read_to_string(migrations.join("0169_metadata_reidentify_dispatch_source.sql"))?;
-        assert!(chapters.contains("CREATE TABLE media_info_chapters"));
-        assert!(backfill.contains("non_retryable_item_ids_json"));
-        assert!(dispatch_source.contains("dispatch_source"));
-        assert!(dispatch_source.contains("idx_metadata_reidentify_jobs_automatic_queue"));
+    let directory = "migrations";
+    let migrations = repository.join(directory);
+    for name in [
+        "0158_media_info_chapters.sql",
+        "0160_scan_local_metadata_backfill_non_retryable_items.sql",
+        "0161_reconcile_cancelled_metadata_job_items.sql",
+        "0162_filesystem_entry_directory_prefix_index.sql",
+        "0163_scan_job_failed_count_index.sql",
+        "0164_metadata_fill_request_snapshots.sql",
+        "0165_metadata_fill_missing_retry_backoff.sql",
+        "0166_person_index_relation_checksum.sql",
+        "0169_metadata_reidentify_dispatch_source.sql",
+    ] {
+        assert!(
+            migrations.join(name).is_file(),
+            "{directory} must preserve the historical migration sequence at {name}"
+        );
     }
 
-    let sqlite_retry = fs::read_to_string(
+    let chapters = fs::read_to_string(migrations.join("0158_media_info_chapters.sql"))?;
+    let backfill = fs::read_to_string(
+        migrations.join("0160_scan_local_metadata_backfill_non_retryable_items.sql"),
+    )?;
+    let dispatch_source =
+        fs::read_to_string(migrations.join("0169_metadata_reidentify_dispatch_source.sql"))?;
+    assert!(chapters.contains("CREATE TABLE media_info_chapters"));
+    assert!(backfill.contains("non_retryable_item_ids_json"));
+    assert!(dispatch_source.contains("dispatch_source"));
+    assert!(dispatch_source.contains("idx_metadata_reidentify_jobs_automatic_queue"));
+
+    let migration = fs::read_to_string(
         repository.join("migrations/0165_metadata_fill_missing_retry_backoff.sql"),
     )?;
-    let postgres_retry = fs::read_to_string(
-        repository.join("migrations-postgres/0165_metadata_fill_missing_retry_backoff.sql"),
-    )?;
-    for migration in [&sqlite_retry, &postgres_retry] {
-        assert!(migration.contains("automatic_retry_count"));
-        assert!(migration.contains("automatic_retry_after"));
-        assert!(migration.contains("automatic_retry_consumed"));
-        assert!(migration.contains("metadata_fill_missing_legacy_retry_after"));
-        assert!(migration.contains("+ 300"));
-        assert!(!migration.contains("UPDATE metadata_reidentify_job_items"));
-    }
-    assert!(!postgres_retry.contains("unixepoch()"));
-    assert!(postgres_retry.contains("EXTRACT(EPOCH FROM CURRENT_TIMESTAMP"));
+
+    assert!(migration.contains("automatic_retry_count"));
+    assert!(migration.contains("automatic_retry_after"));
+    assert!(migration.contains("automatic_retry_consumed"));
+    assert!(migration.contains("metadata_fill_missing_legacy_retry_after"));
+    assert!(migration.contains("+ 300"));
+    assert!(!migration.contains("UPDATE metadata_reidentify_job_items"));
 
     Ok(())
 }
@@ -2365,15 +2281,7 @@ fn metadata_migrations_keep_deployed_checksums() -> Result<(), Box<dyn std::erro
             "7f467f8bcf880efea58d07fdd434f3e4bcf0e64671effa68f03c21d359c2460cbc5996ca6ce7cb21ba729e82c62df4ce",
         ),
         (
-            "migrations-postgres/0158_media_info_chapters.sql",
-            "765fd88f82535e66cca0b46bb746f66ca30ecdd75f30886e89b8650d3a9c477ac3b19881f88e11053fda953665f8d969",
-        ),
-        (
             "migrations/0160_scan_local_metadata_backfill_non_retryable_items.sql",
-            "3522909b3fa8daaab26a6acf1fb43bde5f6a79359b670a7dd19b9a406c949976305ae9f691133e9127b702fc8619b786",
-        ),
-        (
-            "migrations-postgres/0160_scan_local_metadata_backfill_non_retryable_items.sql",
             "3522909b3fa8daaab26a6acf1fb43bde5f6a79359b670a7dd19b9a406c949976305ae9f691133e9127b702fc8619b786",
         ),
     ] {
@@ -2395,96 +2303,6 @@ fn historical_media_catalog_migration_keeps_its_original_checksum() {
         format!("{:x}", Sha384::digest(migration.as_bytes())),
         "4c0ce4f36416069631e85e66ad25c6808cf42b9ea60287db68e945e67f32860ab07bf9706dadc5a120fda8eba5bae323"
     );
-}
-
-#[test]
-fn postgres_bootstrap_migration_keeps_its_original_checksum() {
-    let migration = include_str!("../../migrations-postgres/0001_bootstrap.sql");
-
-    assert_eq!(
-        format!("{:x}", Sha384::digest(migration.as_bytes())),
-        "81fb302801af162714b21496d70ca696af6f710145070a1b69b31c229d879806a2e36acd9aca651c0c96867d1bd5d4ca"
-    );
-}
-
-#[test]
-fn postgres_derived_index_refresh_uses_statement_level_triggers() {
-    let migration =
-        include_str!("../../migrations-postgres/0137_statement_derived_index_refresh.sql");
-
-    for trigger in [
-        "media_items_search_ai",
-        "media_items_search_au",
-        "media_items_search_ad",
-        "item_aliases_search_ai",
-        "item_aliases_search_au",
-        "item_aliases_search_ad",
-        "media_sources_availability_ai",
-        "media_sources_availability_au",
-        "media_sources_availability_ad",
-        "filesystem_entries_availability_au",
-    ] {
-        assert!(
-            migration.contains(&format!("DROP TRIGGER IF EXISTS {trigger}")),
-            "migration must replace the row trigger {trigger}"
-        );
-    }
-
-    assert!(migration.contains("FOR EACH STATEMENT"));
-    assert!(!migration.contains("FOR EACH ROW"));
-    assert!(migration.contains("REFERENCING NEW TABLE"));
-}
-
-#[test]
-fn postgres_provider_index_refresh_uses_statement_level_triggers() {
-    let migration =
-        include_str!("../../migrations-postgres/0141_statement_provider_index_refresh.sql");
-
-    for trigger in ["media_item_provider_ids_ai", "media_item_provider_ids_au"] {
-        assert!(
-            migration.contains(&format!("DROP TRIGGER IF EXISTS {trigger}")),
-            "migration must replace the row trigger {trigger}"
-        );
-    }
-
-    assert!(migration.contains("FOR EACH STATEMENT"));
-    assert!(!migration.contains("FOR EACH ROW"));
-    assert!(migration.contains("REFERENCING NEW TABLE"));
-}
-
-#[test]
-fn postgres_media_search_refresh_owns_provider_index_refresh() {
-    let migration =
-        include_str!("../../migrations-postgres/0143_merge_provider_refresh_into_media_search.sql");
-
-    assert!(migration.contains("lux_refresh_media_search_items_insert_stmt"));
-    assert!(migration.contains("lux_refresh_media_search_items_update_stmt"));
-    assert!(migration.contains("INSERT INTO media_item_provider_ids"));
-    assert!(migration.contains("DELETE FROM media_item_provider_ids"));
-    assert!(migration.contains("DROP TRIGGER IF EXISTS media_item_provider_ids_ai"));
-    assert!(migration.contains("DROP TRIGGER IF EXISTS media_item_provider_ids_au"));
-    assert!(migration.contains("DROP INDEX IF EXISTS idx_media_search_title"));
-    assert!(migration.contains("DROP INDEX IF EXISTS idx_media_search_sort_title"));
-    assert!(!migration.contains("CREATE TRIGGER media_item_provider_ids_ai"));
-    assert!(!migration.contains("CREATE TRIGGER media_item_provider_ids_au"));
-    assert!(!migration.contains("FOR EACH ROW"));
-    assert!(migration.contains("FROM new_rows"));
-    assert!(migration.contains("USING old_rows"));
-    assert!(migration.contains("JOIN old_rows o"));
-    assert!(migration.contains("n.title IS DISTINCT FROM o.title"));
-    assert!(migration.contains("existing.item_id IS NULL"));
-}
-
-#[test]
-fn postgres_provider_insert_refresh_filters_empty_provider_documents() {
-    let migration =
-        include_str!("../../migrations-postgres/0146_skip_empty_provider_index_expansion.sql");
-
-    assert!(migration.contains("WITH provider_rows AS MATERIALIZED"));
-    assert!(migration.contains("WHERE n.provider_ids_json IS NOT NULL"));
-    assert!(migration.contains("AND n.provider_ids_json <> '{}'"));
-    assert!(migration.contains("FROM provider_rows n"));
-    assert!(migration.contains("json_each_text(n.provider_ids_json::json)"));
 }
 
 #[test]
@@ -2723,113 +2541,6 @@ async fn sqlite_media_search_rowid_map_upgrade_preserves_existing_rows()
         assert_eq!(matches, 1, "search field {term:?} was not preserved");
     }
     pool.close().await;
-    Ok(())
-}
-
-#[test]
-fn postgres_media_search_refresh_does_not_rescan_aliases_per_item() {
-    let migration =
-        include_str!("../../migrations-postgres/0138_avoid_alias_rescan_on_media_item_refresh.sql");
-
-    assert!(migration.contains("lux_refresh_media_search_items_insert_stmt"));
-    assert!(migration.contains("           ''"));
-    assert!(migration.contains("LEFT JOIN media_search existing"));
-    assert!(!migration.contains("FROM item_aliases"));
-}
-
-#[test]
-fn postgres_media_source_insert_refresh_only_promotes_unavailable_items() {
-    let migration = include_str!(
-        "../../migrations-postgres/0139_promote_media_availability_on_source_insert.sql"
-    );
-
-    assert!(migration.contains("SET has_available_source = 1"));
-    assert!(migration.contains("has_available_source = 0"));
-    assert!(migration.contains("JOIN filesystem_entries"));
-    assert!(!migration.contains("CASE WHEN EXISTS"));
-}
-
-#[test]
-fn postgres_media_source_insert_filters_available_items_before_filesystem_lookup() {
-    let migration =
-        include_str!("../../migrations-postgres/0142_filter_available_source_promotions.sql");
-
-    assert!(migration.contains("JOIN media_items candidate"));
-    assert!(migration.contains("candidate.has_available_source = 0"));
-    assert!(migration.contains("JOIN filesystem_entries entry"));
-}
-
-#[test]
-fn postgres_media_search_insert_refresh_avoids_redundant_upsert() {
-    let migration = include_str!(
-        "../../migrations-postgres/0140_media_search_insert_without_conflict_probe.sql"
-    );
-
-    assert!(migration.contains("INSERT INTO media_search"));
-    assert!(migration.contains("lux_refresh_media_search_items_insert_stmt"));
-    assert!(!migration.contains("ON CONFLICT"));
-}
-
-#[test]
-fn postgres_media_search_drops_the_trigger_redundant_item_foreign_key() {
-    let migration = include_str!("../../migrations-postgres/0147_drop_media_search_item_fk.sql");
-
-    assert!(migration.contains("ALTER TABLE media_search"));
-    assert!(migration.contains("DROP CONSTRAINT IF EXISTS media_search_item_id_fkey"));
-}
-
-#[tokio::test]
-async fn postgres_scan_job_migration_allows_one_active_job_per_type()
--> Result<(), Box<dyn std::error::Error>> {
-    let pool = sqlx::SqlitePool::connect(":memory:").await?;
-    sqlx::query(
-        "CREATE TABLE scan_jobs (
-            id TEXT PRIMARY KEY,
-            library_id TEXT NOT NULL,
-            job_type TEXT NOT NULL,
-            status TEXT NOT NULL
-        )",
-    )
-    .execute(&pool)
-    .await?;
-    sqlx::query(
-        "CREATE UNIQUE INDEX idx_scan_jobs_one_active
-         ON scan_jobs(library_id)
-         WHERE status IN ('PENDING', 'RUNNING')",
-    )
-    .execute(&pool)
-    .await?;
-
-    for statement in include_str!("../../migrations-postgres/0109_scan_job_active_by_type.sql")
-        .split(';')
-        .map(str::trim)
-        .filter(|statement| !statement.is_empty())
-    {
-        sqlx::query(statement).execute(&pool).await?;
-    }
-
-    sqlx::query(
-        "INSERT INTO scan_jobs (id, library_id, job_type, status)
-         VALUES ('full', 'library', 'RECONCILE_LIBRARY', 'RUNNING'),
-                ('incremental', 'library', 'INCREMENTAL_SCAN', 'PENDING')",
-    )
-    .execute(&pool)
-    .await?;
-    let active_jobs: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM scan_jobs
-         WHERE library_id = 'library' AND status IN ('PENDING', 'RUNNING')",
-    )
-    .fetch_one(&pool)
-    .await?;
-    assert_eq!(active_jobs, 2);
-
-    let duplicate_incremental = sqlx::query(
-        "INSERT INTO scan_jobs (id, library_id, job_type, status)
-         VALUES ('incremental-2', 'library', 'INCREMENTAL_SCAN', 'RUNNING')",
-    )
-    .execute(&pool)
-    .await;
-    assert!(duplicate_incremental.is_err());
     Ok(())
 }
 
@@ -4462,160 +4173,6 @@ async fn full_scan_manifest_upgrade_preserves_existing_scan_data()
     .await?;
     assert_eq!(resume_state_column, 1);
 
-    pool.close().await;
-    Ok(())
-}
-
-#[tokio::test]
-async fn postgres_manifest_migration_uses_only_supported_schema_constructs()
--> Result<(), Box<dyn std::error::Error>> {
-    let postgres_migration = include_str!("../../migrations-postgres/0128_full_scan_manifest.sql");
-    for forbidden in ["COPY ", "UPDATE ", "FOR UPDATE", "TEMP TABLE"] {
-        assert!(
-            !postgres_migration.contains(forbidden),
-            "manifest migration contains unsupported core SQL construct {forbidden}"
-        );
-    }
-
-    let sqlite_compatible_migration = postgres_migration
-        .replace("BYTEA", "BLOB")
-        .replace("BIGINT", "INTEGER")
-        .replace(
-            "DEFAULT (EXTRACT(EPOCH FROM NOW())::INTEGER)",
-            "DEFAULT (unixepoch())",
-        );
-    let postgres_device_migration =
-        include_str!("../../migrations-postgres/0130_scan_manifest_entry_device.sql");
-    assert!(!postgres_device_migration.contains("BIGSERIAL"));
-    let postgres_resume_state_migration =
-        include_str!("../../migrations-postgres/0131_scan_manifest_resume_state.sql");
-    assert!(!postgres_resume_state_migration.contains("BIGSERIAL"));
-    let postgres_streamed_manifest_migration =
-        include_str!("../../migrations-postgres/0132_streamed_manifest_indexing.sql");
-    assert!(!postgres_streamed_manifest_migration.contains("BIGSERIAL"));
-    let postgres_availability_migration = include_str!(
-        "../../migrations-postgres/0133_skip_redundant_source_availability_update.sql"
-    );
-    assert!(postgres_availability_migration.contains("has_available_source = 0"));
-    assert_eq!(
-        include_str!("../../migrations-postgres/0134_drop_redundant_manifest_entry_index.sql"),
-        include_str!("../../migrations/0134_drop_redundant_manifest_entry_index.sql")
-    );
-    let postgres_seen_paths_migration =
-        include_str!("../../migrations-postgres/0135_manifest_discovery_format_and_seen_paths.sql");
-    assert_eq!(
-        postgres_seen_paths_migration.replace("BIGINT", "INTEGER"),
-        include_str!("../../migrations/0135_manifest_discovery_format_and_seen_paths.sql")
-    );
-    let postgres_target_checkpoint_migration = include_str!(
-        "../../migrations-postgres/0136_manifest_postprocessing_target_checkpoint.sql"
-    );
-    assert_eq!(
-        postgres_target_checkpoint_migration.replace("BIGINT", "INTEGER"),
-        include_str!("../../migrations/0136_manifest_postprocessing_target_checkpoint.sql")
-    );
-    let temp_dir = tempfile::tempdir()?;
-    let migration_dir = temp_dir.path().join("migrations");
-    fs::create_dir(&migration_dir)?;
-    let pool = sqlx::sqlite::SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await?;
-    sqlx::query("CREATE TABLE libraries (id TEXT PRIMARY KEY)")
-        .execute(&pool)
-        .await?;
-    sqlx::query("CREATE TABLE library_roots (id TEXT PRIMARY KEY)")
-        .execute(&pool)
-        .await?;
-    sqlx::query("CREATE TABLE scan_jobs (id TEXT PRIMARY KEY)")
-        .execute(&pool)
-        .await?;
-    fs::write(
-        migration_dir.join("0128_full_scan_manifest.sql"),
-        sqlite_compatible_migration,
-    )?;
-    sqlx::migrate::Migrator::new(migration_dir.clone())
-        .await?
-        .run(&pool)
-        .await?;
-
-    sqlx::query("INSERT INTO libraries (id) VALUES ('library')")
-        .execute(&pool)
-        .await?;
-    sqlx::query("INSERT INTO library_roots (id) VALUES ('root')")
-        .execute(&pool)
-        .await?;
-    sqlx::query("INSERT INTO scan_jobs (id) VALUES ('job')")
-        .execute(&pool)
-        .await?;
-    sqlx::query(
-        "INSERT INTO scan_manifests (id, job_id, library_id, state)
-         VALUES ('manifest', 'job', 'library', 'DISCOVERING')",
-    )
-    .execute(&pool)
-    .await?;
-    sqlx::query(
-        "INSERT INTO scan_manifest_roots (manifest_id, library_root_id, state)
-         VALUES ('manifest', 'root', 'COMPLETE')",
-    )
-    .execute(&pool)
-    .await?;
-    sqlx::query(
-        "INSERT INTO scan_manifest_entries (
-             manifest_id, library_root_id, relative_path, observation_sequence,
-             entry_kind, size, modified_at, inode, fingerprint
-         ) VALUES ('manifest', 'root', 'movie.mkv', 1, 'FILE', 987, 100, 42, X'010203')",
-    )
-    .execute(&pool)
-    .await?;
-
-    fs::write(
-        migration_dir.join("0130_scan_manifest_entry_device.sql"),
-        postgres_device_migration.replace("BIGINT", "INTEGER"),
-    )?;
-    fs::write(
-        migration_dir.join("0131_scan_manifest_resume_state.sql"),
-        postgres_resume_state_migration,
-    )?;
-    fs::write(
-        migration_dir.join("0132_streamed_manifest_indexing.sql"),
-        postgres_streamed_manifest_migration.replace("BIGINT", "INTEGER"),
-    )?;
-    sqlx::migrate::Migrator::new(migration_dir)
-        .await?
-        .run(&pool)
-        .await?;
-    let tables: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'
-         AND name IN (
-             'scan_manifests', 'scan_manifest_roots', 'scan_manifest_directories',
-             'scan_manifest_entries', 'scan_manifest_deltas'
-         )",
-    )
-    .fetch_one(&pool)
-    .await?;
-    assert_eq!(tables, 5);
-    let device_column: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM pragma_table_info('scan_manifest_entries')
-         WHERE name = 'device'",
-    )
-    .fetch_one(&pool)
-    .await?;
-    assert_eq!(device_column, 1);
-    let resume_state_column: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM pragma_table_info('scan_manifests')
-         WHERE name = 'resume_state'",
-    )
-    .fetch_one(&pool)
-    .await?;
-    assert_eq!(resume_state_column, 1);
-    let manifest_entry: (i64, i64, Option<i64>) = sqlx::query_as(
-        "SELECT size, inode, device FROM scan_manifest_entries
-         WHERE manifest_id = 'manifest' AND relative_path = 'movie.mkv'",
-    )
-    .fetch_one(&pool)
-    .await?;
-    assert_eq!(manifest_entry, (987, 42, None));
     pool.close().await;
     Ok(())
 }

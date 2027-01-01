@@ -181,10 +181,7 @@ impl Database {
     /// `known_policy` comes from the same request (resource authorization reads it to check the
     /// HLS tier). SQLite opens this transaction with `BEGIN IMMEDIATE`, which already serializes
     /// every writer, so reusing that snapshot cannot let two reservations pass one limit together
-    /// and the `users` row does not have to be read again. PostgreSQL opens a plain
-    /// `READ COMMITTED` transaction where the `FOR UPDATE` lock on that row is the only thing that
-    /// serializes concurrent reservations for one user, so the row is still read there and the
-    /// values it returns decide the admission.
+    /// and the `users` row does not have to be read again.
     pub(crate) async fn reserve_playback_admission(
         &self,
         user_id: &str,
@@ -193,15 +190,12 @@ impl Database {
         known_policy: Option<&crate::storage::UserPlaybackPolicy>,
     ) -> Result<Option<PlaybackAdmissionResult>, StorageError> {
         let mut transaction = self.begin_playback_admission_transaction().await?;
-        let row_lock = self.for_update_clause();
-        let known_policy = known_policy.copied().filter(|_| row_lock.is_empty());
+        let known_policy = known_policy.copied();
         let policy = match known_policy {
             Some(policy) => (policy.can_play, policy.max_simultaneous_playbacks),
             None => {
-                let policy_query = self.select_sql(
-                    "SELECT can_play, max_simultaneous_playbacks FROM users WHERE id = ?",
-                    "SELECT can_play, max_simultaneous_playbacks FROM users WHERE id = ? FOR UPDATE",
-                );
+                let policy_query =
+                    "SELECT can_play, max_simultaneous_playbacks FROM users WHERE id = ?";
                 let policy = self
                     .query_as::<PlaybackPolicyRow>(policy_query)
                     .bind(user_id)
@@ -383,16 +377,10 @@ impl Database {
         now: i64,
         renew_after: i64,
     ) -> Result<bool, StorageError> {
-        let query = self.select_sql(
-            "UPDATE playback_admissions
+        let query = "UPDATE playback_admissions
              SET last_seen_at = MAX(last_seen_at, ?)
              WHERE user_id = ? AND play_session_id = ? AND state = 'ACTIVE'
-               AND last_seen_at > ?",
-            "UPDATE playback_admissions
-             SET last_seen_at = GREATEST(last_seen_at, ?)
-             WHERE user_id = ? AND play_session_id = ? AND state = 'ACTIVE'
-               AND last_seen_at > ?",
-        );
+               AND last_seen_at > ?";
         self.query(query)
             .bind(now.max(0))
             .bind(user_id)
@@ -411,14 +399,9 @@ impl Database {
         play_session_id: &str,
         now: i64,
     ) -> Result<bool, StorageError> {
-        let query = self.select_sql(
-            "UPDATE playback_admissions
+        let query = "UPDATE playback_admissions
              SET state = 'RELEASED', last_seen_at = MAX(last_seen_at, ?)
-             WHERE user_id = ? AND play_session_id = ? AND state = 'ACTIVE'",
-            "UPDATE playback_admissions
-             SET state = 'RELEASED', last_seen_at = GREATEST(last_seen_at, ?)
-             WHERE user_id = ? AND play_session_id = ? AND state = 'ACTIVE'",
-        );
+             WHERE user_id = ? AND play_session_id = ? AND state = 'ACTIVE'";
         self.query(query)
             .bind(now.max(0))
             .bind(user_id)
@@ -614,17 +597,13 @@ impl Database {
             };
         }
         const PLAYBACK_SESSION_UPSERT_SQLITE: &str = playback_session_upsert_sql!("MAX");
-        const PLAYBACK_SESSION_UPSERT_POSTGRES: &str = playback_session_upsert_sql!("GREATEST");
+
         const RENEW_ADMISSION_SQLITE: &str = "UPDATE playback_admissions
              SET last_seen_at = MAX(last_seen_at, unixepoch())
              WHERE user_id = ? AND play_session_id = ? AND state = 'ACTIVE'
                AND last_seen_at > unixepoch() - ?";
-        const RENEW_ADMISSION_POSTGRES: &str = "UPDATE playback_admissions
-             SET last_seen_at = GREATEST(last_seen_at, unixepoch())
-             WHERE user_id = ? AND play_session_id = ? AND state = 'ACTIVE'
-               AND last_seen_at > unixepoch() - ?";
+
         const USER_ITEM_STATE_UPSERT_SQLITE: &str = user_item_state_upsert_sql!("MAX");
-        const USER_ITEM_STATE_UPSERT_POSTGRES: &str = user_item_state_upsert_sql!("GREATEST");
 
         let mut transaction = self.pool.begin().await.map_err(self.sqlx_err())?;
         let auto_played = event.duration_ticks.is_some_and(|duration_ticks| {
@@ -634,10 +613,7 @@ impl Database {
                 event.played_percent,
             )
         });
-        let playback_session_query = self.select_sql(
-            PLAYBACK_SESSION_UPSERT_SQLITE,
-            PLAYBACK_SESSION_UPSERT_POSTGRES,
-        );
+        let playback_session_query = PLAYBACK_SESSION_UPSERT_SQLITE;
         self.query(playback_session_query)
             .bind(Uuid::now_v7().to_string())
             .bind(event.user_id)
@@ -658,7 +634,7 @@ impl Database {
             .await
             .map_err(self.sqlx_err())?;
         if event.renew_admission {
-            let renew_query = self.select_sql(RENEW_ADMISSION_SQLITE, RENEW_ADMISSION_POSTGRES);
+            let renew_query = RENEW_ADMISSION_SQLITE;
             self.query(renew_query)
                 .bind(event.user_id)
                 .bind(event.play_session_id)
@@ -667,10 +643,7 @@ impl Database {
                 .await
                 .map_err(self.sqlx_err())?;
         }
-        let user_item_state_query = self.select_sql(
-            USER_ITEM_STATE_UPSERT_SQLITE,
-            USER_ITEM_STATE_UPSERT_POSTGRES,
-        );
+        let user_item_state_query = USER_ITEM_STATE_UPSERT_SQLITE;
         let persisted_session = self
             .query_as::<PlaySessionPointerRow>(user_item_state_query)
             .bind(event.user_id)

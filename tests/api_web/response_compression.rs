@@ -23,6 +23,14 @@ async fn json_responses_are_gzipped_only_when_requested() -> Result<(), Box<dyn 
     let setup = SetupService::new(database.clone())?;
     setup.complete("Admin", "Admin", "correct password").await?;
     let auth = WebAuthService::new(database.clone())?;
+    // Ensure the JSON body exceeds the compression threshold even on a fresh install.
+    luxd::application::libraries::LibraryService::new(database.clone())
+        .create_library(
+            "Compression test library",
+            luxd::library::LibraryKind::Movie,
+            false,
+        )
+        .await?;
     let emby_auth = EmbyAuthService::new(database.clone())?;
     let app = app_with_state(AppState::ready(
         config,
@@ -35,7 +43,9 @@ async fn json_responses_are_gzipped_only_when_requested() -> Result<(), Box<dyn 
     let address = listener.local_addr()?;
     let server = tokio::spawn(async move { axum::serve(listener, app).await });
     let base_url = format!("http://{address}");
-    let client = reqwest::Client::builder().no_proxy().build()?;
+    // Observe wire headers. Workspace features can otherwise make reqwest decode gzip
+    // automatically and remove Content-Encoding before the assertions below.
+    let client = reqwest::Client::builder().no_proxy().no_gzip().build()?;
 
     let login = client
         .post(format!("{base_url}/api/v1/auth/login"))
@@ -84,6 +94,10 @@ async fn json_responses_are_gzipped_only_when_requested() -> Result<(), Box<dyn 
         "without Accept-Encoding the body must stay identity encoded"
     );
     let identity_body = identity.bytes().await?;
+    assert!(
+        identity_body.len() >= 100,
+        "fixture must reach the compression threshold"
+    );
     let identity_json: Value = serde_json::from_slice(&identity_body)?;
     assert!(identity_json["libraries"].is_array());
 

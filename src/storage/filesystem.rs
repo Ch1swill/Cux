@@ -107,15 +107,13 @@ impl Database {
             if chunk.is_empty() {
                 continue;
             }
-            let template = filesystem_entries_by_paths_capacity(self.backend, chunk.len())
-                .and_then(|capacity| {
-                    filesystem_entry_records_by_paths_template(
-                        &self.filesystem_path_templates,
-                        self.backend,
-                        capacity,
-                    )
-                    .map(|sql| (capacity, sql))
-                });
+            let template = filesystem_entries_by_paths_capacity(chunk.len()).and_then(|capacity| {
+                filesystem_entry_records_by_paths_template(
+                    &self.filesystem_path_templates,
+                    capacity,
+                )
+                .map(|sql| (capacity, sql))
+            });
             let (mut statement, padding_count) = match template {
                 Ok((capacity, sql)) => (
                     self.query(sqlx::AssertSqlSafe(sql)).bind(library_root_id),
@@ -672,12 +670,11 @@ fn filesystem_path_template_construction_benchmark() {
     use std::{hint::black_box, time::Instant};
 
     let cache = SqlTemplateCache::default();
-    let sqlite = DatabaseBackend::Sqlite;
     let path_count = 127;
-    let capacity = filesystem_entries_by_paths_capacity(sqlite, path_count)
-        .expect("valid filesystem path count");
+    let capacity =
+        filesystem_entries_by_paths_capacity(path_count).expect("valid filesystem path count");
     assert_eq!(capacity, 128);
-    let cached = filesystem_entry_records_by_paths_template(&cache, sqlite, capacity)
+    let cached = filesystem_entry_records_by_paths_template(&cache, capacity)
         .expect("cached filesystem path template");
     assert!(cached.contains("WHERE fe.library_root_id = ? AND fe.relative_path IN ("));
     assert!(legacy_filesystem_entry_records_query(path_count).contains("IN ("));
@@ -694,10 +691,10 @@ fn filesystem_path_template_construction_benchmark() {
 
         let started = Instant::now();
         for _ in 0..iterations {
-            let capacity = filesystem_entries_by_paths_capacity(sqlite, path_count)
+            let capacity = filesystem_entries_by_paths_capacity(path_count)
                 .expect("valid filesystem path count");
             black_box(
-                filesystem_entry_records_by_paths_template(&cache, sqlite, capacity)
+                filesystem_entry_records_by_paths_template(&cache, capacity)
                     .expect("cached filesystem path template"),
             );
         }

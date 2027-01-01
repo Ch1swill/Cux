@@ -39,7 +39,7 @@ impl Database {
     /// Applies at most `batch` queued events, oldest first, and returns how many items were
     /// reindexed. Callers drain until it returns zero.
     ///
-    /// Public so integration tests can exercise the consumer on both backends; application code
+    /// Public so integration tests can exercise the consumer. Application code
     /// reaches it through the search request path and the background worker.
     pub async fn drain_search_reindex(&self, batch: i64) -> Result<usize, StorageError> {
         // A trimmed or lost queue means events were skipped; re-enqueue everything (once, rate
@@ -73,9 +73,6 @@ impl Database {
     /// Runs one bounded SQLite FTS5 incremental b-tree merge step (`merge = 16`) after bulk
     /// writes to keep segment counts bounded without blocking readers. Errors only log a warning.
     pub(crate) async fn merge_sqlite_search_index_bounded(&self) {
-        if self.is_postgres() {
-            return;
-        }
         if let Err(error) = self
             .query("INSERT INTO media_search(media_search, rank) VALUES('merge', 16)")
             .execute(&self.pool)
@@ -88,18 +85,13 @@ impl Database {
     /// Rewrites the search rows for `item_ids` from the authoritative tables inside the caller's
     /// transaction so index writes and consumer cursor advance commit atomically.
     ///
-    /// Returns the number of SQLite FTS5 rows actually written or deleted (`0` on PostgreSQL or
+    /// Returns the number of SQLite FTS5 rows actually written or deleted (`0`
     /// when every item matched its existing FTS5 row).
     async fn reindex_search_items_in_transaction(
         &self,
         transaction: &mut sqlx::Transaction<'_, Any>,
         item_ids: &[String],
     ) -> Result<usize, StorageError> {
-        if self.is_postgres() {
-            self.reindex_search_items_postgres_in_transaction(transaction, item_ids)
-                .await?;
-            return Ok(0);
-        }
         let mut rows: Vec<SqliteSearchCompareRow> = Vec::with_capacity(item_ids.len());
         for chunk in item_ids.chunks(SQLITE_FTS_COMPARE_CHUNK_SIZE) {
             let placeholders = sql_placeholders(chunk.len());
@@ -294,53 +286,6 @@ impl Database {
         }
 
         Ok(written_count)
-    }
-
-    /// PostgreSQL variant: `media_search` is a plain table with a unique item_id, so the consumer
-    /// upserts from the authoritative tables and drops rows for items that no longer exist.
-    async fn reindex_search_items_postgres_in_transaction(
-        &self,
-        transaction: &mut sqlx::Transaction<'_, Any>,
-        item_ids: &[String],
-    ) -> Result<(), StorageError> {
-        let placeholders = sql_placeholders(item_ids.len());
-        let upsert = format!(
-            "INSERT INTO media_search (item_id, title, sort_title, original_title, aliases)
-             SELECT item.id, item.title, item.sort_title, COALESCE(item.original_title, ''),
-                    COALESCE((SELECT string_agg(alias.alias, ' ')
-                              FROM item_aliases alias
-                              WHERE alias.item_id = item.id), '')
-             FROM media_items item
-             WHERE item.id IN ({placeholders})
-             ON CONFLICT (item_id) DO UPDATE SET
-                 title = EXCLUDED.title,
-                 sort_title = EXCLUDED.sort_title,
-                 original_title = EXCLUDED.original_title,
-                 aliases = EXCLUDED.aliases
-             WHERE (media_search.title, media_search.sort_title, media_search.original_title,
-                    media_search.aliases)
-                   IS DISTINCT FROM
-                   (EXCLUDED.title, EXCLUDED.sort_title, EXCLUDED.original_title,
-                    EXCLUDED.aliases)"
-        );
-        let drop_missing = format!(
-            "DELETE FROM media_search
-             WHERE item_id IN ({placeholders})
-               AND NOT EXISTS (
-                   SELECT 1 FROM media_items WHERE media_items.id = media_search.item_id
-               )"
-        );
-        for sql in [upsert, drop_missing] {
-            let mut statement = self.query_dynamic(sqlx::AssertSqlSafe(sql));
-            for item_id in item_ids {
-                statement = statement.bind(item_id);
-            }
-            statement
-                .execute(&mut **transaction)
-                .await
-                .map_err(self.sqlx_err())?;
-        }
-        Ok(())
     }
 }
 

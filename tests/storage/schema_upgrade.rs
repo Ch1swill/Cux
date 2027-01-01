@@ -249,10 +249,7 @@ async fn tag_facet_migration_keeps_existing_rows_and_requeues_items()
     let old_version: i64 = sqlx::query_scalar("SELECT MAX(version) FROM _sqlx_migrations")
         .fetch_one(&pool)
         .await?;
-    assert_eq!(
-        old_version, 246,
-        "the SQLite history ends at 0246; 0247/0248 are PostgreSQL-only"
-    );
+    assert_eq!(old_version, 246, "the SQLite history ends at 0246");
 
     sqlx::query("INSERT INTO libraries (id, name, kind) VALUES ('tag-library', 'Tags', 'MOVIE')")
         .execute(&pool)

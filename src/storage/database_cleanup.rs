@@ -102,10 +102,6 @@ const TERMINAL_JOB_ITEM_PRUNE_BATCH: i64 = 2_000;
 /// single unbounded batch can run for minutes, so the round also stops once this budget is spent
 /// and resumes on the next scheduled run.
 const TASK_HISTORY_PRUNE_TIME_BUDGET: std::time::Duration = std::time::Duration::from_secs(45);
-/// Per-statement cap for one retention batch. It matches the round budget so a statement that is
-/// unexpectedly slow is cancelled inside its own batch instead of holding a pooled connection for
-/// the connection-wide 30 minute statement timeout.
-const RETENTION_STATEMENT_TIMEOUT: &str = "SET LOCAL statement_timeout = '30s'";
 
 /// Terminal account records (invitations, mail, merge history) are kept this long for audits.
 const ACCOUNT_RECORD_RETENTION_SECONDS: i64 = 90 * 24 * 60 * 60;
@@ -764,13 +760,6 @@ impl Database {
         Ok(repaired)
     }
 
-    /// Runs one prune batch with a statement timeout that cannot exceed the round's remaining
-    /// budget.
-    ///
-    /// The connection setting is a 30 minute timeout, which is far longer than a retention round
-    /// should ever need: one unindexed statement could hold a connection for half an hour before it
-    /// was cancelled. PostgreSQL gets the remaining budget as `SET LOCAL`, so a slow statement fails
-    /// inside its own batch and the other tables still run.
     async fn run_prune_batch(
         &self,
         sql: &'static str,
@@ -782,25 +771,11 @@ impl Database {
             query = query.bind(cutoff);
         }
         let query = query.bind(batch);
-        if !self.is_postgres() {
-            return query
-                .execute(&self.pool)
-                .await
-                .map(|result| result.rows_affected())
-                .map_err(self.sqlx_err());
-        }
-        let mut transaction = self.pool.begin().await.map_err(self.sqlx_err())?;
-        sqlx::query(RETENTION_STATEMENT_TIMEOUT)
-            .execute(&mut *transaction)
+        query
+            .execute(&self.pool)
             .await
-            .map_err(self.sqlx_err())?;
-        let deleted = query
-            .execute(&mut *transaction)
-            .await
-            .map_err(self.sqlx_err())?
-            .rows_affected();
-        transaction.commit().await.map_err(self.sqlx_err())?;
-        Ok(deleted)
+            .map(|result| result.rows_affected())
+            .map_err(self.sqlx_err())
     }
 
     async fn prune_task_history_batches(
@@ -1198,7 +1173,6 @@ impl Database {
         let database = self.clone();
         tokio::spawn(async move {
             const POST_RETENTION_MAINTENANCE_ROW_THRESHOLD: u64 = 50_000;
-            const POST_RETENTION_MAINTENANCE_MAX_ROUNDS: usize = 6;
             tokio::time::sleep(TASK_HISTORY_RETENTION_INITIAL_DELAY).await;
             let mut mutated_since_maintenance: u64 = 0;
             loop {
@@ -1264,11 +1238,7 @@ impl Database {
                             && mutated_since_maintenance >= POST_RETENTION_MAINTENANCE_ROW_THRESHOLD
                         {
                             mutated_since_maintenance = 0;
-                            database
-                                .run_post_retention_maintenance(
-                                    POST_RETENTION_MAINTENANCE_MAX_ROUNDS,
-                                )
-                                .await;
+                            database.run_post_retention_maintenance().await;
                         }
                     }
                     Err(error) => tracing::warn!(%error, "task history retention failed"),

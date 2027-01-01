@@ -54,9 +54,7 @@ pub(in super::super) async fn lux_image(
     RawQuery(raw_query): RawQuery,
     State(state): State<ReadyAppState>,
 ) -> ApiResult {
-    if let Some(vid) =
-        crate::application::virtual_catalog::VirtualItemId::parse_emby_id(&item_id)
-    {
+    if let Some(vid) = crate::application::virtual_catalog::VirtualItemId::parse_emby_id(&item_id) {
         return Ok(serve_lux_virtual_image(&state, &method, vid, &image_type, 0).await);
     }
     let width = lux_image_variant_width(&state, &headers, query.w.as_deref())?;
@@ -73,6 +71,7 @@ pub(in super::super) async fn lux_image(
             image_type: &image_type,
             image_index: 0,
             requested_tag: query_tag_param(raw_query.as_deref()),
+            allow_episode_still: false,
         },
         ImageVariantIntent::exact(
             width.map_or(ImageVariantRequest::Original, ImageVariantRequest::Width),
@@ -94,9 +93,7 @@ pub(in super::super) async fn lux_image_at_index(
     let image_index = image_index
         .parse::<i64>()
         .map_err(|_| StatusCode::BAD_REQUEST)?;
-    if let Some(vid) =
-        crate::application::virtual_catalog::VirtualItemId::parse_emby_id(&item_id)
-    {
+    if let Some(vid) = crate::application::virtual_catalog::VirtualItemId::parse_emby_id(&item_id) {
         return Ok(serve_lux_virtual_image(&state, &method, vid, &image_type, image_index).await);
     }
     let width = lux_image_variant_width(&state, &headers, query.w.as_deref())?;
@@ -113,6 +110,7 @@ pub(in super::super) async fn lux_image_at_index(
             image_type: &image_type,
             image_index,
             requested_tag: query_tag_param(raw_query.as_deref()),
+            allow_episode_still: false,
         },
         ImageVariantIntent::exact(
             width.map_or(ImageVariantRequest::Original, ImageVariantRequest::Width),
@@ -596,6 +594,7 @@ async fn serve_emby_image(
                     image_type: &image_type,
                     image_index,
                     requested_tag: query.tag.as_deref(),
+                    allow_episode_still: true,
                 },
                 variant_intent,
             )
@@ -976,6 +975,7 @@ pub(in super::super) struct ServeImageTarget<'a> {
     pub image_type: &'a str,
     pub image_index: i64,
     pub requested_tag: Option<&'a str>,
+    pub allow_episode_still: bool,
 }
 
 /// One served image response plus the variant decision the Emby diagnostic log reports.
@@ -1037,6 +1037,7 @@ pub(in super::super) async fn serve_image(
         image_type,
         image_index,
         requested_tag,
+        allow_episode_still,
     } = target;
     let Some(image_type) = normalize_image_type(image_type) else {
         return ServedImage::status(StatusCode::NOT_FOUND.into_response());
@@ -1045,32 +1046,18 @@ pub(in super::super) async fn serve_image(
         && !headers.contains_key("if-none-match")
         && !(variants.enabled() && intent.may_select_variant());
     let opened = match images
-        .resolve_for_serving(
-            principal,
+        .resolve_with_fallback(
             item_id,
             image_type,
             image_index,
-            want_original_file,
+            allow_episode_still,
+            |kind, index| {
+                images.resolve_for_serving(principal, item_id, kind, index, want_original_file)
+            },
         )
         .await
     {
         Ok(Some(opened)) => opened,
-        Ok(None) if image_type == "POSTER" => match images
-            .resolve_for_serving(principal, item_id, "THUMB", image_index, want_original_file)
-            .await
-        {
-            Ok(Some(opened)) => opened,
-            Ok(None) => return ServedImage::status(StatusCode::NOT_FOUND.into_response()),
-            Err(ImageError::Forbidden | ImageError::TooLarge { .. }) => {
-                return ServedImage::status(StatusCode::FORBIDDEN.into_response());
-            }
-            Err(ImageError::Io { .. }) => {
-                return ServedImage::status(StatusCode::NOT_FOUND.into_response());
-            }
-            Err(ImageError::Storage(_)) => {
-                return ServedImage::status(StatusCode::SERVICE_UNAVAILABLE.into_response());
-            }
-        },
         Ok(None) => return ServedImage::status(StatusCode::NOT_FOUND.into_response()),
         Err(ImageError::Forbidden | ImageError::TooLarge { .. }) => {
             return ServedImage::status(StatusCode::FORBIDDEN.into_response());
@@ -1198,26 +1185,12 @@ pub(in super::super) async fn serve_tagged_image(
         && !headers.contains_key("if-none-match")
         && !(variants.enabled() && intent.may_select_variant());
     let opened = match images
-        .resolve_tagged_for_serving(item_id, image_type, image_index, tag, want_original_file)
+        .resolve_with_fallback(item_id, image_type, image_index, true, |kind, index| {
+            images.resolve_tagged_for_serving(item_id, kind, index, tag, want_original_file)
+        })
         .await
     {
         Ok(Some(opened)) => opened,
-        Ok(None) if image_type == "POSTER" => match images
-            .resolve_tagged_for_serving(item_id, "THUMB", image_index, tag, want_original_file)
-            .await
-        {
-            Ok(Some(opened)) => opened,
-            Ok(None) => return ServedImage::status(StatusCode::UNAUTHORIZED.into_response()),
-            Err(ImageError::Forbidden | ImageError::TooLarge { .. }) => {
-                return ServedImage::status(StatusCode::FORBIDDEN.into_response());
-            }
-            Err(ImageError::Io { .. }) => {
-                return ServedImage::status(StatusCode::NOT_FOUND.into_response());
-            }
-            Err(ImageError::Storage(_)) => {
-                return ServedImage::status(StatusCode::SERVICE_UNAVAILABLE.into_response());
-            }
-        },
         Ok(None) => return ServedImage::status(StatusCode::UNAUTHORIZED.into_response()),
         Err(ImageError::Forbidden | ImageError::TooLarge { .. }) => {
             return ServedImage::status(StatusCode::FORBIDDEN.into_response());
@@ -1254,24 +1227,12 @@ pub(in super::super) async fn serve_filmly_compat_image(
     };
     let want_file = *method != Method::HEAD && !headers.contains_key("if-none-match");
     let opened = match images
-        .resolve_filmly_compat_for_serving(item_id, image_type, image_index, want_file)
+        .resolve_with_fallback(item_id, image_type, image_index, true, |kind, index| {
+            images.resolve_filmly_compat_for_serving(item_id, kind, index, want_file)
+        })
         .await
     {
         Ok(Some(opened)) => opened,
-        Ok(None) if image_type == "POSTER" => match images
-            .resolve_filmly_compat_for_serving(item_id, "THUMB", image_index, want_file)
-            .await
-        {
-            Ok(Some(opened)) => opened,
-            Ok(None) => return StatusCode::NOT_FOUND.into_response(),
-            Err(ImageError::Forbidden | ImageError::TooLarge { .. }) => {
-                return StatusCode::FORBIDDEN.into_response();
-            }
-            Err(ImageError::Io { .. }) => return StatusCode::NOT_FOUND.into_response(),
-            Err(ImageError::Storage(_)) => {
-                return StatusCode::SERVICE_UNAVAILABLE.into_response();
-            }
-        },
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(ImageError::Forbidden | ImageError::TooLarge { .. }) => {
             return StatusCode::FORBIDDEN.into_response();

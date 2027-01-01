@@ -75,7 +75,7 @@ fn normalize_user_content_restriction_tags(tags: &[String]) -> Result<Vec<String
 /// Upper bound for an unpaginated user-directory listing.
 const MAX_USER_DIRECTORY_ENTRIES: i64 = 1000;
 
-/// Typed projection of `user_item_state`; the flags are integers in both backends.
+/// Typed projection of `user_item_state`; the flags are integers in SQLite.
 #[derive(sqlx::FromRow)]
 struct UserItemStateRow {
     item_id: String,
@@ -114,7 +114,7 @@ impl UserItemStateRow {
     }
 }
 
-/// Permission and deletion flags of one managed account; the flags are integers in both backends.
+/// Permission and deletion flags of one managed account; the flags are integers in SQLite.
 #[derive(sqlx::FromRow)]
 struct UserPermissionStateRow {
     is_disabled: i64,
@@ -130,7 +130,7 @@ struct UserManagerStateRow {
     can_manage_server: i64,
 }
 
-/// Typed projection of `users` playback policy; the flags are integers in both backends.
+/// Typed projection of `users` playback policy; the flags are integers in SQLite.
 #[derive(sqlx::FromRow)]
 struct UserPlaybackPolicyRow {
     can_play: i64,
@@ -187,7 +187,7 @@ struct UserIdUsernameRow {
     username_normalized: String,
 }
 
-/// Typed projection of `installed_plugins`; the enabled flag is an integer in both backends.
+/// Typed projection of `installed_plugins`; the enabled flag is an integer in SQLite.
 #[derive(sqlx::FromRow)]
 struct PluginInstallationStatusRow {
     plugin_id: String,
@@ -225,7 +225,7 @@ struct UserLibraryOrderRow {
     library_id: String,
 }
 
-/// Typed projection of `user_library_order_preferences`; the flag is an integer in both backends.
+/// Typed projection of `user_library_order_preferences`; the flag is an integer in SQLite.
 #[derive(sqlx::FromRow)]
 struct UserAdminLibraryOrderFlagRow {
     user_id: String,
@@ -239,7 +239,7 @@ struct UserLibraryAccessRow {
     library_id: String,
 }
 
-/// Typed projection of one `user_devices` page row; the login flag is an integer in both backends.
+/// Typed projection of one `user_devices` page row; the login flag is an integer in SQLite.
 #[derive(sqlx::FromRow)]
 struct UserDeviceRow {
     device_id: String,
@@ -271,7 +271,7 @@ impl UserDeviceRow {
 
 /// Typed projection of one `user_access_blacklist_rules` row.
 ///
-/// The enabled flag stays an integer in both backends and is converted by
+/// The enabled flag stays an integer in SQLite and is converted by
 /// [`Self::into_rule`].
 #[derive(sqlx::FromRow)]
 struct UserAccessBlacklistRuleRow {
@@ -402,7 +402,7 @@ impl UserContentRestrictionTagRow {
     }
 }
 
-/// Typed projection of the stored account preferences; the flags are integers in both backends.
+/// Typed projection of the stored account preferences; the flags are integers in SQLite.
 #[derive(sqlx::FromRow)]
 struct UserAccountPreferencesRow {
     theme: String,
@@ -450,23 +450,7 @@ impl Database {
         }
 
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        if self.is_postgres() && !preset.can_manage_server {
-            // Lock all current managers in stable order so concurrent demotions cannot each see
-            // the other's still-active row and remove the last manager together.
-            let _active_manager_ids: Vec<String> = self
-                .query_scalar(
-                    "SELECT id FROM users
-                     WHERE can_manage_server = 1 AND is_disabled = 0 AND deleted_at IS NULL
-                     ORDER BY id FOR UPDATE",
-                )
-                .fetch_all(&mut *transaction)
-                .await
-                .map_err(self.sqlx_err())?;
-        }
-        let row_lock = self.for_update_clause();
-        let user_query = format!(
-            "SELECT is_disabled, disabled_reason, can_manage_server, deleted_at FROM users WHERE id = ?{row_lock}"
-        );
+        let user_query = "SELECT is_disabled, disabled_reason, can_manage_server, deleted_at FROM users WHERE id = ?";
         let Some(current) = self
             .query_as::<UserPermissionStateRow>(sqlx::AssertSqlSafe(user_query))
             .bind(user_id)
@@ -1220,11 +1204,7 @@ impl Database {
         let retry_deadline = Instant::now() + SQLITE_USER_UPDATE_RETRY_WINDOW;
         loop {
             match self.update_user_once(user_id, &update).await {
-                Err(error)
-                    if self.is_sqlite()
-                        && is_sqlite_lock_error(&error)
-                        && Instant::now() < retry_deadline =>
-                {
+                Err(error) if is_sqlite_lock_error(&error) && Instant::now() < retry_deadline => {
                     tokio::time::sleep(SQLITE_USER_UPDATE_RETRY_DELAY).await;
                 }
                 result => return result,
@@ -1410,11 +1390,7 @@ impl Database {
                 .set_user_disabled_if_not_other_reason_once(user_id, reason, message)
                 .await
             {
-                Err(error)
-                    if self.is_sqlite()
-                        && is_sqlite_lock_error(&error)
-                        && Instant::now() < retry_deadline =>
-                {
+                Err(error) if is_sqlite_lock_error(&error) && Instant::now() < retry_deadline => {
                     tokio::time::sleep(SQLITE_USER_UPDATE_RETRY_DELAY).await;
                 }
                 result => return result,
@@ -1511,11 +1487,7 @@ impl Database {
                 .clear_user_disabled_if_reason_once(user_id, expected_reason)
                 .await
             {
-                Err(error)
-                    if self.is_sqlite()
-                        && is_sqlite_lock_error(&error)
-                        && Instant::now() < retry_deadline =>
-                {
+                Err(error) if is_sqlite_lock_error(&error) && Instant::now() < retry_deadline => {
                     tokio::time::sleep(SQLITE_USER_UPDATE_RETRY_DELAY).await;
                 }
                 result => return result,

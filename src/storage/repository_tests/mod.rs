@@ -11,7 +11,7 @@ pub(super) use crate::{
         scanner::{LibraryScanner, ScanJobService},
         setup::SetupService,
     },
-    config::{Config, DatabaseBackend, DatabaseConfiguration, PostgresConnection},
+    config::{Config, DatabaseBackend, DatabaseConfiguration},
     library::LibraryKind,
     storage::{
         ApplyUserPermissionPreset, CONTENT_RESTRICTION_INDEX_BATCH_LIMIT, ItemImageBatchInsert,
@@ -165,7 +165,6 @@ async fn asset_admission_stamp(
     user_id: &str,
     play_session_id: &str,
 ) -> Result<i64, Box<dyn std::error::Error>> {
-    // Goes through `Database::query_scalar` so the placeholder is adapted for both backends.
     Ok(database
         .query_scalar(
             "SELECT last_seen_at FROM playback_admissions
@@ -770,11 +769,11 @@ async fn assert_media_content_restriction_index_storage(
             database
                 .query(
                     "INSERT INTO media_item_nfo_cache (item_id, json, bytes)
-                     VALUES (?, ?, length(CAST(? AS BLOB)))",
+                     VALUES (?, ?, ?)",
                 )
                 .bind(item_id)
                 .bind(json)
-                .bind(json)
+                .bind(i64::try_from(json.len())?)
                 .execute(database.pool())
                 .await?;
         }
@@ -1364,10 +1363,12 @@ async fn assert_removed_media_item_purge(
         0
     );
 
-    let remaining: Vec<String> = database
-        .query_scalar("SELECT id FROM media_items ORDER BY id")
+    let mut remaining: Vec<String> = database
+        .query_scalar("SELECT id FROM media_items")
         .fetch_all(database.pool())
         .await?;
+    // Compare membership independently of the database's punctuation collation.
+    remaining.sort_unstable();
     assert_eq!(
         remaining,
         [
@@ -1412,29 +1413,29 @@ async fn assert_removed_media_item_purge(
     Ok(())
 }
 
-/// Shared by the PostgreSQL test: two spellings per case-insensitive name, written in the order
+/// Two spellings per case-insensitive name, written in the order
 /// that a "first row wins" or locale-aware rule would answer differently.
-async fn assert_tag_facet_spelling_contract(
-    database: &Database,
-) -> Result<(), Box<dyn std::error::Error>> {
+#[tokio::test]
+async fn sqlite_tag_facet_spelling_contract() -> Result<(), Box<dyn std::error::Error>> {
+    let (_temp_dir, database) = fixtures::open_test_db_expect().await;
     database
-        .query("INSERT INTO libraries (id, name, kind) VALUES ('pg-tag-lib', 'Tags', 'MOVIE')")
+        .query("INSERT INTO libraries (id, name, kind) VALUES ('sqlite-tag-lib', 'Tags', 'MOVIE')")
         .execute(database.pool())
         .await?;
     for (item_id, tag) in [
-        ("pg-tag-first", "sci-fi"),
-        ("pg-tag-second", "Sci-Fi"),
-        ("pg-tag-third", "Noir"),
-        ("pg-tag-fourth", "noir"),
-        ("pg-tag-fifth", "été"),
-        ("pg-tag-sixth", "Été"),
+        ("sqlite-tag-first", "sci-fi"),
+        ("sqlite-tag-second", "Sci-Fi"),
+        ("sqlite-tag-third", "Noir"),
+        ("sqlite-tag-fourth", "noir"),
+        ("sqlite-tag-fifth", "été"),
+        ("sqlite-tag-sixth", "Été"),
     ] {
         database
             .query(
                 "INSERT INTO media_items
                  (id, library_id, item_type, title, sort_title, identification_status,
                   has_available_source)
-                 VALUES (?, 'pg-tag-lib', 'MOVIE', ?, ?, 'LOCAL_CONFIRMED', 1)",
+                 VALUES (?, 'sqlite-tag-lib', 'MOVIE', ?, ?, 'LOCAL_CONFIRMED', 1)",
             )
             .bind(item_id)
             .bind(item_id)
@@ -1456,15 +1457,15 @@ async fn assert_tag_facet_spelling_contract(
     database
         .query(
             "INSERT INTO media_item_facets (item_id, kind, name_key, name)
-             VALUES ('pg-tag-first', 'GENRE', 'sci-fi', 'Sci-Fi')",
+             VALUES ('sqlite-tag-first', 'GENRE', 'sci-fi', 'Sci-Fi')",
         )
         .execute(database.pool())
         .await?;
 
-    let library_ids = vec!["pg-tag-lib".to_owned()];
+    let library_ids = vec!["sqlite-tag-lib".to_owned()];
     let filter = CatalogFilterQuery {
         library_ids: &library_ids,
-        user_id: "pg-tag-user",
+        user_id: "sqlite-tag-user",
         item_types: &[],
         excluded_item_types: &[],
         item_ids: None,
@@ -1498,7 +1499,7 @@ async fn assert_tag_facet_spelling_contract(
             ("sci-fi", "Sci-Fi", 2),
             ("été", "Été", 2)
         ],
-        "PostgreSQL must answer the byte-order smallest spelling of each name key"
+        "SQLite must answer the byte-order smallest spelling of each name key"
     );
     Ok(())
 }
@@ -3230,61 +3231,4 @@ fn strm_file(index: i64, relative_path: &str) -> NewMovieFile {
         container: "strm".to_owned(),
         external_url: Some(format!("/cloud/scope-{index}.mp4")),
     }
-}
-
-/// Runs `body` against a freshly created PostgreSQL database and drops it afterwards.
-async fn with_isolated_postgres_database<F, Fut>(body: F) -> Result<(), Box<dyn std::error::Error>>
-where
-    F: FnOnce(Database) -> Fut,
-    Fut: std::future::Future<Output = Result<(), Box<dyn std::error::Error>>>,
-{
-    let database_name = format!("lux_test_{}", uuid::Uuid::now_v7().simple());
-    let admin_connection = PostgresConnection {
-        host: std::env::var("POSTGRES_TEST_HOST").unwrap_or_else(|_| "127.0.0.1".to_owned()),
-        port: std::env::var("POSTGRES_TEST_PORT")
-            .ok()
-            .and_then(|port| port.parse().ok())
-            .unwrap_or(55432),
-        database: "postgres".to_owned(),
-        username: std::env::var("POSTGRES_TEST_USER").unwrap_or_else(|_| "lux".to_owned()),
-        password: std::env::var("POSTGRES_TEST_PASSWORD")
-            .unwrap_or_else(|_| "lux-test-password".to_owned()),
-        ssl_mode: "disable".to_owned(),
-    };
-    let admin_url = crate::config::DatabaseConfiguration::Postgres(admin_connection.clone())
-        .postgres_url()?
-        .ok_or("missing PostgreSQL URL")?;
-    let admin_pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(1)
-        .connect(&admin_url)
-        .await?;
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "CREATE DATABASE {database_name}"
-    )))
-    .execute(&admin_pool)
-    .await?;
-    let temp_dir = tempfile::tempdir()?;
-    let config = Config {
-        http_addr: "127.0.0.1:8097".parse()?,
-        config_dir: temp_dir.path().join("config"),
-    };
-    let database = Database::connect_with_configuration(
-        &config,
-        &crate::config::DatabaseConfiguration::Postgres(PostgresConnection {
-            database: database_name.clone(),
-            ..admin_connection
-        }),
-    )
-    .await?;
-    let outcome = body(database.clone()).await;
-    database.close().await;
-    let dropped = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "DROP DATABASE IF EXISTS {database_name}"
-    )))
-    .execute(&admin_pool)
-    .await;
-    admin_pool.close().await;
-    outcome?;
-    dropped?;
-    Ok(())
 }

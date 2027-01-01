@@ -38,16 +38,13 @@ impl Database {
 
         let mut job_ids = Vec::new();
         let mut remaining = requests.to_vec();
-        let lock_clause = self.for_update_clause();
-        let query = format!(
-            "SELECT id, total_count
+        let query = "SELECT id, total_count
              FROM metadata_reidentify_jobs
              WHERE library_id = ? AND mode = 'FILL_MISSING'
                AND dispatch_source = ?
                AND status = 'QUEUED' AND cancel_requested = 0 AND total_count < 100
              ORDER BY created_at, id
-             LIMIT ?{lock_clause}"
-        );
+             LIMIT ?";
         let queued_jobs = self
             .query_as::<(String, i64)>(sqlx::AssertSqlSafe(query))
             .bind(library_id)
@@ -174,8 +171,7 @@ impl Database {
             .into_iter()
             .map(|row| row.get::<String, _>("item_id"))
             .collect::<Vec<_>>();
-        self.lock_media_items_for_update(&mut transaction, &item_ids)
-            .await?;
+
         let requests = self
             .build_metadata_fill_missing_requests(&mut transaction, library_id, &item_ids, &[])
             .await?;
@@ -237,8 +233,7 @@ impl Database {
             .acquire_metadata_write_lock_without_outbox_signal("metadata_fill_missing_job_create")
             .await;
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        self.lock_media_items_for_update(&mut transaction, item_ids)
-            .await?;
+
         let placeholders = crate::storage::repository::sql_placeholders(item_ids.len());
         let mut statement = self
             .query_dynamic(sqlx::AssertSqlSafe(format!(

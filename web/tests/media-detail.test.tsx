@@ -80,7 +80,7 @@ describe("MediaDetailPage series hierarchy", () => {
     };
   }
 
-  it("shows all still image types for movies in a stable order between cast and more information", async () => {
+  it("shows all still image types for movies in a stable order after more information", async () => {
     const itemId = "movie-stills";
     const rendered = await renderDetail(detailItem(itemId, "MOVIE"), [
       mediaImage(itemId, "wallpaper-0", "WALLPAPER"),
@@ -105,8 +105,8 @@ describe("MediaDetailPage series hierarchy", () => {
     const cast = rendered.querySelector(".lux-media-cast");
     const moreInfo = rendered.querySelector(".lux-media-nfo");
     expect(gallery?.querySelector("h2")?.textContent).toBe("剧照");
-    expect(cast && gallery && (cast.compareDocumentPosition(gallery) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
-    expect(gallery && moreInfo && (gallery.compareDocumentPosition(moreInfo) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
+    expect(cast && moreInfo && (cast.compareDocumentPosition(moreInfo) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
+    expect(moreInfo?.closest(".lux-detail-nfo")?.nextElementSibling).toBe(gallery);
   });
 
   it("shows stills on series details", async () => {
@@ -293,13 +293,9 @@ describe("MediaDetailPage series hierarchy", () => {
     expect(container.querySelector(".lux-season-card .lux-rating")).not.toBeNull();
     expect(container.querySelector(".lux-season-card .lux-rating svg")).toBeNull();
     expect(container.querySelector(".lux-season-card .lux-media-episode-count")?.textContent).toBe("8 集");
-    const castSection = container.querySelector(".lux-detail-cast");
-    const seasonSection = container.querySelector(".lux-detail-series-seasons");
-    const stillsSection = container.querySelector(".lux-detail-stills");
-    const nfoSection = container.querySelector(".lux-detail-nfo");
-    expect(castSection && seasonSection && (castSection.compareDocumentPosition(seasonSection) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
-    expect(seasonSection && stillsSection && (seasonSection.compareDocumentPosition(stillsSection) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
-    expect(stillsSection && nfoSection && (stillsSection.compareDocumentPosition(nfoSection) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
+    expect(container.querySelector(".lux-detail-sections > :first-child.lux-detail-series-seasons .lux-season-rail")).not.toBeNull();
+    expect(container.querySelector(".lux-detail-series-seasons + .lux-detail-cast .lux-media-cast")).not.toBeNull();
+    expect(container.querySelector(".lux-detail-nfo + .lux-detail-stills")).not.toBeNull();
     expect(queryClient.getQueryCache().find({ queryKey: queryKeys.item("series-1") })?.options.refetchInterval)
       .toBe(queryRefreshIntervals.mediaSurface);
     expect(queryClient.getQueryCache().find({ queryKey: queryKeys.itemImages("series-1") })?.options.refetchInterval)
@@ -314,6 +310,7 @@ describe("MediaDetailPage series hierarchy", () => {
       id: "series-1",
       title: "单季剧集",
       itemType: "SERIES",
+      actors: [{ id: "actor-1", name: "演员甲" }],
       mediaSources: [],
     });
     vi.spyOn(api, "playback").mockResolvedValue({});
@@ -357,6 +354,8 @@ describe("MediaDetailPage series hierarchy", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
+    expect(container.querySelector(".lux-detail-sections > :first-child .lux-season-episodes")).not.toBeNull();
+    expect(container.querySelector(".lux-detail-hierarchy + .lux-detail-cast .lux-media-cast")).not.toBeNull();
     expect(container.querySelector(".lux-season-rail")).toBeNull();
     expect(container.querySelector(".lux-detail-meta")?.textContent).not.toContain("添加于");
     expect(container.querySelector(".lux-season-episodes")?.textContent).toContain("2 集");

@@ -367,7 +367,7 @@ impl Database {
         if changes.is_empty() {
             return Ok(false);
         }
-        let chunk_size = (super::manifest_path_query_chunk_size(self.backend()) / 4).max(1);
+        let chunk_size = (super::manifest_path_query_chunk_size() / 4).max(1);
         let mut changed = false;
         for chunk in changes.chunks(chunk_size) {
             let values = std::iter::repeat_n("(?, ?, ?, ?)", chunk.len())

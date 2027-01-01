@@ -1,14 +1,13 @@
-use std::{env, error::Error};
+use std::error::Error;
 
 use luxd::{
     application::{libraries::LibraryService, setup::SetupService},
-    config::{Config, DatabaseBackend, DatabaseConfiguration, PostgresConnection},
+    config::Config,
     library::LibraryKind,
     observability::logs::{LogDateRange, LogExport, LogStore, export_logs},
     storage::Database,
 };
 use serde_json::Value;
-use sqlx::postgres::PgPoolOptions;
 use uuid::Uuid;
 
 async fn create_scan_job() -> Result<(tempfile::TempDir, Config, Database, String), Box<dyn Error>>
@@ -37,168 +36,14 @@ async fn create_scan_job_in(
         .add_root(library.id, root.to_str().ok_or("non-UTF-8 root")?)
         .await?;
     let job_id = Uuid::now_v7().to_string();
-    let insert_sql = match database.backend() {
-        DatabaseBackend::Sqlite => {
-            "INSERT INTO scan_jobs (id, library_id, job_type, status, generation)
-             VALUES (?, ?, 'RECONCILE_LIBRARY', 'PENDING', 'migration-test')"
-        }
-        DatabaseBackend::Postgres => {
-            "INSERT INTO scan_jobs (id, library_id, job_type, status, generation)
-             VALUES ($1, $2, 'RECONCILE_LIBRARY', 'PENDING', 'migration-test')"
-        }
-    };
+    let insert_sql = "INSERT INTO scan_jobs (id, library_id, job_type, status, generation)
+         VALUES (?, ?, 'RECONCILE_LIBRARY', 'PENDING', 'migration-test')";
     sqlx::query(insert_sql)
         .bind(&job_id)
         .bind(library.id.to_string())
         .execute(database.pool())
         .await?;
     Ok(job_id)
-}
-
-fn postgres_connection(database: String) -> PostgresConnection {
-    PostgresConnection {
-        host: env::var("POSTGRES_TEST_HOST").unwrap_or_else(|_| "127.0.0.1".to_owned()),
-        port: env::var("POSTGRES_TEST_PORT")
-            .unwrap_or_else(|_| "55432".to_owned())
-            .parse()
-            .unwrap_or(55432),
-        database,
-        username: env::var("POSTGRES_TEST_USER").unwrap_or_else(|_| "lux".to_owned()),
-        password: env::var("POSTGRES_TEST_PASSWORD")
-            .unwrap_or_else(|_| "lux-test-password".to_owned()),
-        ssl_mode: "disable".to_owned(),
-    }
-}
-
-async fn create_postgres_test_database() -> Result<(DatabaseConfiguration, String), Box<dyn Error>>
-{
-    let database_name = format!("lux_test_{}", Uuid::now_v7().simple());
-    let admin_configuration =
-        DatabaseConfiguration::Postgres(postgres_connection("postgres".to_owned()));
-    let admin_url = admin_configuration
-        .postgres_url()?
-        .ok_or("missing PostgreSQL URL")?;
-    let pool = PgPoolOptions::new()
-        .max_connections(1)
-        .connect(&admin_url)
-        .await?;
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "CREATE DATABASE {database_name}"
-    )))
-    .execute(&pool)
-    .await?;
-    pool.close().await;
-    Ok((
-        DatabaseConfiguration::Postgres(postgres_connection(database_name.clone())),
-        database_name,
-    ))
-}
-
-async fn drop_postgres_test_database(database_name: &str) -> Result<(), Box<dyn Error>> {
-    let admin_configuration =
-        DatabaseConfiguration::Postgres(postgres_connection("postgres".to_owned()));
-    let admin_url = admin_configuration
-        .postgres_url()?
-        .ok_or("missing PostgreSQL URL")?;
-    let pool = PgPoolOptions::new()
-        .max_connections(1)
-        .connect(&admin_url)
-        .await?;
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "DROP DATABASE IF EXISTS {database_name}"
-    )))
-    .execute(&pool)
-    .await?;
-    pool.close().await;
-    Ok(())
-}
-
-async fn run_postgres_log_migration(
-    config: &Config,
-    database_configuration: &DatabaseConfiguration,
-) -> Result<(), Box<dyn Error>> {
-    let database = Database::connect_with_configuration(config, database_configuration).await?;
-    let result: Result<(), Box<dyn Error>> = async {
-        let job_id = create_scan_job_in(
-            config.config_dir.parent().ok_or("missing config parent")?,
-            &database,
-        )
-        .await?;
-        let admin = SetupService::new(database.clone())?
-            .complete("postgres-admin", "Postgres Admin", "correct password")
-            .await?;
-        sqlx::query(
-            "INSERT INTO scan_job_events
-                (id, job_id, level, event_code, message, details_json, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
-        )
-        .bind("postgres-legacy-event")
-        .bind(&job_id)
-        .bind("WARN")
-        .bind("SCAN_IO")
-        .bind("legacy event")
-        .bind(r#"{"attempt":2,"token":"must-not-leak"}"#)
-        .bind(1_700_000_001_i64)
-        .execute(database.pool())
-        .await?;
-
-        assert_eq!(database.migrate_legacy_scan_job_events_to_logs().await?, 1);
-        let remaining: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM scan_job_events")
-            .fetch_one(database.pool())
-            .await?;
-        assert_eq!(remaining, 0);
-        let (total, events) = LogStore::new(&config.config_dir)
-            .list_scan_job_events(&job_id, None, None, 0, 10)
-            .await?;
-        assert_eq!(total, 1);
-        assert_eq!(events[0].id, "postgres-legacy-event");
-        assert_eq!(events[0].job_id, job_id);
-        assert_eq!(events[0].level, "WARN");
-        assert_eq!(events[0].event_code, "SCAN_IO");
-        assert_eq!(events[0].message, "legacy event");
-        assert_eq!(events[0].created_at, 1_700_000_001);
-        let details: Value = serde_json::from_str(&events[0].details_json)?;
-        assert_eq!(details["attempt"], 2);
-        assert_eq!(details["token"], "[REDACTED]");
-
-        sqlx::query(
-            "INSERT INTO audit_events
-                (id, actor_user_id, event_type, target_type, target_id, metadata_json, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
-        )
-        .bind("postgres-legacy-audit")
-        .bind(admin.id.to_string())
-        .bind("USER_CREATED")
-        .bind("user")
-        .bind(admin.id.to_string())
-        .bind(r#"{"action":"legacy","apiKey":"must-not-leak"}"#)
-        .bind(1_700_000_002_i64)
-        .execute(database.pool())
-        .await?;
-        assert_eq!(database.migrate_legacy_audit_events_to_logs().await?, 1);
-        let remaining_audit: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_events")
-            .fetch_one(database.pool())
-            .await?;
-        assert_eq!(remaining_audit, 0);
-        let (audit_total, audit_events) = LogStore::new(&config.config_dir)
-            .list_audit_events(0, 10)
-            .await?;
-        assert_eq!(audit_total, 1);
-        assert_eq!(audit_events[0].id, "postgres-legacy-audit");
-        assert_eq!(
-            audit_events[0].actor_username.as_deref(),
-            Some("postgres-admin")
-        );
-        assert_eq!(audit_events[0].target_type.as_deref(), Some("user"));
-        assert_eq!(audit_events[0].created_at, 1_700_000_002);
-        let audit_metadata: Value = serde_json::from_str(&audit_events[0].metadata_json)?;
-        assert_eq!(audit_metadata["action"], "legacy");
-        assert_eq!(audit_metadata["apiKey"], "[REDACTED]");
-        Ok(())
-    }
-    .await;
-    database.close().await;
-    result
 }
 
 async fn insert_legacy_event(
@@ -483,22 +328,6 @@ async fn audit_migration_respects_archive_retention_across_date_batches()
             .count(),
         21
     );
-    Ok(())
-}
-
-#[tokio::test]
-#[ignore = "requires a local PostgreSQL instance"]
-async fn postgres_legacy_scan_and_audit_events_are_migrated_to_config_logs()
--> Result<(), Box<dyn Error>> {
-    let (database_configuration, database_name) = create_postgres_test_database().await?;
-    let temp_dir = tempfile::tempdir()?;
-    let config = Config {
-        http_addr: "127.0.0.1:8097".parse()?,
-        config_dir: temp_dir.path().join("config"),
-    };
-    let result = run_postgres_log_migration(&config, &database_configuration).await;
-    drop_postgres_test_database(&database_name).await?;
-    result?;
     Ok(())
 }
 

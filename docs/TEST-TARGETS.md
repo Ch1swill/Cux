@@ -46,7 +46,7 @@ pnpm --dir web test
 | `--test metadata` | 元数据抓取与选择、NFO 回写、扫描后剧集元数据、人物、字幕 | `tests/metadata/main.rs` |
 | `--test images` | 图片变体、解析缓存、写回、缩略图与图片 API | `tests/images/main.rs` |
 | `--test playback` | 播放、播放令牌/历史/续播、观看状态归档、章节与片头片尾检测 | `tests/playback/main.rs` |
-| `--test storage` | SQLite/PostgreSQL 存储配置、迁移升级、索引审计、WAL、数据库维护与启动守卫 | `tests/storage/main.rs` |
+| `--test storage` | SQLite 存储配置、迁移升级、索引审计、WAL、数据库维护与启动守卫 | `tests/storage/main.rs` |
 | `--test plugins` | 插件协议与运行时、插件平台 v2、弹幕、评分同步、IP 属地、媒体信息插件配置 | `tests/plugins/main.rs` |
 | `--test strm` | STRM 目标解析/允许根/探测/播放与 ffprobe | `tests/strm/main.rs` |
 
@@ -60,7 +60,6 @@ pnpm --dir web test
 | `--test filmly_image_diag` | 依赖启动期读取进程级 `LUX_FILMLY_IMAGE_MODE` 开启 Filmly 兼容模式。 |
 | `--test image_variants_perf` | 依赖 `LUX_PERF_IMAGE_DIR` 外部图片素材目录的性能测试。 |
 | `--test performance` | 安装全局 tracing subscriber 并读取 `LUX_PERF_*`，同时是 `scripts/run-performance.sh` 入口。 |
-| `--test postgres_database` | 依赖本机/CI PostgreSQL 实例，用例默认 `#[ignore]`（`-- --ignored --test-threads=1`）。 |
 | `--test reidentify` | 调用 `AppState::shutdown_background_workers()`，会永久关闭进程级 `GLOBAL_PROBE_RUNTIME` 准入闸门。 |
 | `--test scanned_metadata` | 对本地元数据队列轮询窗口敏感，高并发并入 `metadata` 分组时易出现调度抖动。 |
 | `--test shutdown` | 走 `shutdown_background_workers_checked()`，同样会永久关闭进程级探测准入闸门。 |
@@ -108,7 +107,7 @@ pnpm --dir web test
 1. **默认放入现有分组**：新建 `tests/<group>/<module>.rs`，在 `tests/<group>/main.rs` 追加
    `mod <module>;`，并在本文第 5 节补上模块名。
 2. **仅在满足隔离条件时新建顶层 `tests/<file>.rs`**：修改进程级环境变量、安装全局 subscriber、关闭
-   全局闸门（如 `shutdown_background_workers()`），或依赖外部服务/素材目录（PostgreSQL、性能素材），
+   全局闸门（如 `shutdown_background_workers()`），或依赖外部服务/素材目录（性能素材），
    同时登记到本文第 3 节。
 
 ## 7. 合并收益历史快照（供架构参考，非实时数据）

@@ -465,12 +465,7 @@ impl Database {
         }
 
         let mut transaction = self.pool.begin().await.map_err(self.sqlx_err())?;
-        if self.is_postgres() {
-            sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-                .execute(&mut *transaction)
-                .await
-                .map_err(self.sqlx_err())?;
-        }
+
         let snapshots = self
             .user_permission_copy_snapshots_in_transaction(user_ids, &mut transaction)
             .await?;
@@ -576,18 +571,6 @@ impl Database {
         }
 
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        if self.is_postgres() {
-            let mut lock_ids = [source_user_id.to_owned(), target_user_id.to_owned()];
-            lock_ids.sort_unstable();
-            let lock_query = self
-                .query("SELECT id FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE")
-                .bind(&lock_ids[0])
-                .bind(&lock_ids[1]);
-            lock_query
-                .fetch_all(&mut *transaction)
-                .await
-                .map_err(self.sqlx_err())?;
-        }
 
         let user_ids = vec![source_user_id.to_owned(), target_user_id.to_owned()];
         let mut snapshots = self
@@ -848,18 +831,7 @@ impl Database {
         let blocked_tags = normalize_user_content_restriction_tags(restrictions.blocked_tags)?;
 
         let mut transaction = self.pool.begin().await.map_err(self.sqlx_err())?;
-        if self.is_postgres() {
-            let active_user: Option<String> = self
-                .query_scalar("SELECT id FROM users WHERE id = ? AND deleted_at IS NULL FOR UPDATE")
-                .bind(user_id)
-                .fetch_optional(&mut *transaction)
-                .await
-                .map_err(self.sqlx_err())?;
-            if active_user.is_none() {
-                transaction.rollback().await.map_err(self.sqlx_err())?;
-                return Ok(UserContentRestrictionsCasResult::UserUnavailable);
-            }
-        }
+
         let result = if expected_version == 0 {
             self.query(
                 "INSERT INTO user_content_restrictions (

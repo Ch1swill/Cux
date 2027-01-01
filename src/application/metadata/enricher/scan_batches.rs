@@ -16,7 +16,7 @@ impl MetadataEnricher {
         let mut directory_cache = DirectoryPathCache::default();
         if let Some((first_movie, remaining_movies)) = movies.split_first() {
             // Publish the first poster as soon as it is ready. Later pages use the
-            // bounded multi-item transaction to reduce SQLite/PostgreSQL write churn.
+            // bounded multi-item transaction to reduce SQLite write churn.
             self.index_scan_local_movie_image_page(
                 std::slice::from_ref(first_movie),
                 &mut directory_cache,

@@ -9,7 +9,9 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::crypto_util::sha256_hex;
 use crate::error::{HexError, Result};
-use crate::trusted_proxy::{IpPrefix, normalize_trusted_proxies, parse_trusted_proxy_prefixes, validate_trusted_proxies};
+use crate::trusted_proxy::{
+    IpPrefix, normalize_trusted_proxies, parse_trusted_proxy_prefixes, validate_trusted_proxies,
+};
 
 pub const MASKED_SECRET_SENTINEL: &str = "********";
 pub const BULLET_SECRET_SENTINEL: &str = "••••••••";
@@ -260,7 +262,10 @@ impl CookiesConfig {
 }
 
 pub fn normalize_transfer_fallback_policy(raw: &str) -> &'static str {
-    if raw.trim().eq_ignore_ascii_case(TRANSFER_FALLBACK_STRICT_NO_MAIN) {
+    if raw
+        .trim()
+        .eq_ignore_ascii_case(TRANSFER_FALLBACK_STRICT_NO_MAIN)
+    {
         TRANSFER_FALLBACK_STRICT_NO_MAIN
     } else {
         TRANSFER_FALLBACK_MAIN
@@ -293,7 +298,10 @@ pub struct CookieAccount {
     pub guest_cleanup_enabled: bool,
     #[serde(default = "default_guest_cleanup_low", alias = "guest_cleanup_low_pct")]
     pub guest_cleanup_low: u32,
-    #[serde(default = "default_guest_cleanup_high", alias = "guest_cleanup_high_pct")]
+    #[serde(
+        default = "default_guest_cleanup_high",
+        alias = "guest_cleanup_high_pct"
+    )]
     pub guest_cleanup_high: u32,
     #[serde(default)]
     pub bound_emby_users: Vec<BoundEmbyUser>,
@@ -986,7 +994,11 @@ impl StrmTaskConfig {
     /// Resolve the effective redirect host URL for this STRM task.
     /// Uses `explicit_redirect_host` (e.g. `strm.redirect_host`) when non-empty, otherwise
     /// derives `http://<system_host>:<redirect_port>` matching Go's `RedirectHostForPort`.
-    pub fn effective_redirect_host(&self, explicit_redirect_host: &str, system_host: &str) -> String {
+    pub fn effective_redirect_host(
+        &self,
+        explicit_redirect_host: &str,
+        system_host: &str,
+    ) -> String {
         normalize_strm_redirect_host(
             explicit_redirect_host,
             system_host,
@@ -1483,7 +1495,9 @@ impl<'de> Deserialize<'de> for CategoryPolicyConfig {
                 mut map: A,
             ) -> std::result::Result<Self::Value, A::Error> {
                 let mut rules = Vec::new();
-                while let Some((key, body)) = map.next_entry::<String, Option<CategoryRuleBody>>()? {
+                while let Some((key, body)) =
+                    map.next_entry::<String, Option<CategoryRuleBody>>()?
+                {
                     let body = body.unwrap_or_default();
                     rules.push(CategoryRuleConfig {
                         name: key.trim().to_owned(),
@@ -1561,11 +1575,7 @@ pub struct SubscriptionConfig {
     pub default_downloader_id: String,
     #[serde(default)]
     pub default_storage_id: String,
-    #[serde(
-        default,
-        rename = "default_delivery_order",
-        alias = "delivery_order"
-    )]
+    #[serde(default, rename = "default_delivery_order", alias = "delivery_order")]
     pub delivery_order: Vec<String>,
     #[serde(default)]
     pub source_order: Vec<String>,
@@ -2985,7 +2995,12 @@ impl HexgateConfig {
         if self.cookies.download_qps <= 0.0 {
             self.cookies.download_qps = default_download_qps();
         }
-        if self.cookies.transfer_mode.trim().eq_ignore_ascii_case("off") {
+        if self
+            .cookies
+            .transfer_mode
+            .trim()
+            .eq_ignore_ascii_case("off")
+        {
             self.cookies.transfer_mode = "off".to_owned();
         } else {
             self.cookies.transfer_mode = "on".to_owned();
@@ -3013,7 +3028,10 @@ impl HexgateConfig {
             &mut self.cookies.guest_cleanup_high_pct,
         );
         for guest in &mut self.cookies.guest_cookies {
-            normalize_cleanup_watermarks(&mut guest.guest_cleanup_low, &mut guest.guest_cleanup_high);
+            normalize_cleanup_watermarks(
+                &mut guest.guest_cleanup_low,
+                &mut guest.guest_cleanup_high,
+            );
         }
 
         // OpenPlatform defaults
@@ -3077,11 +3095,9 @@ impl HexgateConfig {
             self.emby_monitor.concurrent_stream.cooldown_seconds =
                 default_concurrent_cooldown_secs();
         }
-        self.emby_monitor.client_control.risk_action = normalize_monitor_risk_action(
-            &self.emby_monitor.client_control.risk_action,
-            "audit",
-        )
-        .to_owned();
+        self.emby_monitor.client_control.risk_action =
+            normalize_monitor_risk_action(&self.emby_monitor.client_control.risk_action, "audit")
+                .to_owned();
         if self.emby_monitor.client_control.cooldown_seconds == 0 {
             self.emby_monitor.client_control.cooldown_seconds =
                 default_client_control_cooldown_secs();
@@ -3172,7 +3188,8 @@ impl HexgateConfig {
             task.exclude_dirs = normalize_dir_rule_list(&task.exclude_dirs);
             task.rapid_cooldown_minutes =
                 normalize_rapid_cooldown_minutes(&task.rapid_cooldown_minutes);
-            if !task.rapid_cooldown_mode.trim().is_empty() || !task.rapid_cooldown_minutes.is_empty()
+            if !task.rapid_cooldown_mode.trim().is_empty()
+                || !task.rapid_cooldown_minutes.is_empty()
             {
                 task.rapid_cooldown_mode =
                     normalize_rapid_cooldown_mode(&task.rapid_cooldown_mode).to_owned();
@@ -3890,7 +3907,13 @@ impl HexgateConfig {
             &mut self.emby_monitor.concurrent_stream.extra,
             &existing.emby_monitor.concurrent_stream.extra,
         );
-        for (idx, r) in self.emby_monitor.client_control.rules.iter_mut().enumerate() {
+        for (idx, r) in self
+            .emby_monitor
+            .client_control
+            .rules
+            .iter_mut()
+            .enumerate()
+        {
             let old = existing
                 .emby_monitor
                 .client_control
@@ -4322,7 +4345,12 @@ fn restore_pt_auto_rss_url(inst: &mut PluginInstanceConfig, old: &PluginInstance
         .and_then(|v| v.as_str())
         .map(str::trim)
         .unwrap_or("");
-    if old.base_url.trim().eq_ignore_ascii_case(inst.base_url.trim()) && next_pk == old_pk {
+    if old
+        .base_url
+        .trim()
+        .eq_ignore_ascii_case(inst.base_url.trim())
+        && next_pk == old_pk
+    {
         inst.extra.insert(
             "auto_rss_url".to_owned(),
             serde_yaml_ng::Value::String(old_auto.to_owned()),
@@ -4330,11 +4358,7 @@ fn restore_pt_auto_rss_url(inst: &mut PluginInstanceConfig, old: &PluginInstance
     }
 }
 
-fn restore_yaml_entry(
-    key: &str,
-    next: &mut serde_yaml_ng::Value,
-    old: &serde_yaml_ng::Value,
-) {
+fn restore_yaml_entry(key: &str, next: &mut serde_yaml_ng::Value, old: &serde_yaml_ng::Value) {
     if is_secret_key_for_masking(key, true) {
         if next
             .as_str()
@@ -4405,7 +4429,10 @@ where
             Ok(String::new())
         }
 
-        fn visit_some<D2: Deserializer<'de>>(self, d: D2) -> std::result::Result<String, D2::Error> {
+        fn visit_some<D2: Deserializer<'de>>(
+            self,
+            d: D2,
+        ) -> std::result::Result<String, D2::Error> {
             d.deserialize_any(self)
         }
     }
@@ -5056,7 +5083,10 @@ admin:
         // Strict masked_for_api_with_options(true) masks 115 cookies too, and renaming still
         // restores the previous cookie when the mask sentinel is returned.
         let mut edited = existing.masked_for_api_with_options(true);
-        assert_eq!(edited.cookies.main_cookies[0].cookie, MASKED_SECRET_SENTINEL);
+        assert_eq!(
+            edited.cookies.main_cookies[0].cookie,
+            MASKED_SECRET_SENTINEL
+        );
         edited.cookies.main_cookies[0].name = "renamed-main".into();
         edited.merge_secrets_from(&existing);
 
@@ -5428,10 +5458,9 @@ plugins:
         assert_eq!(nested.extension_sync_token, "tok-top");
 
         // CategoryPolicyConfig deserializes from JSON array as well as YAML mapping
-        let from_json: CategoryPolicyConfig = serde_json::from_str(
-            r#"[{"name":"动画电影","genre_ids":"16"},{"name":"外语电影"}]"#,
-        )
-        .unwrap();
+        let from_json: CategoryPolicyConfig =
+            serde_json::from_str(r#"[{"name":"动画电影","genre_ids":"16"},{"name":"外语电影"}]"#)
+                .unwrap();
         assert_eq!(from_json.rules().len(), 2);
         assert_eq!(from_json.rules()[0].name, "动画电影");
         assert_eq!(from_json.rules()[0].genre_ids, "16");
@@ -5525,9 +5554,11 @@ strm:
             val["emby"]["media_segments"]["todb_base_url"],
             "https://custom.todb"
         );
-        assert!(val["emby"]["media_segments"]
-            .get("theintrodb_base_url")
-            .is_none());
+        assert!(
+            val["emby"]["media_segments"]
+                .get("theintrodb_base_url")
+                .is_none()
+        );
 
         assert_eq!(val["emby_monitor"]["check_interval"], 15);
         assert_eq!(val["emby_monitor"]["alert_threshold"], 3);
@@ -5867,7 +5898,10 @@ upload:
         );
         assert_eq!(masked.emby.api_key, MASKED_SECRET_SENTINEL);
         assert_eq!(masked.organizer.tmdb_api_key, MASKED_SECRET_SENTINEL);
-        assert_eq!(masked.notification.serverchans[0].sendkey, MASKED_SECRET_SENTINEL);
+        assert_eq!(
+            masked.notification.serverchans[0].sendkey,
+            MASKED_SECRET_SENTINEL
+        );
         assert_eq!(
             masked.extra["custom_secret"],
             serde_yaml_ng::Value::String(MASKED_SECRET_SENTINEL.into())
@@ -5889,10 +5923,7 @@ upload:
         assert_eq!(untouched.organizer.tmdb_api_key, "real-tmdb-key");
         assert_eq!(untouched.hexpool.node_token, "real-node-tok");
         assert_eq!(untouched.pt_cookie_sync.cookiecloud_password, "real-cc-pw");
-        assert_eq!(
-            untouched.notification.serverchans[0].sendkey,
-            "SCT-real"
-        );
+        assert_eq!(untouched.notification.serverchans[0].sendkey, "SCT-real");
         assert_eq!(
             untouched.extra["custom_secret"],
             serde_yaml_ng::Value::String("real-extra-secret".into())
@@ -6005,9 +6036,10 @@ open_platform:
             name: "legacy".into(),
             ..Default::default()
         };
-        legacy
-            .extra
-            .insert("user_id".into(), serde_yaml_ng::Value::String("778899".into()));
+        legacy.extra.insert(
+            "user_id".into(),
+            serde_yaml_ng::Value::String("778899".into()),
+        );
         assert_eq!(legacy.effective_user_id(), "778899");
 
         // masked_for_api keeps user_id unmasked, and merge_secrets_from preserves user_id even if omitted by client
@@ -6220,7 +6252,8 @@ open_platform:
     fn hexpool_auto_sync_defaults_true_and_honors_explicit_false() {
         assert!(HexPoolConfig::default().auto_sync);
 
-        let omitted: HexgateConfig = serde_yaml_ng::from_str("hexpool:\n  enabled: true\n").unwrap();
+        let omitted: HexgateConfig =
+            serde_yaml_ng::from_str("hexpool:\n  enabled: true\n").unwrap();
         assert!(
             omitted.hexpool.auto_sync,
             "omitted hexpool.auto_sync must default to true for Go config parity"
@@ -6236,9 +6269,11 @@ open_platform:
         let expected_default = default_go_notification_events();
 
         // 1. Omitted -> default events
-        let omitted_yaml: GoNotificationConfig = serde_yaml_ng::from_str("enabled: true\n").unwrap();
+        let omitted_yaml: GoNotificationConfig =
+            serde_yaml_ng::from_str("enabled: true\n").unwrap();
         assert_eq!(omitted_yaml.events, expected_default);
-        let omitted_json: GoNotificationConfig = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        let omitted_json: GoNotificationConfig =
+            serde_json::from_str(r#"{"enabled":true}"#).unwrap();
         assert_eq!(omitted_json.events, expected_default);
 
         // 2. Explicit null -> default events

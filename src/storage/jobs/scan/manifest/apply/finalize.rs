@@ -60,7 +60,6 @@ impl Database {
             let is_full_batch = chunk.len() == SCAN_MANIFEST_DELTA_BATCH_SIZE;
             let mut statement = match manifest_delta_finalize_template(
                 &self.filesystem_path_templates,
-                self.backend(),
                 chunk.len(),
             ) {
                 Ok(sql) if is_full_batch => self.query(sqlx::AssertSqlSafe(sql)),
@@ -103,7 +102,7 @@ impl Database {
             }
         }
 
-        let manifest_path_chunk_size = super::manifest_path_query_chunk_size(self.backend());
+        let manifest_path_chunk_size = super::manifest_path_query_chunk_size();
         for paths in new_paths.chunks(manifest_path_chunk_size) {
             result.metadata_targets_changed |= self
                 .record_scan_job_targets_in_transaction(

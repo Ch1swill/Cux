@@ -164,13 +164,8 @@ const SEARCH_REINDEX_FTS_MERGE_THRESHOLD: usize = 64;
 const LEGACY_SEARCH_PURGE_BATCH: i64 = 2_000;
 const LEGACY_SEARCH_PURGE_BATCHES_PER_PASS: usize = 10;
 
-/// How long an idle outbox consumer sleeps before it checks the queue on its own.
-///
-/// Every in-process write signals the consumer on commit (see `storage::OutboxSignals`), so this
-/// timer is not the freshness path: on SQLite single-process deployments it only acts as a slow
-/// safety net (5 minutes), while PostgreSQL keeps a 10-second fallback for cross-process writes.
+/// Check the outbox every five minutes when no write signal arrives.
 const OUTBOX_IDLE_FALLBACK_SQLITE: Duration = Duration::from_secs(300);
-const OUTBOX_IDLE_FALLBACK_POSTGRES: Duration = Duration::from_secs(10);
 
 /// How long a consumer waits after a step failed before trying again.
 ///
@@ -190,11 +185,7 @@ pub(crate) struct CatalogOutboxWorkers {
 
 impl CatalogOutboxWorkers {
     pub(crate) fn start(database: Database) -> Self {
-        let fallback = if database.is_postgres() {
-            OUTBOX_IDLE_FALLBACK_POSTGRES
-        } else {
-            OUTBOX_IDLE_FALLBACK_SQLITE
-        };
+        let fallback = OUTBOX_IDLE_FALLBACK_SQLITE;
         Self::start_with_fallback(database, fallback)
     }
 

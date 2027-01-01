@@ -27,7 +27,10 @@ unset $(env | sed -n 's/^\(TS_RS_[A-Za-z0-9_]*\)=.*/\1/p')
 export TS_RS_EXPORT_DIR="$ROOT_DIR"
 export TS_RS_LARGE_INT="number"
 
-CARGO="${CARGO:-$HOME/.cargo/bin/cargo}"
+# Use the same toolchain as check-all.sh, including WSL setups without rustup shims.
+if [[ -z "${CARGO:-}" ]]; then
+  CARGO="$(command -v cargo || printf '%s' "$HOME/.cargo/bin/cargo")"
+fi
 if ! command -v "$CARGO" >/dev/null 2>&1; then
   echo "cargo not found at '$CARGO'; set CARGO to the cargo binary" >&2
   exit 1

@@ -1030,8 +1030,8 @@ impl CatalogService {
     ///
     /// The list is de-duplicated on `name_key`, so `Star Wars` and `star wars` are one entry. A
     /// name key can be projected with more than one spelling, so the display name is the
-    /// byte-order smallest one (`COLLATE BINARY` on SQLite, `COLLATE "C"` on PostgreSQL): the same
-    /// rule on both backends, independent of insertion order, so re-projecting an item never
+    /// byte-order smallest one (`COLLATE BINARY` on SQLite). The choice is independent of
+    /// insertion order, so re-projecting an item never
     /// renames a tag. Visibility follows [`Self::list_official_ratings`]: an unknown or
     /// inaccessible `library_id` is answered as not found, an admin skips the content
     /// restrictions, and every other principal only sees the tags of the items the restriction

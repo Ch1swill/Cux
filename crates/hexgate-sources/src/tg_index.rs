@@ -72,10 +72,7 @@ pub fn normalize_channel_key(raw: &str) -> String {
     }
     let lower = trimmed.to_ascii_lowercase();
     if let Some(rest) = lower.strip_prefix("public:") {
-        let user = rest
-            .trim()
-            .trim_start_matches('@')
-            .trim_matches(['/', ' ']);
+        let user = rest.trim().trim_start_matches('@').trim_matches(['/', ' ']);
         if user.is_empty() {
             return String::new();
         }
@@ -144,7 +141,11 @@ pub fn normalize_channel_key(raw: &str) -> String {
     if user.len() >= 2 && user[..2].eq_ignore_ascii_case("s/") {
         user = &user[2..];
     }
-    let user = user.split('/').next().unwrap_or("").trim_matches(['/', ' ', '@']);
+    let user = user
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .trim_matches(['/', ' ', '@']);
     if user.is_empty() {
         String::new()
     } else {
@@ -582,8 +583,8 @@ impl TgHistoryIndex {
             if ext_id.is_empty() {
                 continue;
             }
-            let raw_json = serde_json::to_string(it)
-                .map_err(|e| HexError::Serialization(e.to_string()))?;
+            let raw_json =
+                serde_json::to_string(it).map_err(|e| HexError::Serialization(e.to_string()))?;
             let msg_id = extract_msg_id_from_detail_url(&it.detail_url);
             let search_text = build_item_search_text(it, cl);
             let prov = it.provider.trim().to_ascii_lowercase();
@@ -874,20 +875,21 @@ impl TgHistoryIndex {
             }
         };
 
-        let record_rows = |rows: Vec<sqlx::sqlite::SqliteRow>,
-                           boost: i32,
-                           results: &mut HashMap<String, (SourceItem, i32)>| {
-            for row in rows {
-                let ext: String = row.get(0);
-                if results.get(&ext).is_some_and(|(_, sc)| *sc >= boost) {
-                    continue;
+        let record_rows =
+            |rows: Vec<sqlx::sqlite::SqliteRow>,
+             boost: i32,
+             results: &mut HashMap<String, (SourceItem, i32)>| {
+                for row in rows {
+                    let ext: String = row.get(0);
+                    if results.get(&ext).is_some_and(|(_, sc)| *sc >= boost) {
+                        continue;
+                    }
+                    let json_str: String = row.get(1);
+                    if let Ok(item) = serde_json::from_str::<SourceItem>(&json_str) {
+                        results.insert(ext, (item, boost));
+                    }
                 }
-                let json_str: String = row.get(1);
-                if let Ok(item) = serde_json::from_str::<SourceItem>(&json_str) {
-                    results.insert(ext, (item, boost));
-                }
-            }
-        };
+            };
 
         // 1. Exact media ID match (TMDB / IMDb / Douban)
         let imdb = opts.imdb_id.trim().to_ascii_lowercase();
@@ -1585,7 +1587,10 @@ mod tests {
         assert_eq!(normalize_channel_key("@Lsp115"), "public:lsp115");
         assert_eq!(normalize_channel_key("Lsp115"), "public:lsp115");
         assert_eq!(normalize_channel_key("public:Lsp115"), "public:lsp115");
-        assert_eq!(normalize_channel_key("https://t.me/s/Lsp115"), "public:lsp115");
+        assert_eq!(
+            normalize_channel_key("https://t.me/s/Lsp115"),
+            "public:lsp115"
+        );
         assert_eq!(normalize_channel_key("-1001234567890"), "id:1234567890");
         assert_eq!(normalize_channel_key("id:1234567890"), "id:1234567890");
         assert_eq!(
@@ -1597,7 +1602,10 @@ mod tests {
             normalize_channel_key("https://t.me/joinchat/AbCdEf123"),
             "invite:AbCdEf123"
         );
-        assert_eq!(normalize_channel_key("invite:AbCdEf123"), "invite:AbCdEf123");
+        assert_eq!(
+            normalize_channel_key("invite:AbCdEf123"),
+            "invite:AbCdEf123"
+        );
     }
 
     #[test]

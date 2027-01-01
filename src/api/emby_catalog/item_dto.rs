@@ -31,6 +31,19 @@ pub(in super::super) struct EmbyItemImageTags<'a> {
 }
 
 impl<'a> EmbyItemImageTags<'a> {
+    fn first_backdrop(&self) -> Option<&'a str> {
+        self.fanart_tags.first().copied().or(self.fanart)
+    }
+
+    fn primary(&self, item_type: &str) -> Option<&'a str> {
+        if item_type == "EPISODE" {
+            // Local thumbnails take precedence over scraped stills. Never inherit series art.
+            self.poster.or(self.thumb).or_else(|| self.first_backdrop())
+        } else {
+            self.poster
+        }
+    }
+
     pub(super) fn from_item(item: &'a CatalogItem) -> Self {
         Self {
             poster: item.poster_image_tag.as_deref(),
@@ -236,14 +249,7 @@ struct EmbyImageTagsView<'a, 'b> {
 impl Serialize for EmbyImageTagsView<'_, '_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
-        if let Some(tag) = self.tags.poster {
-            map.serialize_entry("Primary", tag)?;
-        } else if self.item_type == "EPISODE"
-            && let Some(tag) = self.tags.thumb
-        {
-            // Filmly requests episode thumbnails through the standard Primary
-            // image tag. A local Kodi-style `-thumb` image is the episode's
-            // primary artwork when no dedicated poster exists.
+        if let Some(tag) = self.tags.primary(self.item_type) {
             map.serialize_entry("Primary", tag)?;
         }
         if let Some(tag) = self.tags.logo {
@@ -264,7 +270,7 @@ impl Serialize for EmbyImageTagsView<'_, '_> {
         if let Some(tag) = self.tags.wallpaper {
             map.serialize_entry("Wallpaper", tag)?;
         }
-        if let Some(tag) = self.tags.fanart_tags.first().copied().or(self.tags.fanart) {
+        if let Some(tag) = self.tags.first_backdrop() {
             // Emby exposes the first backdrop through `ImageTags` as well as the
             // full list in `BackdropImageTags`. Filmly derives its backdrop tag
             // from `ImageTags["Backdrop"]`, so an item without this key renders no
@@ -882,7 +888,7 @@ impl Serialize for EmbyCatalogItemView<'_> {
         if field_set.is_all() && item.item_type == "BOX_SET" {
             map.serialize_entry("CollectionType", "movies")?;
         }
-        if field_set.is_all() && tags.poster.is_some() {
+        if field_set.is_all() && tags.primary(&item.item_type).is_some() {
             map.serialize_entry("PrimaryImageItemId", &public_item_id)?;
         }
         if field_set.is_all() || is_season_or_episode {

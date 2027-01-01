@@ -4,12 +4,12 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use hexgate_core::{
-    normalize_cloud_path, CategoryPolicyConfig, HexError, OrganizerTaskConfig, Result,
+    CategoryPolicyConfig, HexError, OrganizerTaskConfig, Result, normalize_cloud_path,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::confidence::CONFIDENCE_LOCKED;
-use crate::episode_plan::{enrich_episode_plan_meta, EpisodePlanEnrichedMeta};
+use crate::episode_plan::{EpisodePlanEnrichedMeta, enrich_episode_plan_meta};
 use crate::media_context::normalized_media_type;
 use crate::naming::{
     category_dest_path, category_policy_needs_tmdb_metadata, format_episode_filename_with_fields,
@@ -17,9 +17,9 @@ use crate::naming::{
     season_dir_name,
 };
 use crate::parser::{
-    apply_tv_path_context, has_explicit_season_marker, is_extra_or_sample_video,
+    ParsedMedia, apply_tv_path_context, has_explicit_season_marker, is_extra_or_sample_video,
     is_hard_sample_or_trailer, is_parsed_episode, parse_media_filename, should_archive_to_extras,
-    should_skip_episode, ParsedMedia,
+    should_skip_episode,
 };
 use crate::tmdb::{TmdbClient, TmdbMatch};
 use crate::variety::{needs_variety_tmdb_profile, normalize_episode_sequence_for_match};
@@ -169,11 +169,8 @@ pub async fn plan_direct_targets(
     if base_name.trim().is_empty() {
         return Err(HexError::InvalidInput("无法生成有效的媒体目录名".into()));
     }
-    let category_path = normalize_cloud_path(&category_dest_path(
-        &dest_root,
-        Some(&tmdb_match),
-        policy,
-    ));
+    let category_path =
+        normalize_cloud_path(&category_dest_path(&dest_root, Some(&tmdb_match), policy));
 
     let mut seen_targets = HashSet::with_capacity(input.files.len());
     let mut plan = DirectTargetPlan {
@@ -257,7 +254,9 @@ pub async fn plan_direct_targets(
 
     if needs_variety_tmdb_profile(&tmdb_match, &parsed_list) {
         if let Some(client) = tmdb_client {
-            client.enrich_variety_seasons(&mut tmdb_match, &parsed_list).await;
+            client
+                .enrich_variety_seasons(&mut tmdb_match, &parsed_list)
+                .await;
         } else if !input.tmdb_api_key.trim().is_empty() {
             let tmp = TmdbClient::with_options(
                 &input.tmdb_api_key,
@@ -265,7 +264,8 @@ pub async fn plan_direct_targets(
                 &input.region,
                 input.proxy_url.as_deref(),
             );
-            tmp.enrich_variety_seasons(&mut tmdb_match, &parsed_list).await;
+            tmp.enrich_variety_seasons(&mut tmdb_match, &parsed_list)
+                .await;
         }
     }
 

@@ -2,6 +2,26 @@ import type { ChangelogRelease } from "../types";
 
 export const changelogReleases10: ChangelogRelease[] = [
   {
+    version: "1.0.5",
+    date: "2027-01-01",
+    sections: [
+      {
+        kind: "changed",
+        items: [
+          "详情页优先展示选季和单集，剧照移到更多信息下方，相似推荐放在最后。演职人员照片改为 2∶3 竖版，减少裁切。",
+          "发现页的边距和轮播尺寸与首页统一，榜单海报随可用宽度调整，手机端保留三列。",
+          "CUX 仅支持内置 SQLite。已有 SQLite 数据继续使用。旧 PostgreSQL 配置会阻止启动，升级前需另行迁移数据。",
+        ],
+      },
+      {
+        kind: "fixed",
+        items: [
+          "修复部分 Emby 客户端无法显示单集封面的问题。缺少单集海报时，依次使用本集缩略图和剧照，无需重新刮削。",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.0.4",
     date: "2027-01-01",
     sections: [

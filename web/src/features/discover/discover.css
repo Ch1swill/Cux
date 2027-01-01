@@ -1,6 +1,4 @@
 .lux-discover {
-  --discover-hero-height: clamp(300px, 38vh, 400px);
-  padding: calc(var(--lux-header-height) + 18px) clamp(22px, 3.5vw, 144px) 72px;
   position: relative;
   isolation: isolate;
   min-height: 100vh;
@@ -13,8 +11,6 @@
 
 /* ── Hero Carousel Extensions (inherits .lux-hero / .lux-home-tint-bg) ──── */
 .lux-hero.lux-discover-hero {
-  min-height: var(--discover-hero-height);
-  border-radius: 18px;
   background: #102030;
   justify-content: center;
   align-items: flex-start;
@@ -83,7 +79,7 @@
   text-align: left;
   width: 58%;
   margin: 0;
-  padding: 38px 0 46px max(66px, 7%);
+  padding: 38px 0 46px 64px;
   gap: 12px;
 }
 
@@ -190,7 +186,6 @@
 
 /* ── Main Content Container & Translucent Toolbar ────────────────────────── */
 .lux-discover-body {
-  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: clamp(24px, 2.4vw, 36px);
@@ -380,63 +375,18 @@ html[data-lux-theme="light"] .lux-discover-segment-btn.is-active {
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Rails & Responsive Grids (aligned with Home .lux-media-rail) ────────── */
-.lux-discover-rail--landscape .lux-discover-card {
-  flex: 0 0 264px;
-}
-
-.lux-discover-rail--poster .lux-discover-card {
-  flex: 0 0 152px;
-}
-
-.lux-discover-grid--landscape,
-.lux-discover-grid--poster {
-  display: grid;
-  gap: 24px clamp(14px, 1.4vw, 22px);
+.lux-discover-section .lux-poster-grid,
+.lux-discover-grid--landscape {
   padding-top: 8px;
 }
 
 .lux-discover-grid--landscape {
+  display: grid;
   grid-template-columns: repeat(auto-fill, minmax(252px, 1fr));
+  gap: 24px clamp(14px, 1.4vw, 22px);
 }
 
-.lux-discover-grid--poster {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-
-/* Respond to the shelf width so collapsing the sidebar also resizes the grid. */
-@container (min-width: 1440px) {
-  .lux-discover-grid--poster {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 28px;
-  }
-}
-
-@container (min-width: 2200px) {
-  .lux-discover-grid--poster {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-  }
-}
-
-@container (max-width: 930px) {
-  .lux-discover-grid--poster {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-}
-
-@container (max-width: 760px) {
-  .lux-discover-grid--poster {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-/* Mobile: explicit 3-column poster wall matching Lux mobile subscriptions & user preference */
 @media (max-width: 720px) {
-  .lux-discover {
-    --discover-hero-height: 260px;
-    padding: calc(68px + env(safe-area-inset-top)) 16px 32px;
-  }
-
   .lux-discover-hero .lux-discover-hero-copy {
     width: 62%;
     padding: 28px 0 38px 20px;
@@ -479,31 +429,16 @@ html[data-lux-theme="light"] .lux-discover-segment-btn.is-active {
     display: none;
   }
 
-  .lux-discover-grid--poster {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-  }
-
   .lux-discover-grid--landscape {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-  }
-
-  .lux-discover-rail--poster .lux-discover-card {
-    flex: 0 0 116px;
-  }
-
-  .lux-discover-rail--landscape .lux-discover-card {
-    flex: 0 0 218px;
   }
 }
 
 /* ── Card Styling (aligned with Home .lux-media-card / .lux-media-art) ───── */
 .lux-discover-card {
-  position: relative;
   display: flex;
   flex-direction: column;
-  min-width: 0;
   padding: 0;
   border: 0;
   background: transparent;
@@ -511,11 +446,6 @@ html[data-lux-theme="light"] .lux-discover-segment-btn.is-active {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: transform 0.22s var(--lux-ease);
-}
-
-.lux-discover-card:hover {
-  transform: translateY(-3px);
 }
 
 .lux-discover-card:focus-visible {
@@ -893,8 +823,6 @@ html[data-lux-theme="light"] .lux-discover-modal-feedback.is-error {
 
 /* ── Skeletons & Empty States ────────────────────────────────────────────── */
 .lux-discover-skeleton-hero {
-  height: var(--discover-hero-height);
-  border-radius: 18px;
   background: linear-gradient(
     90deg,
     var(--lux-surface-tint) 25%,

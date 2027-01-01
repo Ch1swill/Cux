@@ -203,7 +203,7 @@ pub(crate) struct StoredEmbyLoginSessionSummary {
 
 /// Row of every user projection that decodes into [`StoredUser`].
 ///
-/// The permission flags stay `i64` because both backends store them as `BIGINT` 0/1 and the
+/// The permission flags stay `i64` because SQLite stores them as integer 0/1 and the
 /// conversion to `bool` happens in [`stored_user`].
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct StoredUserRow {

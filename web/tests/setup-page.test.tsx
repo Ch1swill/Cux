@@ -17,17 +17,11 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const legacyApp = readFileSync("tests/fixtures/legacy-web/app.mjs", "utf8");
 
-describe("SetupPage database restart", () => {
+describe("SetupPage database initialization", () => {
   let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
-    vi.spyOn(api, "setupDatabaseStatus").mockResolvedValue({
-      configured: true,
-      backend: "POSTGRESQL",
-      currentBackend: "SQLITE",
-      restartRequired: true,
-    });
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -37,97 +31,6 @@ describe("SetupPage database restart", () => {
     act(() => root.unmount());
     container.remove();
     vi.restoreAllMocks();
-  });
-
-  it("shows a restart button and waits for the service after clicking it", async () => {
-    const restart = vi.spyOn(api, "restartSetupDatabase").mockResolvedValue({ restarting: true });
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
-    await act(async () => {
-      root.render(
-        <QueryClientProvider client={queryClient}>
-          <SetupPage />
-        </QueryClientProvider>,
-      );
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    });
-
-    const button = [...container.querySelectorAll<HTMLButtonElement>("button")]
-      .find((candidate) => candidate.textContent?.includes("重启 Cux"));
-    expect(button).toBeTruthy();
-
-    await act(async () => {
-      button?.click();
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    });
-
-    expect(restart).toHaveBeenCalledOnce();
-    expect(container.textContent).toContain("正在重启 Cux");
-    expect(container.querySelector("[aria-busy='true']")).not.toBeNull();
-  });
-
-  it("times out database restart waiting after 60s and allows retry or returning to the restart screen", async () => {
-    vi.useFakeTimers();
-    try {
-      vi.spyOn(api, "restartSetupDatabase").mockResolvedValue({ restarting: true });
-      const dbStatus = vi.spyOn(api, "setupDatabaseStatus")
-        .mockResolvedValueOnce({
-          configured: true,
-          backend: "POSTGRESQL",
-          currentBackend: "SQLITE",
-          restartRequired: true,
-        })
-        .mockRejectedValue(new TypeError("Failed to fetch"));
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
-      await act(async () => {
-        root.render(
-          <MemoryRouter>
-            <QueryClientProvider client={queryClient}>
-              <SetupPage />
-            </QueryClientProvider>
-          </MemoryRouter>,
-        );
-      });
-      await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-
-      const restartBtn = [...container.querySelectorAll<HTMLButtonElement>("button")]
-        .find((candidate) => candidate.textContent?.includes("重启 Cux"));
-      await act(async () => {
-        restartBtn?.click();
-        await vi.advanceTimersByTimeAsync(10);
-      });
-      expect(container.textContent).toContain("正在重启 Cux");
-
-      // Advance past the 60s database restart timeout.
-      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-      expect(container.querySelector('[role="alert"]')?.textContent).toContain("数据库重启耗时超出预期");
-      expect(container.textContent).toContain("Failed to fetch");
-
-      // Polling stops while overdue; clicking "重新检查" resumes and transitions when DB is ready.
-      const callsAtTimeout = dbStatus.mock.calls.length;
-      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
-      expect(dbStatus.mock.calls.length).toBe(callsAtTimeout);
-
-      dbStatus.mockResolvedValue({
-        configured: true,
-        backend: "POSTGRESQL",
-        currentBackend: "POSTGRESQL",
-        restartRequired: false,
-      });
-      const retryBtn = [...container.querySelectorAll<HTMLButtonElement>("button")]
-        .find((candidate) => candidate.textContent?.includes("重新检查"));
-      expect(retryBtn).toBeTruthy();
-      await act(async () => {
-        retryBtn?.click();
-        await vi.advanceTimersByTimeAsync(10);
-      });
-      expect(container.textContent).toContain("创建管理员");
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("keeps mixed as the default and submits HOMEVIDEOS when selected for the first library", async () => {
@@ -192,15 +95,19 @@ describe("SetupPage database restart", () => {
     }));
   });
 
-  it("blocks submitting a first library path without a name and validates postgres port before testing", async () => {
+  it("confirms SQLite once before showing the admin form", async () => {
     vi.spyOn(api, "setupDatabaseStatus").mockResolvedValue({
       configured: false,
       currentBackend: "SQLITE",
       restartRequired: false,
     });
-    const testDb = vi.spyOn(api, "testDatabase").mockResolvedValue({ ok: true, backend: "POSTGRES" });
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    const select = vi.spyOn(api, "selectDatabase").mockImplementation(async () => {
+      await pending;
+      return { selected: true, backend: "SQLITE" as const, restartRequired: false };
+    });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
     await act(async () => {
       root.render(
         <MemoryRouter>
@@ -210,68 +117,16 @@ describe("SetupPage database restart", () => {
         </MemoryRouter>,
       );
     });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    });
-
-    const pgRadio = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"]')][1];
-    await act(async () => { pgRadio?.click(); });
-    await act(async () => { setInputValue(container, "#setup-pg-port", "not-a-port"); });
-    const testButton = [...container.querySelectorAll<HTMLButtonElement>("button")].find((btn) => btn.textContent?.includes("测试连接"));
-    await act(async () => { testButton?.click(); });
-
-    expect(testDb).not.toHaveBeenCalled();
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain("端口");
-  });
-
-  it("locks database backend and PostgreSQL inputs while a connection test is in flight", async () => {
-    vi.spyOn(api, "setupDatabaseStatus").mockResolvedValue({
-      configured: false,
-      currentBackend: "SQLITE",
-      restartRequired: false,
-    });
-    let resolveTest!: (value: { ok: boolean; backend: "POSTGRES" }) => void;
-    vi.spyOn(api, "testDatabase").mockImplementation(
-      () => new Promise((resolve) => {
-        resolveTest = resolve;
-      }),
-    );
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
-    await act(async () => {
-      root.render(
-        <MemoryRouter>
-          <QueryClientProvider client={queryClient}>
-            <SetupPage />
-          </QueryClientProvider>
-        </MemoryRouter>,
-      );
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    });
-
-    const radios = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
-    await act(async () => { radios[1]?.click(); });
-    const testButton = [...container.querySelectorAll<HTMLButtonElement>("button")]
-      .find((btn) => btn.textContent?.includes("测试连接"));
-    await act(async () => { testButton?.click(); });
-
-    expect(radios[0]?.disabled).toBe(true);
-    expect(radios[1]?.disabled).toBe(true);
-    expect(container.querySelector<HTMLInputElement>("#setup-pg-host")?.disabled).toBe(true);
-    expect(container.querySelector<HTMLInputElement>("#setup-pg-port")?.disabled).toBe(true);
-    expect(container.querySelector<HTMLButtonElement>("#setup-pg-ssl")?.disabled).toBe(true);
-    expect(testButton?.disabled).toBe(true);
-    expect(testButton?.textContent).toContain("正在测试");
-
-    await act(async () => {
-      resolveTest({ ok: true, backend: "POSTGRES" });
-    });
-    await vi.waitFor(() => {
-      expect(container.textContent).toContain("连接测试成功");
-      expect(radios[0]?.disabled).toBe(false);
-    });
+    await vi.waitFor(() => expect(container.textContent).toContain("SQLite"));
+    expect(container.querySelector("input")).toBeNull();
+    const button = container.querySelector<HTMLButtonElement>("button")!;
+    await act(async () => { button.click(); });
+    await vi.waitFor(() => expect(button.disabled).toBe(true));
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(select).toHaveBeenCalledWith({ backend: "SQLITE" });
+    await act(async () => { finish(); });
+    await vi.waitFor(() => expect(container.textContent).not.toContain("初始化数据库"));
+    expect(container.textContent).toContain("创建管理员");
   });
 });
 

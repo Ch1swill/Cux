@@ -2,22 +2,13 @@ use super::*;
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn postgres_nfo_reconciliation_lock_targets_only_the_item_row() {
-        assert_eq!(
-            super::nfo_reconciliation_lock_clause(true),
-            " FOR UPDATE OF item"
-        );
-        assert_eq!(super::nfo_reconciliation_lock_clause(false), "");
-    }
 
     use super::super::recommendations::{
         RECOMMENDATION_STATS_CLEANUP_QUERY, RECOMMENDATION_STATS_FINGERPRINT_QUERY,
     };
     use super::{
         CatalogRowProjection, Database, GLOBAL_COLLECTION_LIBRARY_ID, StoredCatalogRow,
-        filtered_catalog_list_query, postgres_recent_catalog_rows_by_library_query,
-        sqlite_recent_catalog_rows_by_library_query,
+        filtered_catalog_list_query, sqlite_recent_catalog_rows_by_library_query,
     };
     use crate::storage::repository::{CatalogFilterQuery, CatalogSort};
 
@@ -41,30 +32,6 @@ mod tests {
             "WHERE NOT EXISTS (\n                 SELECT 1\n                 FROM media_items\n                 WHERE media_items.id = recommendation_item_stats.item_id"
         ));
         assert!(!RECOMMENDATION_STATS_CLEANUP_QUERY.contains("NOT IN"));
-    }
-
-    #[test]
-    fn postgres_recent_catalog_limits_each_library_before_loading_details() {
-        let query = postgres_recent_catalog_rows_by_library_query(2, "");
-
-        assert!(query.contains("CROSS JOIN LATERAL"));
-        assert!(query.contains("VALUES (?), (?)"));
-        assert_eq!(query.matches("LIMIT ?").count(), 1);
-        assert!(!query.contains("ROW_NUMBER()"));
-        assert!(query.contains("home_candidates AS MATERIALIZED"));
-    }
-
-    #[test]
-    fn postgres_recent_catalog_aggregates_series_and_parent_episode_dates() {
-        let query = postgres_recent_catalog_rows_by_library_query(2, "");
-
-        assert!(query.contains("episode_latest_by_root AS MATERIALIZED"));
-        assert_eq!(query.matches("MAX(episode.added_at)").count(), 2);
-        assert_eq!(query.matches("LEFT JOIN episode_latest_by_root").count(), 1);
-        assert!(query.contains("GROUP BY episode.series_id"));
-        assert!(query.contains("GROUP BY episode.parent_id"));
-        assert!(!query.contains("episode_roots"));
-        assert!(!query.contains("MAX(child.added_at)"));
     }
 
     #[tokio::test]
@@ -1645,6 +1612,14 @@ mod tests {
                 )
                 .await?;
         }
+
+        // Keep the timestamp groups deterministic across clock corrections during inserts.
+        // Ties within each group must use the descending session ID.
+        sqlx::query(
+            "UPDATE web_sessions SET updated_at = 1700000000 + CAST(substr(id, 9) AS INTEGER) / 10",
+        )
+        .execute(database.pool())
+        .await?;
 
         let (first_page, total_count) = database
             .list_web_session_summaries_page(&user.id.to_string(), &current_token_hash, 500, 0)
@@ -4134,28 +4109,6 @@ mod catalog_id_projection_decoding_tests {
         );
         assert!(!resolved.contains_key("series-empty"));
         Ok(())
-    }
-
-    #[test]
-    fn postgres_media_search_trgm_migrations_cover_all_ilike_columns() {
-        let base_trgm =
-            include_str!("../../../migrations-postgres/0214_media_search_trigram_indexes.sql");
-        let sort_title_trgm = include_str!(
-            "../../../migrations-postgres/0266_media_search_sort_title_trgm_index.sql"
-        );
-        let combined = format!("{base_trgm}\n{sort_title_trgm}");
-
-        for expected in [
-            "ON media_search USING gin (title gin_trgm_ops)",
-            "ON media_search USING gin (original_title gin_trgm_ops)",
-            "ON media_search USING gin (sort_title gin_trgm_ops)",
-            "ON media_search USING gin (aliases gin_trgm_ops)",
-        ] {
-            assert!(
-                combined.contains(expected),
-                "PostgreSQL search ILIKE branch must be backed by a trigram GIN index: {expected}"
-            );
-        }
     }
 
     #[tokio::test]

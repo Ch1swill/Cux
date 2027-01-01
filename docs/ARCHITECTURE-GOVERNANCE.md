@@ -1,5 +1,7 @@
 # Lux Architecture Governance Map & Optimization Log
 
+> CUX 仅支持 SQLite，详见 [ADR-060](decisions/060-sqlite-only.md)。本文中的双后端设计、验证命令及测量结果仅供历史参考。
+
 > Branch: `refactor/arch-governance` (isolated worktree)
 > Baseline commit: `6bb7b8a7` (`test`)
 > Objective: Systematic architectural de-entropy, canonicalization, module decoupling, complexity governance, and enforceable architecture gates while preserving 100% of external contracts, Emby compatibility, and data integrity.
@@ -24,7 +26,7 @@ Lux is a single-process modular monolith (ADR-001, ADR-003, ADR-030) with strict
           └──────────┬───────────────────┬───────────┘
                      │ calls             │ uses
           ┌──────────▼─────────┐  ┌──────▼───────────┐
-          │    src/storage/    │  │ src/observability│  SQLite/PostgreSQL repositories & SQL;
+          │    src/storage/    │  │ src/observability│  SQLite repositories & SQL;
           │  (SQL + migrations)│  │   / + library.rs │  structured logs, resource telemetry
           └──────────┬─────────┘  └──────┬───────────┘
                      │                   │

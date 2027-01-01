@@ -7,7 +7,7 @@ use crate::storage::{
 };
 
 // Six binds per row in `media_items` batch inserts keep 128 rows (768 binds) safely below
-// SQLite's historical 999-parameter limit and well below both backends' modern limits.
+// SQLite's historical 999-parameter limit.
 const GLOBAL_COLLECTION_SYNC_CHUNK_SIZE: usize = 128;
 
 /// Row of `list_global_collection_cards_page_ordered`: one global collection card plus its
@@ -741,7 +741,6 @@ impl Database {
         item_ids.sort_unstable();
         item_ids.dedup();
 
-        let lock_clause = self.for_update_of_clause("item");
         let snapshot_rows: Vec<PendingNfoReconciliationSnapshotRow> = self
             .fetch_all_by_chunked_ids_in_transaction(
                 &mut transaction,
@@ -763,7 +762,7 @@ impl Database {
                          WHERE item.id IN ({placeholders})
                            AND item.item_type = 'MOVIE'
                            AND item.removed_at IS NULL
-                         ORDER BY item.id{lock_clause}"
+                         ORDER BY item.id"
                     )
                 },
             )
@@ -855,11 +854,8 @@ impl Database {
         // together. Batching the rows would expose half-synced collections and transient orphan
         // references to readers while the worker is running.
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        let lock_clause = self.for_update_clause();
-        let generation_query = format!(
-            "SELECT generation FROM collection_sync_outbox
-             WHERE collection_provider = ? AND collection_provider_id = ?{lock_clause}"
-        );
+        let generation_query = "SELECT generation FROM collection_sync_outbox
+             WHERE collection_provider = ? AND collection_provider_id = ?";
         let generation = self
             .query_scalar::<i64>(sqlx::AssertSqlSafe(generation_query))
             .bind(collection_provider)
@@ -1152,9 +1148,7 @@ impl Database {
         let mut work_items_to_insert: Vec<WorkMediaItemInsert<'_>> = Vec::new();
         let mut work_items_to_update: Vec<WorkMediaItemUpdate<'_>> = Vec::new();
         let mut work_items_to_link: Vec<WorkItemLink<'_>> = Vec::new();
-        // Deduplicate by `source_item_id` keeping the last `(work_item_id, sort_order)` in sorted
-        // key order so PostgreSQL multi-row `ON CONFLICT (source_item_id) DO UPDATE` never targets
-        // the same row twice within one statement.
+        // Deduplicate records by key before the batch write. The last value wins.
         let mut work_sources_to_upsert: Vec<WorkSourceUpsert<'_>> = Vec::new();
         let mut work_source_index_by_source_id: HashMap<&str, usize> = HashMap::new();
 

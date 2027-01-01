@@ -3,8 +3,6 @@ use super::*;
 const RECOMMENDATION_PLAYBACK_WINDOW_SECONDS: i64 = 180 * 86_400;
 const RECOMMENDATION_STATS_MAX_IDLE_REFRESH_SECONDS: i64 = 7 * 86_400;
 
-/// `SUM` over a BIGINT is NUMERIC on PostgreSQL, which the `Any` driver cannot decode, so every
-/// aggregate is cast back to BIGINT; the refresh otherwise failed on every scheduler tick.
 pub(super) const RECOMMENDATION_STATS_FINGERPRINT_QUERY: &str = "SELECT
         (SELECT COUNT(*) FROM playback_sessions WHERE last_event_at > ?),
         (SELECT COALESCE(MAX(last_event_at), 0) FROM playback_sessions WHERE last_event_at > ?),

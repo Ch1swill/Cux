@@ -4,7 +4,7 @@
 use crate::storage::repository::sql_placeholders;
 use crate::storage::{Database, StorageError};
 
-/// Default chunk size for `IN (?, ?, ...)` clauses across both SQLite and PostgreSQL.
+/// Default chunk size for `IN (?, ?, ...)` clauses across SQLite.
 pub(crate) const DEFAULT_SQL_IN_CHUNK_SIZE: usize = 500;
 
 /// Safe dynamic `WHERE` clause builder that tracks predicate clauses without hand-assembled

@@ -546,10 +546,22 @@ async fn lite_manifest_duplicate_movie_sources_keep_last_folder_and_merge_provid
     .bind(library.id.to_string())
     .fetch_one(database.pool())
     .await?;
+    // Discovery may visit B before A. Verify the folder of the last ingested source,
+    // independently of the filesystem's directory enumeration order.
+    let last_source: String = sqlx::query_scalar(
+        "SELECT fe.relative_path FROM media_sources ms
+         JOIN filesystem_entries fe ON fe.id = ms.filesystem_entry_id
+         WHERE ms.item_id = ? ORDER BY ms.rowid DESC LIMIT 1",
+    )
+    .bind(&movie.0)
+    .fetch_one(database.pool())
+    .await?;
+    let (last_folder, _) = last_source.split_once('/').ok_or("missing source folder")?;
+    assert!(matches!(last_folder, "A" | "B"));
     let expected_parent: String = sqlx::query_scalar(
         "SELECT id FROM media_items WHERE identity_key = ? AND item_type = 'FOLDER'",
     )
-    .bind(format!("folder:{root_id}:B"))
+    .bind(format!("folder:{root_id}:{last_folder}"))
     .fetch_one(database.pool())
     .await?;
     assert_eq!(movie.1.as_deref(), Some(expected_parent.as_str()));
@@ -1308,9 +1320,10 @@ async fn manifest_apply_uses_requested_bounded_transaction_batch()
         .await?;
     let root = temp_dir.path().join("Movies");
     tokio::fs::create_dir_all(&root).await?;
+    // A bare numeric token can be parsed as a media attribute instead of a title.
     for index in 0..450 {
         tokio::fs::write(
-            root.join(format!("Batch.Movie.{index:03}.2024.mkv")),
+            root.join(format!("Batch.Movie.Case{index:03}.2024.mkv")),
             b"fixture",
         )
         .await?;
@@ -1345,7 +1358,7 @@ async fn manifest_apply_uses_requested_bounded_transaction_batch()
     .fetch_one(database.pool())
     .await?;
     assert_eq!(target_counts.0, 450);
-    assert!((449..=450).contains(&target_counts.1));
+    assert_eq!(target_counts.1, 450);
     Ok(())
 }
 

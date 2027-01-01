@@ -388,7 +388,7 @@ impl Database {
         );
 
         let observation_batch_size = if matches!(input.workflow_version, 2 | 3) {
-            super::super::manifest_path_query_chunk_size(self.backend())
+            super::super::manifest_path_query_chunk_size()
         } else {
             80
         };

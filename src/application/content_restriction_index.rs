@@ -134,12 +134,8 @@ fn facets_from_details(
 }
 
 /// Idle fallback poll interval when no write signal arrives.
-///
-/// In-process authoritative writes wake the worker immediately via `OutboxSignals`, so SQLite
-/// single-process deployments only need a slow safety net while PostgreSQL keeps a shorter
-/// interval for cross-process visibility.
 const CONTENT_RESTRICTION_INDEX_IDLE_FALLBACK_SQLITE: Duration = Duration::from_secs(300);
-const CONTENT_RESTRICTION_INDEX_IDLE_FALLBACK_POSTGRES: Duration = Duration::from_secs(60);
+
 const CONTENT_RESTRICTION_INDEX_ERROR_RETRY: Duration = Duration::from_secs(1);
 const CONTENT_RESTRICTION_INDEX_BATCH_YIELD: Duration = Duration::from_millis(10);
 
@@ -150,11 +146,7 @@ pub(crate) struct ContentRestrictionIndexWorker {
 
 impl ContentRestrictionIndexWorker {
     pub(crate) fn start(database: Database) -> Self {
-        let idle_fallback = if database.is_postgres() {
-            CONTENT_RESTRICTION_INDEX_IDLE_FALLBACK_POSTGRES
-        } else {
-            CONTENT_RESTRICTION_INDEX_IDLE_FALLBACK_SQLITE
-        };
+        let idle_fallback = CONTENT_RESTRICTION_INDEX_IDLE_FALLBACK_SQLITE;
         Self::start_with_idle_fallback(database, idle_fallback)
     }
 

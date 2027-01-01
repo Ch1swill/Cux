@@ -100,7 +100,7 @@ describe("MediaSimilarSection", () => {
     return { rendered, similarSpy };
   }
 
-  it("shows at most 12 similar cards after the main content and before stills", async () => {
+  it("shows at most 12 similar cards at the bottom after stills", async () => {
     const itemId = "movie-1";
     const image: ItemImage = {
       id: "fanart-1",
@@ -130,10 +130,8 @@ describe("MediaSimilarSection", () => {
     expect(cards[1]?.querySelector<HTMLAnchorElement>(".lux-media-card-link")?.getAttribute("href"))
       .toBe("/items/similar-2");
 
-    const cast = rendered.querySelector(".lux-detail-cast");
-    const stills = rendered.querySelector(".lux-detail-stills");
-    expect(cast && section && (cast.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
-    expect(section && stills && (section.compareDocumentPosition(stills) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
+    expect(rendered.querySelector(".lux-detail-stills")?.nextElementSibling).toBe(section);
+    expect(rendered.querySelector(".lux-detail-sections")?.lastElementChild).toBe(section);
   });
 
   it("shows similar items on a series detail", async () => {
@@ -142,6 +140,7 @@ describe("MediaSimilarSection", () => {
     });
 
     expect(similarSpy).toHaveBeenCalledWith("series-1", { limit: SIMILAR_LIMIT });
+    expect(rendered.querySelector(".lux-detail-sections > .lux-detail-similar:last-child")).not.toBeNull();
     expect(rendered.querySelectorAll(".lux-detail-similar .lux-media-card")).toHaveLength(2);
     expect(rendered.querySelector(".lux-detail-similar .lux-media-card-link")?.getAttribute("href"))
       .toBe("/items/series-similar-1");

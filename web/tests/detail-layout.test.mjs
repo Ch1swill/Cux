@@ -326,22 +326,12 @@ test("detail logos use a separate row above the bilingual title group", () => {
   assert.match(stylesheet, /\.lux-detail-title-names\s*\{[^}]*display:\s*flex/);
 });
 
-test("series seasons sit between cast and stills with a gap before more information", () => {
-  const source = readdirSync(new URL("../src/features/detail/", import.meta.url))
-    .filter((name) => /^MediaDetail.*\.tsx$|^MediaEpisodesSection\.tsx$/.test(name))
-    .map((name) => readFileSync(new URL(`../src/features/detail/${name}`, import.meta.url), "utf8")).join("\n");
-  const stylesheet = allStyles;
+test("detail sections follow document order and keep a gap before more information", () => {
   const mobileStyles = mediaStyles("@media (max-width: 560px)");
-  const desktopSeasonRule = stylesheet.match(/\.lux-detail-series-seasons\s*\{([^}]*)\}/)?.[1] ?? "";
-  const desktopNfoRule = stylesheet.match(/\.lux-detail-nfo\s*\{([^}]*)\}/)?.[1] ?? "";
-  const mobileSeasonRule = mobileStyles.match(/\.lux-detail-series-seasons\s*\{([^}]*)\}/)?.[1] ?? "";
-  const mobileNfoRule = mobileStyles.match(/\.lux-detail-nfo\s*\{([^}]*)\}/)?.[1] ?? "";
 
-  assert.match(source, /className="lux-detail-series-seasons"/);
-  assert.match(desktopSeasonRule, /order:\s*2/);
-  assert.match(desktopNfoRule, /margin-top:\s*38px/);
-  assert.match(mobileSeasonRule, /order:\s*3/);
-  assert.match(mobileNfoRule, /margin-top:\s*32px/);
+  assert.doesNotMatch(allStyles, /\.lux-detail-(?:hierarchy|series-seasons|cast|spec-strip-section|nfo|stills|similar)\s*\{[^}]*\border\s*:/);
+  assert.match(allStyles, /\.lux-detail-nfo\s*\{[^}]*margin-top:\s*38px/);
+  assert.match(mobileStyles, /\.lux-detail-nfo\s*\{[^}]*margin-top:\s*32px/);
 });
 
 test("mobile episode details switch their landscape hero to a portrait poster when available", () => {
@@ -367,14 +357,10 @@ test("mobile episode detail uses a single-column hero grid", () => {
   assert.match(episodeGridRule, /grid-template-columns:\s*1fr/);
 });
 
-test("mobile detail sections put hierarchy before cast and metadata", () => {
+test("mobile detail hides duplicate actions and removes light poster decoration", () => {
   const stylesheet = allStyles;
   const mobileStyles = mediaStyles("@media (max-width: 560px)");
 
-  assert.match(mobileStyles, /\.lux-detail-sections\s*\{[^}]*display:\s*flex/);
-  assert.match(mobileStyles, /\.lux-detail-hierarchy\s*\{[^}]*order:\s*1/);
-  assert.match(mobileStyles, /\.lux-detail-cast\s*\{[^}]*order:\s*2/);
-  assert.match(mobileStyles, /\.lux-detail-nfo\s*\{[^}]*order:\s*3/);
   assert.match(mobileStyles, /\.lux-detail-copy\s*>\s*\.lux-hero-actions\s*>\s*\.lux-media-actions:not\(\.lux-detail-inline-menu\)\s*\{[^}]*display:\s*none/);
   assert.match(stylesheet, /@media \(max-width: 560px\) \{\s*html\[data-lux-theme="light"\] \.lux-detail-poster\s*\{[^}]*border:\s*0[^}]*box-shadow:\s*none/);
 });

@@ -66,6 +66,15 @@ async fn setup_selects_sqlite_before_creating_the_first_admin()
     assert_eq!(status["configured"], false);
     assert_eq!(status["currentBackend"], "SQLITE");
 
+    let probe = client
+        .post(format!("{base_url}/api/v1/setup/database/test"))
+        .json(&json!({ "backend": "SQLITE" }))
+        .send()
+        .await?;
+    assert_eq!(probe.status(), StatusCode::OK);
+    assert_eq!(probe.json::<Value>().await?["backend"], "SQLITE");
+    assert!(!config.config_dir.join("database.json").exists());
+
     let selected = client
         .post(format!("{base_url}/api/v1/setup/database/select"))
         .json(&json!({ "backend": "SQLITE" }))
@@ -111,47 +120,7 @@ async fn setup_selects_sqlite_before_creating_the_first_admin()
 }
 
 #[tokio::test]
-async fn setup_can_request_restart_after_selecting_a_different_database()
--> Result<(), Box<dyn std::error::Error>> {
-    let temp_dir = tempfile::tempdir()?;
-    let config = Config {
-        http_addr: "127.0.0.1:8097".parse()?,
-        config_dir: temp_dir.path().join("config"),
-    };
-    let (base_url, server, restart_receiver) = test_server(config.clone()).await?;
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .build()
-        .expect("test client");
-
-    tokio::fs::write(
-        config.config_dir.join("database.json"),
-        serde_json::to_vec(&json!({
-            "backend": "POSTGRES",
-            "host": "127.0.0.1",
-            "port": 5432,
-            "database": "lux",
-            "username": "lux",
-            "password": "test-only-password",
-            "sslMode": "disable"
-        }))?,
-    )
-    .await?;
-
-    let response = client
-        .post(format!("{base_url}/api/v1/setup/database/restart"))
-        .send()
-        .await?;
-    assert_eq!(response.status(), StatusCode::ACCEPTED);
-    assert_eq!(response.json::<Value>().await?["restarting"], true);
-    assert_eq!(*restart_receiver.borrow(), ShutdownReason::Restart);
-
-    server.abort();
-    Ok(())
-}
-
-#[tokio::test]
-async fn setup_rejects_invalid_postgres_configuration_without_persisting_it()
+async fn setup_rejects_external_database_configuration_without_persisting_it()
 -> Result<(), Box<dyn std::error::Error>> {
     let temp_dir = tempfile::tempdir()?;
     let config = Config {
@@ -168,7 +137,7 @@ async fn setup_rejects_invalid_postgres_configuration_without_persisting_it()
         .post(format!("{base_url}/api/v1/setup/database/select"))
         .json(&json!({
             "backend": "POSTGRESQL",
-            "host": "",
+            "host": "localhost",
             "port": 5432,
             "database": "lux",
             "username": "lux",
@@ -177,7 +146,7 @@ async fn setup_rejects_invalid_postgres_configuration_without_persisting_it()
         }))
         .send()
         .await?;
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let body = response.text().await?;
     assert!(!body.contains("test-only-password"));
     assert!(!config.config_dir.join("database.json").exists());

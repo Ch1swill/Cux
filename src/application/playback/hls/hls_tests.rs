@@ -572,7 +572,7 @@ mod tests {
     /// End-to-end proof with a real FFmpeg: a `5.1(side)` source must reach the playlist through
     /// the five-byte `AudioSpecificConfig` with `channelConfiguration=6`, not the PCE form.
     ///
-    /// Ignored by default because it needs an FFmpeg binary with the `aac` and `ac3` encoders;
+    /// Ignored by default because it needs an FFmpeg binary with the `aac`, `ac3` and `flac` encoders;
     /// run it with `cargo test --locked --lib playback::hls -- --ignored`.
     #[test]
     #[ignore = "requires a local FFmpeg binary; run with `cargo test --locked --lib playback::hls -- --ignored`"]
@@ -592,11 +592,12 @@ mod tests {
             "pan=5.1(side)|FL=c0|FR=c0|FC=c0|LFE=c0|SL=c0|SR=c0",
             &side_source,
         );
-        // E-AC-3 can carry 8 channels, which exercises the wider-than-5.1 decision.
-        let wide_source = temp.path().join("wide71.eac3");
+        // FLAC preserves all eight input channels. Some E-AC-3 encoders downmix
+        // during fixture creation, before the Web filter ever sees the source.
+        let wide_source = temp.path().join("wide71.flac");
         write_audio_fixture(
             &ffmpeg,
-            "eac3",
+            "flac",
             "pan=7.1|FL=c0|FR=c0|FC=c0|LFE=c0|BL=c0|BR=c0|SL=c0|SR=c0",
             &wide_source,
         );

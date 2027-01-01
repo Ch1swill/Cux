@@ -1548,6 +1548,12 @@ printf 'segment-%s' \"$next_number\" > \"$next_segment_path\"
     permissions.set_mode(0o700);
     tokio::fs::set_permissions(&fake_ffmpeg, permissions).await?;
 
+    sqlx::query(
+        "INSERT INTO server_settings (key, value) VALUES ('transcoding', '{\"enabled\":true}')
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
+    .execute(database.pool())
+    .await?;
     let auth = WebAuthService::new(database.clone())?;
     let emby_auth = EmbyAuthService::new(database.clone())?;
     let app = app_with_state(
@@ -2658,8 +2664,9 @@ async fn disabled_transcoding_policy_keeps_emby_playback_info_on_direct_play()
         0
     );
 
-    // Re-enabling the policy restores the transcoding offer for the next request.
-    sqlx::query("DELETE FROM server_settings WHERE key = 'transcoding'")
+    // Deleting the row restores CUX's disabled default. Opt in explicitly for the mock.
+    sqlx::query("UPDATE server_settings SET value = ? WHERE key = 'transcoding'")
+        .bind(json!({ "enabled": true }).to_string())
         .execute(database.pool())
         .await?;
     let enabled = client

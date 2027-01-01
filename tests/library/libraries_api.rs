@@ -1303,7 +1303,7 @@ async fn admin_can_update_independent_library_schedules_without_restart()
 
     let scheduled_tasks: Vec<(String, String, Option<String>, i64, String)> = sqlx::query_as(
         "SELECT owner_id, task_type, cron_or_interval, is_enabled, resource_limit_json
-         FROM scheduled_task_configs ORDER BY owner_id, task_type",
+         FROM scheduled_task_configs WHERE owner_type = 'LIBRARY' ORDER BY owner_id, task_type",
     )
     .fetch_all(database.pool())
     .await?;
@@ -1611,7 +1611,18 @@ async fn admin_can_list_and_update_library_schedules_from_operations_page()
         .send()
         .await?;
     assert_eq!(initial_tasks.status(), reqwest::StatusCode::OK);
-    assert_eq!(initial_tasks.json::<Value>().await?["total"], 0);
+    // Built-in plugins can register global tasks before the first library exists.
+    let initial = initial_tasks.json::<Value>().await?;
+    let global_tasks = initial["scheduledTasks"]
+        .as_array()
+        .ok_or("missing initial tasks")?;
+    assert!(
+        global_tasks
+            .iter()
+            .all(|task| task["ownerType"] == "GLOBAL")
+    );
+    assert_eq!(initial["total"], global_tasks.len());
+    let expected_total = global_tasks.len() + 2;
 
     let created = client
         .post(format!("{base_url}/api/v1/admin/libraries"))
@@ -1635,7 +1646,7 @@ async fn admin_can_list_and_update_library_schedules_from_operations_page()
         .await?;
     assert_eq!(registered.status(), reqwest::StatusCode::OK);
     let registered_body: Value = registered.json().await?;
-    assert_eq!(registered_body["total"], 2);
+    assert_eq!(registered_body["total"], expected_total);
     assert_eq!(
         registered_body["scheduledTasks"]
             .as_array()
@@ -1673,7 +1684,7 @@ async fn admin_can_list_and_update_library_schedules_from_operations_page()
         .await?;
     assert_eq!(listed.status(), reqwest::StatusCode::OK);
     let listed_body: Value = listed.json().await?;
-    assert_eq!(listed_body["total"], 2);
+    assert_eq!(listed_body["total"], expected_total);
     let tasks = listed_body["scheduledTasks"]
         .as_array()
         .ok_or("missing scheduled tasks")?;

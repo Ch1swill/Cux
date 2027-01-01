@@ -5,7 +5,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, AtomicI64, Ordering},
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use time::OffsetDateTime;
@@ -48,8 +48,7 @@ pub const RECONCILIATION_TASK_TYPE: &str = "RECONCILIATION_SCAN";
 pub const METADATA_TASK_TYPE: &str = "METADATA_PARSE";
 
 const IDLE_MAX_SLEEP_SQLITE: Duration = Duration::from_secs(300);
-const IDLE_MAX_SLEEP_POSTGRES: Duration = Duration::from_secs(60);
-const POSTGRES_PLAN_CACHE_TTL: Duration = Duration::from_secs(60);
+
 const DEFERRED_WAKE_COALESCE_DELAY: Duration = Duration::from_millis(150);
 const BUSY_RETRY_SLEEP: Duration = Duration::from_secs(15);
 const MIN_WAKE_SLEEP: Duration = Duration::from_secs(1);
@@ -91,7 +90,6 @@ struct TaskCursor {
 #[derive(Default)]
 struct CachedScheduleSnapshot {
     loaded: bool,
-    loaded_at: Option<Instant>,
     plans: Vec<CachedScheduledPlan>,
     standalone_tasks: Vec<CachedStandaloneTask>,
 }
@@ -403,11 +401,7 @@ impl ScheduledTaskService {
     async fn run_once_and_next_delay(&self) -> Duration {
         let now = OffsetDateTime::now_utc();
         let now_unix = now.unix_timestamp();
-        let max_sleep = if self.database.is_postgres() {
-            IDLE_MAX_SLEEP_POSTGRES
-        } else {
-            IDLE_MAX_SLEEP_SQLITE
-        };
+        let max_sleep = IDLE_MAX_SLEEP_SQLITE;
         self.enqueue_integrity_backfill(now_unix).await;
         let current_batch_key = crate::storage::recommendation_batch_key_at(now_unix);
         if self
@@ -440,12 +434,7 @@ impl ScheduledTaskService {
         let was_dirty = self.plans_dirty.swap(false, Ordering::AcqRel) || external_dirty;
         let need_reload = {
             let cached = self.cached_schedules.lock().await;
-            !cached.loaded
-                || was_dirty
-                || (self.database.is_postgres()
-                    && cached
-                        .loaded_at
-                        .is_none_or(|at| at.elapsed() >= POSTGRES_PLAN_CACHE_TTL))
+            !cached.loaded || was_dirty
         };
         if need_reload && !self.reload_cached_schedules().await {
             self.plans_dirty.store(true, Ordering::Release);
@@ -685,7 +674,6 @@ impl ScheduledTaskService {
         {
             let mut cached = self.cached_schedules.lock().await;
             cached.loaded = true;
-            cached.loaded_at = Some(Instant::now());
             cached.plans = cached_plans;
             cached.standalone_tasks = cached_standalone_tasks;
         }

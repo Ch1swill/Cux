@@ -16,7 +16,6 @@ impl Database {
             let is_full_batch = chunk.len() == SCAN_MANIFEST_DELTA_BATCH_SIZE;
             let mut verify = match manifest_delta_verify_template(
                 &self.filesystem_path_templates,
-                self.backend(),
                 chunk.len(),
             ) {
                 Ok(sql) if is_full_batch => self.query_scalar(sqlx::AssertSqlSafe(sql)),
@@ -82,7 +81,6 @@ impl Database {
 
             let mut insert = match manifest_delta_insert_template(
                 &self.filesystem_path_templates,
-                self.backend(),
                 chunk.len(),
             ) {
                 Ok(sql) if is_full_batch => self.query(sqlx::AssertSqlSafe(sql)),

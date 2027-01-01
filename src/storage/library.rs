@@ -613,8 +613,6 @@ impl Database {
         .execute(&mut *transaction)
         .await
         .map_err(self.sqlx_err())?;
-        // Delete targets explicitly on both backends: PostgreSQL has no cascade from scan_jobs
-        // here, and the explicit delete is a harmless no-op where SQLite already cascades.
         self.query(
             "DELETE FROM scan_job_targets
              WHERE job_id IN (SELECT id FROM scan_jobs WHERE library_id = ?)",

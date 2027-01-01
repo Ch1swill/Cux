@@ -204,6 +204,7 @@ describe("AdminUsersPage batch user actions", () => {
       container.querySelector<HTMLInputElement>('input[aria-label="选择鲍勃"]')?.click();
       container.querySelector<HTMLButtonElement>('button[aria-label="复制权限"]')?.click();
       await vi.waitFor(() => expect(container.querySelector('[role="dialog"][aria-label="权限复制"]')).toBeTruthy());
+      await vi.waitFor(() => expect(luxCombobox(container, "权限复制来源")).toBeTruthy());
     });
 
     expect(container.querySelector<HTMLButtonElement>('button[aria-label="批量应用角色预设"]')?.disabled).toBe(true);
@@ -275,6 +276,7 @@ describe("AdminUsersPage batch user actions", () => {
       container.querySelector<HTMLInputElement>('input[aria-label="选择爱丽丝"]')?.click();
       container.querySelector<HTMLButtonElement>('button[aria-label="复制权限"]')?.click();
       await vi.waitFor(() => expect(container.querySelector('[role="dialog"][aria-label="权限复制"]')).toBeTruthy());
+      await vi.waitFor(() => expect(luxCombobox(container, "权限复制来源")).toBeTruthy());
     });
     await chooseLuxOptionByValue(container, "权限复制来源", source.id);
     await act(async () => {
@@ -447,6 +449,7 @@ describe("AdminUsersPage batch user actions", () => {
     await act(async () => {
       rowCopyBtn?.click();
       await vi.waitFor(() => expect(container.querySelector('[role="dialog"][aria-label="权限复制"]')).toBeTruthy());
+      await vi.waitFor(() => expect(luxCombobox(container, "权限复制来源")).toBeTruthy());
     });
 
     await chooseLuxOptionByValue(container, "权限复制来源", sourceA.id);

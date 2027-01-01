@@ -499,7 +499,7 @@ pub(crate) struct NewStrmProbeJob<'a> {
 
 /// Row of the scan-job projections that decode into [`StoredScanJob`].
 ///
-/// The three flag columns stay `i64` because both backends store them as `BIGINT` 0/1; the
+/// The three flag columns stay `i64` because SQLite stores them as integer 0/1; the
 /// conversion to `bool` happens in [`stored_scan_job`].
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct StoredScanJobRow {
@@ -584,7 +584,7 @@ pub(crate) fn stored_reconciliation_scan_entry(
 
 /// Row of the STRM probe job projections that decode into [`StoredStrmProbeJob`].
 ///
-/// The flag columns stay `i64` because both backends store them as `BIGINT` 0/1; the
+/// The flag columns stay `i64` because SQLite stores them as integer 0/1; the
 /// conversion to `bool` happens in [`stored_strm_probe_job`].
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct StoredStrmProbeJobRow {
@@ -643,7 +643,7 @@ pub(crate) fn stored_strm_probe_job(
 /// Row of the chapter-detection job projections that decode into
 /// [`StoredChapterDetectionJob`].
 ///
-/// `cancel_requested` stays `i64` because both backends store it as `BIGINT` 0/1; the
+/// `cancel_requested` stays `i64` because SQLite stores it as integer 0/1; the
 /// conversion to `bool` happens in [`stored_chapter_detection_job`].
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct StoredChapterDetectionJobRow {
@@ -691,7 +691,7 @@ pub(crate) fn stored_chapter_detection_job(
 
 /// Row of the library-root projections that decode into [`StoredLibraryRoot`].
 ///
-/// The availability flags stay `i64` because both backends store them as `BIGINT` 0/1; the
+/// The availability flags stay `i64` because SQLite stores them as integer 0/1; the
 /// conversion to `bool` happens in [`stored_library_root`].
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct StoredLibraryRootRow {
@@ -796,7 +796,7 @@ pub(crate) struct StoredEpisodeIdentityCandidate {
 /// Row of the filesystem-entry projections that decode into [`StoredFilesystemEntry`].
 ///
 /// The item/parent/series columns come from `LEFT JOIN`s, so they are nullable; `is_missing`
-/// stays `i64` because both backends store it as `BIGINT` 0/1.
+/// stays `i64` because SQLite stores it as integer 0/1.
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct StoredFilesystemEntryRow {
     pub(crate) id: String,

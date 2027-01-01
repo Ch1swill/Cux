@@ -1665,6 +1665,34 @@ impl ImageService {
             .map(|opened| opened.image))
     }
 
+    /// Use the same access and tag checks for every candidate. Only Emby Primary/0
+    /// may alias the episode's own first backdrop. Web poster requests stop at THUMB.
+    pub(crate) async fn resolve_with_fallback<F>(
+        &self,
+        item_id: &str,
+        image_type: &'static str,
+        image_index: i64,
+        allow_episode_still: bool,
+        resolve: impl Fn(&'static str, i64) -> F,
+    ) -> Result<Option<OpenedResolvedImage>, ImageError>
+    where
+        F: Future<Output = Result<Option<OpenedResolvedImage>, ImageError>>,
+    {
+        let opened = resolve(image_type, image_index).await?;
+        if opened.is_some() || image_type != "POSTER" {
+            return Ok(opened);
+        }
+        let thumb = resolve("THUMB", image_index).await?;
+        if thumb.is_none()
+            && allow_episode_still
+            && image_index == 0
+            && let Some(index) = self.database.first_episode_still_index(item_id).await?
+        {
+            return resolve("FANART", index).await;
+        }
+        Ok(thumb)
+    }
+
     pub async fn resolve_for_serving(
         &self,
         principal: AccessPrincipal,

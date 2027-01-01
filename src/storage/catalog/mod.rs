@@ -308,8 +308,7 @@ struct PlaybackSourceRow {
     external_url: Option<String>,
     /// Container bitrate from the last probe; `None` until the source was probed.
     bitrate: Option<i64>,
-    /// `details_json` of the first video stream; the height is read out of it in Rust so the query
-    /// stays portable across both database backends.
+    /// `details_json` of the first video stream. Rust extracts the height from this field.
     video_stream_details_json: Option<String>,
     root_path: String,
     relative_path: String,
@@ -551,12 +550,7 @@ const SEARCH_LIKE_BINDS: usize = 4;
 /// `series_id`, and collection container `collections.item_id`.
 const SEARCH_PARENT_SCOPE_BINDS: usize = 3;
 
-/// Portable SQLite/PostgreSQL recursive CTE that collects all active descendants of one container
-/// item (or collection members when the parent is a `BOX_SET`) without backend-specific syntax.
-///
-/// The root lookup is split into `parent_id = ? UNION series_id = ?` so both SQLite and
-/// PostgreSQL probe `idx_media_items_parent_removed` and `idx_media_items_series_removed` directly
-/// instead of combining an `OR` predicate.
+/// Split parent and series lookups so SQLite can use each index directly.
 const SCOPED_SEARCH_CTE: &str = "WITH RECURSIVE scoped_roots(id) AS (
      SELECT child.id
      FROM media_items child
@@ -588,7 +582,7 @@ const SCOPED_SEARCH_PREDICATE: &str = " AND mi.id IN (SELECT id FROM scoped_item
 /// Split `EXISTS` child-visibility predicate on `media_items mi` for source-less containers.
 ///
 /// Splitting `parent_id = mi.id` and `series_id = mi.id` into separate `EXISTS` probes lets both
-/// SQLite and PostgreSQL use `idx_media_items_parent_available` and
+/// SQLite use `idx_media_items_parent_available` and
 /// `idx_media_items_series_available` directly instead of scanning or bitmap-ORing.
 pub(super) const MEDIA_ITEM_VISIBLE_CHILD_EXISTS_SQL: &str = "(
     EXISTS (
@@ -638,68 +632,6 @@ pub(super) const SEARCH_MAX_PAGE_LIMIT: i64 = 1_000;
 /// Keeps a count-only request (`limit = 0`) at zero rows instead of turning it into a page.
 pub(super) fn clamped_search_page_limit(limit: i64) -> i64 {
     limit.clamp(0, SEARCH_MAX_PAGE_LIMIT)
-}
-
-fn postgres_recent_catalog_rows_by_library_query(
-    library_count: usize,
-    content_restriction_predicate: &str,
-) -> String {
-    let values = std::iter::repeat_n("(?)", library_count)
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "WITH episode_latest_by_root AS MATERIALIZED (
-             SELECT roots.root_id, MAX(roots.latest_added_at) AS latest_added_at
-             FROM (
-                 SELECT episode.series_id AS root_id, MAX(episode.added_at) AS latest_added_at
-                 FROM media_items episode
-                 WHERE episode.item_type = 'EPISODE'
-                   AND episode.removed_at IS NULL
-                   AND episode.has_available_source = 1
-                   AND episode.series_id IS NOT NULL
-                 GROUP BY episode.series_id
-                 UNION ALL
-                 SELECT episode.parent_id AS root_id, MAX(episode.added_at) AS latest_added_at
-                 FROM media_items episode
-                 WHERE episode.item_type = 'EPISODE'
-                   AND episode.removed_at IS NULL
-                   AND episode.has_available_source = 1
-                   AND episode.parent_id IS NOT NULL
-                 GROUP BY episode.parent_id
-             ) roots
-             GROUP BY roots.root_id
-         ), requested_libraries(library_id) AS (
-             SELECT DISTINCT library_id FROM (VALUES {values}) requested(library_id)
-         ), home_candidates AS MATERIALIZED (
-             SELECT mi.id, mi.library_id, mi.sort_title,
-                    CASE WHEN mi.item_type = 'SERIES' THEN COALESCE(
-                        episode_latest_by_root.latest_added_at, mi.added_at
-                    ) ELSE mi.added_at END AS latest_added_at
-             FROM media_items mi
-             JOIN requested_libraries requested ON requested.library_id = mi.library_id
-             JOIN libraries l ON l.id = mi.library_id AND l.is_enabled = 1
-             LEFT JOIN episode_latest_by_root ON episode_latest_by_root.root_id = mi.id
-             WHERE mi.removed_at IS NULL{content_restriction_predicate}
-               AND (
-                   (mi.item_type IN ('MOVIE', 'SERIES') AND mi.has_available_source = 1)
-                   OR (
-                       mi.item_type = 'SERIES'
-                       AND mi.has_available_source = 0
-                       AND {MEDIA_ITEM_VISIBLE_CHILD_EXISTS_SQL}
-                   )
-               )
-         ), selected AS (
-             SELECT requested.library_id, recent.id, recent.latest_added_at
-             FROM requested_libraries requested
-             CROSS JOIN LATERAL (
-                 SELECT candidate.id, candidate.latest_added_at, candidate.sort_title
-                 FROM home_candidates candidate
-                 WHERE candidate.library_id = requested.library_id
-                 ORDER BY candidate.latest_added_at DESC, candidate.sort_title, candidate.id
-                 LIMIT ?
-             ) recent
-         )"
-    )
 }
 
 fn sqlite_recent_catalog_rows_by_library_query(
@@ -803,7 +735,7 @@ fn sqlite_recent_catalog_rows_by_library_query(
 /// receives a new episode therefore moves back to the top of the library list.
 ///
 /// The `series_id` and `parent_id` lookups are split with `UNION` (instead of an `OR`) so both
-/// SQLite and PostgreSQL probe `idx_media_items_series_episode_latest` and
+/// SQLite probe `idx_media_items_series_episode_latest` and
 /// `idx_media_items_parent_episode_latest` directly.
 pub(super) const CATALOG_SERIES_ADDED_AT: &str = "CASE WHEN mi.item_type = 'SERIES' THEN COALESCE(
     (SELECT MAX(latest_episode.added_at)
@@ -939,9 +871,7 @@ const CATALOG_STREAM_COLUMNS: &str = "mt.id AS stream_id, mt.stream_index, mt.st
                 mt.is_default AS stream_is_default,
                 mt.is_forced AS stream_is_forced";
 
-/// Same column names as [`CATALOG_STREAM_COLUMNS`], bound to `NULL`, so one row struct decodes
-/// both projections. The casts keep PostgreSQL's `unknown` NULL typed and SQLite's untyped one
-/// identical to the joined column types (`TEXT`/`BIGINT`, the storage type of the `0/1` flags).
+/// Use typed NULLs so both projections decode into the same row struct.
 const CATALOG_SUMMARY_STREAM_COLUMNS: &str = "CAST(NULL AS TEXT) AS stream_id,
                 CAST(NULL AS BIGINT) AS stream_index,
                 CAST(NULL AS TEXT) AS stream_type,
@@ -1355,16 +1285,8 @@ fn watch_history_candidate_clause<'a>(
 
 /// Restricts a query over `filesystem_entries fe` to the entries touched by the paths of one
 /// incremental scan job (one `?` placeholder: the job id).
-///
-/// SQLite keeps the correlated `EXISTS`. PostgreSQL cannot use an index for the
-/// `substr(...) = path || '/'` form and evaluated it for every candidate entry (the STRM probe
-/// target count averaged about a minute on a library of several hundred thousand files), so there
-/// the matching entries are collected per scanned path with byte-order range operators served by
-/// `idx_filesystem_entries_dir_prefix` (same approach as the sidecar target lookup).
-fn incremental_scan_scope_sql(backend: DatabaseBackend) -> &'static str {
-    select_by_backend(
-        backend,
-        "EXISTS (
+fn incremental_scan_scope_sql() -> &'static str {
+    "EXISTS (
                    SELECT 1 FROM scan_job_paths sjp
                    WHERE sjp.job_id = ? AND sjp.processed_at IS NOT NULL
                      AND sjp.library_root_id = fe.library_root_id
@@ -1374,36 +1296,10 @@ fn incremental_scan_scope_sql(backend: DatabaseBackend) -> &'static str {
                            OR substr(fe.relative_path, 1, length(sjp.relative_path) + 1)
                               = sjp.relative_path || '/'
                          )
-               )",
-        "fe.id IN (
-                   SELECT matched.id
-                   FROM scan_job_paths sjp
-                   CROSS JOIN LATERAL (
-                       SELECT entry.id FROM filesystem_entries entry
-                       WHERE sjp.relative_path = '.'
-                         AND entry.library_root_id = sjp.library_root_id
-                         AND entry.entry_kind = 'FILE' AND entry.is_missing = 0
-                       UNION ALL
-                       SELECT entry.id FROM filesystem_entries entry
-                       WHERE entry.library_root_id = sjp.library_root_id
-                         AND entry.relative_path = sjp.relative_path
-                         AND entry.entry_kind = 'FILE' AND entry.is_missing = 0
-                       UNION ALL
-                       SELECT entry.id FROM filesystem_entries entry
-                       WHERE entry.library_root_id = sjp.library_root_id
-                         AND entry.entry_kind = 'FILE' AND entry.is_missing = 0
-                         AND entry.relative_path ~>=~ (sjp.relative_path || '/')
-                         AND entry.relative_path ~<~ (sjp.relative_path || '0')
-                   ) matched
-                   WHERE sjp.job_id = ? AND sjp.processed_at IS NOT NULL
-               )",
-    )
+               )"
 }
 
-/// Pending NFO collection reconciliations. The `LIMIT` must stay outside the joins: with it in
-/// the same query block PostgreSQL assumes most pending movies have an NFO cache row, walks the
-/// whole cache primary key in a merge join, and spends ~100 ms per poll to return one row. The
-/// materialized steps keep the partial pending index as the driver and probe the cache per row.
+/// Materialize pending rows before looking up their NFO cache entries.
 pub(super) const PENDING_NFO_COLLECTION_RECONCILIATION_QUERY: &str =
     "WITH pending AS MATERIALIZED (
         SELECT id, library_id, provider_ids_json, metadata_scraper_id, production_year
@@ -1425,12 +1321,6 @@ pub(super) const PENDING_NFO_COLLECTION_RECONCILIATION_QUERY: &str =
     FROM joined
     ORDER BY item_id
     LIMIT ?";
-
-/// Row lock for the reconciliation re-read. PostgreSQL rejects a bare `FOR UPDATE` when the
-/// statement has a `LEFT JOIN` (the NFO cache is the nullable side), so it must name the item.
-fn nfo_reconciliation_lock_clause(postgres: bool) -> &'static str {
-    if postgres { " FOR UPDATE OF item" } else { "" }
-}
 
 #[cfg(test)]
 mod catalog_tests;

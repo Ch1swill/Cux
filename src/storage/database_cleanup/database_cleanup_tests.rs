@@ -264,8 +264,7 @@ async fn retention_sweeps_orphaned_scan_job_targets() -> Result<(), Box<dyn std:
         )
         .execute(&database.pool)
         .await?;
-    // SQLite enforces the foreign key that PostgreSQL deliberately drops on `job_id`, so the
-    // orphan row is created on a connection with constraint enforcement disabled.
+    // The fixture temporarily disables foreign keys to create an orphan row.
     let mut connection = database.pool.acquire().await?;
     sqlx::query("PRAGMA foreign_keys = OFF")
         .execute(&mut *connection)

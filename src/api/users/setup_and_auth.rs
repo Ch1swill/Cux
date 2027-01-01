@@ -246,47 +246,16 @@ pub(in super::super) async fn setup_database_status(State(state): State<SetupSta
 pub(in super::super) enum SetupDatabaseRequest {
     #[serde(rename = "SQLITE")]
     Sqlite,
-    #[serde(rename = "POSTGRESQL")]
-    Postgres {
-        host: String,
-        port: u16,
-        database: String,
-        username: String,
-        password: String,
-        #[serde(default = "default_postgres_ssl_mode")]
-        ssl_mode: String,
-    },
-}
-
-pub(super) fn default_postgres_ssl_mode() -> String {
-    "prefer".to_owned()
 }
 
 impl SetupDatabaseRequest {
     pub(super) fn into_configuration(self) -> DatabaseConfiguration {
         match self {
             Self::Sqlite => DatabaseConfiguration::Sqlite,
-            Self::Postgres {
-                host,
-                port,
-                database,
-                username,
-                password,
-                ssl_mode,
-            } => DatabaseConfiguration::Postgres(PostgresConnection {
-                host,
-                port,
-                database,
-                username,
-                password,
-                ssl_mode,
-            }),
         }
     }
 }
 
-/// The pre-setup database probe must not be reachable from the public internet: it lets the
-/// caller make the server connect to an arbitrary PostgreSQL endpoint.
 pub(super) fn setup_endpoint_allows_peer(headers: &HeaderMap) -> bool {
     header_str(headers, "x-lux-peer-ip")
         .and_then(|value| value.parse::<std::net::IpAddr>().ok())
@@ -333,7 +302,7 @@ pub(in super::super) async fn setup_database_test(
         }
     }
     let configuration = request.into_configuration();
-    match state.database_setup().test(&configuration).await {
+    match state.database_setup().test().await {
         Ok(()) => (
             StatusCode::OK,
             Json(json!({ "ok": true, "backend": configuration.backend() })),
@@ -440,39 +409,18 @@ pub(in super::super) async fn setup_database_restart(
             &headers,
             StatusCode::CONFLICT,
             lux::ApiErrorCode::DatabaseConfigurationRequired,
-            "请先选择数据库",
+            "请先初始化数据库",
         )
         .into_response();
     }
-    if !status.restart_required {
-        return api_error(
-            &headers,
-            StatusCode::CONFLICT,
-            lux::ApiErrorCode::InvalidRequest,
-            "当前不需要重启 Lux",
-        )
-        .into_response();
-    }
-
-    let Some(restart_handle) = state.restart_handle.as_ref() else {
-        return api_error(
-            &headers,
-            StatusCode::SERVICE_UNAVAILABLE,
-            lux::ApiErrorCode::DatabaseUnavailable,
-            "服务不支持在线重启",
-        )
-        .into_response();
-    };
-    if !restart_handle.request_restart() {
-        return api_error(
-            &headers,
-            StatusCode::CONFLICT,
-            lux::ApiErrorCode::InvalidRequest,
-            "Lux 已经在准备重启",
-        )
-        .into_response();
-    }
-    (StatusCode::ACCEPTED, Json(json!({ "restarting": true }))).into_response()
+    // Older clients may still call this endpoint after saving the setup selection.
+    api_error(
+        &headers,
+        StatusCode::CONFLICT,
+        lux::ApiErrorCode::InvalidRequest,
+        "初始化 SQLite 无需重启 Cux",
+    )
+    .into_response()
 }
 
 pub(super) fn database_setup_error(headers: &HeaderMap, error: DatabaseSetupError) -> Response {
@@ -532,16 +480,7 @@ pub(in super::super) async fn setup_complete(
                     &headers,
                     StatusCode::CONFLICT,
                     lux::ApiErrorCode::DatabaseConfigurationRequired,
-                    "请先选择数据库",
-                )
-                .into_response();
-            }
-            Ok(status) if status.restart_required => {
-                return api_error(
-                    &headers,
-                    StatusCode::CONFLICT,
-                    lux::ApiErrorCode::DatabaseRestartRequired,
-                    "数据库配置已保存，请重启 Lux 后继续",
+                    "请先初始化数据库",
                 )
                 .into_response();
             }

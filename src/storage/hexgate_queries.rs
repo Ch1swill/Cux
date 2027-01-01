@@ -1,9 +1,4 @@
-//! Storage queries supporting in-process Hexgate bridges (library lookup, stats, next-episode
-//! preheat, watch activity, and media segments).
-//!
-//! All provider-ID lookups join Lux's trigger-maintained `media_item_provider_ids` index
-//! (`idx_media_item_provider_ids_lookup`), avoiding full-table JSON scans on both SQLite and
-//! PostgreSQL.
+//! SQLite queries for in-process Hexgate bridges.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -359,7 +354,7 @@ impl Database {
             return Ok(counts);
         }
 
-        // Chunk to stay well within SQLite/Postgres bind-parameter limits.
+        // Chunk to stay well within SQLite bind-parameter limits.
         for chunk in unique_ids.chunks(200) {
             let placeholders = vec!["?"; chunk.len()].join(", ");
 

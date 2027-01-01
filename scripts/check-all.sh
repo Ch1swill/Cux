@@ -16,10 +16,8 @@ scripts/check-api-types.sh
 scripts/check-proxy-config.sh
 python3 -m unittest tools/compatibility-probe/test_probe.py
 python3 -m unittest tools/catalog-fixture/test_generator.py
-python3 scripts/check-migration-parity.py
-python3 -m unittest tools/migration-map/test_parity.py
-python3 scripts/check-backend-branches.py
-python3 -m unittest tools/backend-branches/test_allowlist.py
+python3 scripts/check-migrations.py
+python3 -m unittest tools/migration-map/test_migrations.py
 python3 scripts/check-arch-boundaries.py
 python3 -m unittest tools/arch-boundaries/test_boundaries.py
 

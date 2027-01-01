@@ -62,6 +62,11 @@ async fn emby_series_seasons_episodes_and_next_up_return_hierarchy_and_user_stat
             b"episode",
         )
         .await?;
+        tokio::fs::write(
+            season_dir.join(format!("Example.Show.S01E0{episode}-fanart.jpg")),
+            format!("still-{episode}"),
+        )
+        .await?;
     }
     tokio::fs::write(
         season_dir.join("Example.Show.S01E01-thumb.jpg"),
@@ -148,6 +153,13 @@ async fn emby_series_seasons_episodes_and_next_up_return_hierarchy_and_user_stat
         "SELECT id FROM media_items WHERE item_type = 'EPISODE' AND episode_number = 3",
     )
     .fetch_one(database.pool())
+    .await?;
+    // A deleted first backdrop can leave the first available still at a non-zero index.
+    sqlx::query(
+        "UPDATE item_images SET image_index = 2 WHERE item_id = ? AND image_type = 'FANART'",
+    )
+    .bind(&final_episode_id)
+    .execute(database.pool())
     .await?;
     sqlx::query(
         "UPDATE media_sources SET duration_ticks = 1_000
@@ -399,6 +411,76 @@ async fn emby_series_seasons_episodes_and_next_up_return_hierarchy_and_user_stat
     );
     assert_eq!(episodes_from_season_body["Items"][0]["IndexNumber"], 1);
     assert_eq!(episodes_from_season_body["Items"][0]["Index"], 1);
+
+    // Scraped episode stills are stored as FANART. Primary-only clients must get the
+    // individual episode's image, even with a restricted Fields list and a series backdrop.
+    let episodes = &episodes_from_season_body["Items"];
+    assert_eq!(episodes[0]["ImageTags"]["Primary"], episode_thumb_id);
+    for number in [2_usize, 3] {
+        let episode = &episodes[number - 1];
+        let id = episode["Id"].as_str().ok_or("missing episode id")?;
+        let tags = &episode["ImageTags"];
+        let still = tags["Backdrop"].as_str().ok_or("missing episode still")?;
+        assert_eq!(tags["Primary"], still);
+        assert_eq!(episode["BackdropImageTags"][0], still);
+        let primary = format!("{base_url}/emby/Items/{id}/Images/Primary");
+        for request in [
+            client.get(&primary).header(headers[0].0, headers[0].1),
+            client.get(format!("{primary}/0?tag={still}&MaxWidth=360")),
+        ] {
+            let response = request.send().await?;
+            assert_eq!(response.status(), reqwest::StatusCode::OK);
+            assert_eq!(
+                response.bytes().await?.as_ref(),
+                format!("still-{number}").as_bytes()
+            );
+        }
+    }
+    let second_id = episodes[1]["Id"].as_str().ok_or("missing episode id")?;
+    let third_tag = episodes[2]["ImageTags"]["Primary"]
+        .as_str()
+        .ok_or("missing still")?;
+    let detail = client
+        .get(format!("{base_url}/Users/{}/Items/{second_id}", admin.id))
+        .header(headers[0].0, headers[0].1)
+        .send()
+        .await?
+        .error_for_status()?
+        .json::<Value>()
+        .await?;
+    assert_eq!(detail["PrimaryImageItemId"], second_id);
+    assert_eq!(
+        detail["ImageTags"]["Primary"],
+        episodes[1]["ImageTags"]["Primary"]
+    );
+    let untagged = client
+        .get(format!("{base_url}/emby/Items/{second_id}/Images/Primary"))
+        .send()
+        .await?;
+    assert_eq!(untagged.status(), reqwest::StatusCode::UNAUTHORIZED);
+    let extra_slot = client
+        .get(format!(
+            "{base_url}/emby/Items/{second_id}/Images/Primary/1"
+        ))
+        .header(headers[0].0, headers[0].1)
+        .send()
+        .await?;
+    assert_eq!(extra_slot.status(), reqwest::StatusCode::NOT_FOUND);
+    let mismatched = client
+        .get(format!(
+            "{base_url}/emby/Items/{second_id}/Images/Primary?tag={third_tag}"
+        ))
+        .send()
+        .await?;
+    assert_eq!(mismatched.status(), reqwest::StatusCode::UNAUTHORIZED);
+    let series_primary = client
+        .get(format!(
+            "{base_url}/emby/Items/{emby_series_id}/Images/Primary"
+        ))
+        .header(headers[0].0, headers[0].1)
+        .send()
+        .await?;
+    assert_eq!(series_primary.status(), reqwest::StatusCode::NOT_FOUND);
 
     // Yamby 2.0.5.5 uses the selected season ID in both the Shows path and
     // SeasonId query parameter. Emby-compatible servers should still return
@@ -988,6 +1070,14 @@ async fn emby_series_seasons_episodes_and_next_up_return_hierarchy_and_user_stat
     assert_eq!(web_seasons_body["items"][0]["seriesId"], series_id);
     assert_eq!(web_seasons_body["items"][0]["parentIndexNumber"], 1);
     assert_eq!(web_seasons_body["items"][0]["episodeCount"], 3);
+    let web_poster = client
+        .get(format!(
+            "{base_url}/api/v1/items/{played_episode_id}/images/poster"
+        ))
+        .header(COOKIE, &web_cookie)
+        .send()
+        .await?;
+    assert_eq!(web_poster.status(), reqwest::StatusCode::NOT_FOUND);
     let web_episodes = client
         .get(format!(
             "{base_url}/api/v1/items/{series_id}/children?itemType=EPISODE&seasonId={season_id}"
@@ -1187,6 +1277,12 @@ async fn emby_series_seasons_episodes_and_next_up_return_hierarchy_and_user_stat
         .as_str()
         .ok_or("missing viewer token")?
         .to_owned();
+    let denied_still = client
+        .get(format!("{base_url}/emby/Items/{second_id}/Images/Primary"))
+        .header("X-Emby-Token", &viewer_token)
+        .send()
+        .await?;
+    assert_eq!(denied_still.status(), reqwest::StatusCode::NOT_FOUND);
     let denied = client
         .get(format!("{base_url}/Shows/{series_id}/Seasons"))
         .header("X-Emby-Token", viewer_token)

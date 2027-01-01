@@ -1,1368 +1,250 @@
 {
-  "pairs": [
-    {
-      "name": "bootstrap",
-      "sqlite": 1,
-      "postgres": 1
-    },
-    {
-      "name": "realtime_metadata_auto_match",
-      "sqlite": 46,
-      "postgres": 2
-    },
-    {
-      "name": "strm_probe_features",
-      "sqlite": 47,
-      "postgres": 3
-    },
-    {
-      "name": "strm_target_kinds",
-      "sqlite": 48,
-      "postgres": 4
-    },
-    {
-      "name": "strm_thumbnail_position",
-      "sqlite": 49,
-      "postgres": 5
-    },
-    {
-      "name": "strm_thumbnail_fallback",
-      "sqlite": 50,
-      "postgres": 6
-    },
-    {
-      "name": "strm_probe_incremental_scope",
-      "sqlite": 51,
-      "postgres": 7
-    },
-    {
-      "name": "media_item_nfo_metadata",
-      "sqlite": 53,
-      "postgres": 8
-    },
-    {
-      "name": "nfo_metadata_fingerprint",
-      "sqlite": 54,
-      "postgres": 9
-    },
-    {
-      "name": "media_chapters",
-      "sqlite": 55,
-      "postgres": 10
-    },
-    {
-      "name": "chapter_detection_jobs",
-      "sqlite": 56,
-      "postgres": 11
-    },
-    {
-      "name": "library_chapter_source",
-      "sqlite": 57,
-      "postgres": 12
-    },
-    {
-      "name": "chapter_detection_source_states",
-      "sqlite": 58,
-      "postgres": 13
-    },
-    {
-      "name": "user_playback_settings",
-      "sqlite": 59,
-      "postgres": 14
-    },
-    {
-      "name": "one_active_scan_per_library",
-      "sqlite": 60,
-      "postgres": 15
-    },
-    {
-      "name": "identity_stability",
-      "sqlite": 61,
-      "postgres": 16
-    },
-    {
-      "name": "remove_title_year_unique",
-      "sqlite": 62,
-      "postgres": 17
-    },
-    {
-      "name": "webhook_notifications",
-      "sqlite": 63,
-      "postgres": 18
-    },
-    {
-      "name": "person_credits",
-      "sqlite": 64,
-      "postgres": 19
-    },
-    {
-      "name": "notification_payload_format",
-      "sqlite": 65,
-      "postgres": 20
-    },
-    {
-      "name": "notification_provider_plugins",
-      "sqlite": 66,
-      "postgres": 21
-    },
-    {
-      "name": "home_catalog_indexes",
-      "sqlite": 67,
-      "postgres": 22
-    },
-    {
-      "name": "library_type_visible_index",
-      "sqlite": 68,
-      "postgres": 23
-    },
-    {
-      "name": "person_credits_name",
-      "sqlite": 69,
-      "postgres": 24
-    },
-    {
-      "name": "person_credits_rich_metadata",
-      "sqlite": 70,
-      "postgres": 25
-    },
-    {
-      "name": "scan_job_activity",
-      "sqlite": 71,
-      "postgres": 71
-    },
-    {
-      "name": "metadata_reidentify_job_statuses",
-      "sqlite": 72,
-      "postgres": 72
-    },
-    {
-      "name": "canonical_people",
-      "sqlite": 73,
-      "postgres": 73
-    },
-    {
-      "name": "person_match_candidates",
-      "sqlite": 74,
-      "postgres": 74
-    },
-    {
-      "name": "user_library_order",
-      "sqlite": 75,
-      "postgres": 75
-    },
-    {
-      "name": "person_match_decisions",
-      "sqlite": 76,
-      "postgres": 176
-    },
-    {
-      "name": "library_cover_jobs",
-      "sqlite": 77,
-      "postgres": 77
-    },
-    {
-      "name": "person_index_rebuild_jobs",
-      "sqlite": 78,
-      "postgres": 78
-    },
-    {
-      "name": "person_index_item_state",
-      "sqlite": 79,
-      "postgres": 79
-    },
-    {
-      "name": "person_index_query_indexes",
-      "sqlite": 80,
-      "postgres": 80
-    },
-    {
-      "name": "poster_fallback",
-      "sqlite": 81,
-      "postgres": 81
-    },
-    {
-      "name": "metadata_job_scope",
-      "sqlite": 82,
-      "postgres": 82
-    },
-    {
-      "name": "default_library_schedules",
-      "sqlite": 83,
-      "postgres": 83
-    },
-    {
-      "name": "emby_migration",
-      "sqlite": 84,
-      "postgres": 84
-    },
-    {
-      "name": "emby_migration_sources",
-      "sqlite": 85,
-      "postgres": 85
-    },
-    {
-      "name": "emby_migration_history_capability",
-      "sqlite": 86,
-      "postgres": 86
-    },
-    {
-      "name": "user_person_state",
-      "sqlite": 87,
-      "postgres": 87
-    },
-    {
-      "name": "emby_migration_person_favorites",
-      "sqlite": 88,
-      "postgres": 88
-    },
-    {
-      "name": "person_manifest_restore_state",
-      "sqlite": 89,
-      "postgres": 89
-    },
-    {
-      "name": "ordered_library_scrapers",
-      "sqlite": 90,
-      "postgres": 90
-    },
-    {
-      "name": "media_metadata_scraper",
-      "sqlite": 91,
-      "postgres": 91
-    },
-    {
-      "name": "scan_job_targets",
-      "sqlite": 92,
-      "postgres": 92
-    },
-    {
-      "name": "scan_postprocessing_phase",
-      "sqlite": 93,
-      "postgres": 93
-    },
-    {
-      "name": "scan_removed_targets",
-      "sqlite": 94,
-      "postgres": 94
-    },
-    {
-      "name": "metadata_candidate_identity",
-      "sqlite": 95,
-      "postgres": 95
-    },
-    {
-      "name": "legacy_person_migration_state",
-      "sqlite": 96,
-      "postgres": 96
-    },
-    {
-      "name": "web_playback_sessions",
-      "sqlite": 97,
-      "postgres": 97
-    },
-    {
-      "name": "web_playback_session_admin",
-      "sqlite": 98,
-      "postgres": 98
-    },
-    {
-      "name": "metadata_image_attempts",
-      "sqlite": 99,
-      "postgres": 99
-    },
-    {
-      "name": "metadata_capability_attempts",
-      "sqlite": 100,
-      "postgres": 100
-    },
-    {
-      "name": "item_image_source_url",
-      "sqlite": 101,
-      "postgres": 101
-    },
-    {
-      "name": "user_item_state_favorites",
-      "sqlite": 102,
-      "postgres": 102
-    },
-    {
-      "name": "emby_migration_selected_users",
-      "sqlite": 103,
-      "postgres": 103
-    },
-    {
-      "name": "emby_migration_scope",
-      "sqlite": 104,
-      "postgres": 104
-    },
-    {
-      "name": "emby_migration_handled_items",
-      "sqlite": 106,
-      "postgres": 106
-    },
-    {
-      "name": "media_item_provider_index",
-      "sqlite": 107,
-      "postgres": 107
-    },
-    {
-      "name": "media_item_migration_title_index",
-      "sqlite": 108,
-      "postgres": 108
-    },
-    {
-      "name": "recommendation_query_indexes",
-      "sqlite": 109,
-      "postgres": 110
-    },
-    {
-      "name": "recommendation_materialization",
-      "sqlite": 110,
-      "postgres": 111
-    },
-    {
-      "name": "danmaku_unlimited_concurrency",
-      "sqlite": 111,
-      "postgres": 112
-    },
-    {
-      "name": "emby_user_compatibility",
-      "sqlite": 113,
-      "postgres": 113
-    },
-    {
-      "name": "database_lifecycle_cleanup",
-      "sqlite": 115,
-      "postgres": 115
-    },
-    {
-      "name": "scheduled_task_plans",
-      "sqlite": 116,
-      "postgres": 116
-    },
-    {
-      "name": "redundant_child_indexes",
-      "sqlite": 117,
-      "postgres": 117
-    },
-    {
-      "name": "scan_index_compaction",
-      "sqlite": 118,
-      "postgres": 118
-    },
-    {
-      "name": "device_pairings",
-      "sqlite": 119,
-      "postgres": 119
-    },
-    {
-      "name": "manual_item_merges",
-      "sqlite": 120,
-      "postgres": 120
-    },
-    {
-      "name": "compact_episode_fanart_indices",
-      "sqlite": 121,
-      "postgres": 121
-    },
-    {
-      "name": "reconciliation_entry_states",
-      "sqlite": 122,
-      "postgres": 122
-    },
-    {
-      "name": "avoid_redundant_availability_updates",
-      "sqlite": 123,
-      "postgres": 123
-    },
-    {
-      "name": "web_playback_transcoding_details",
-      "sqlite": 124,
-      "postgres": 124
-    },
-    {
-      "name": "library_order_preferences",
-      "sqlite": 125,
-      "postgres": 125
-    },
-    {
-      "name": "emby_item_timestamps",
-      "sqlite": 126,
-      "postgres": 126
-    },
-    {
-      "name": "playback_session_progress",
-      "sqlite": 127,
-      "postgres": 127
-    },
-    {
-      "name": "full_scan_manifest",
-      "sqlite": 128,
-      "postgres": 128
-    },
-    {
-      "name": "login_background_plugin_cache",
-      "sqlite": 129,
-      "postgres": 129
-    },
-    {
-      "name": "scan_manifest_entry_device",
-      "sqlite": 130,
-      "postgres": 130
-    },
-    {
-      "name": "scan_manifest_resume_state",
-      "sqlite": 131,
-      "postgres": 131
-    },
-    {
-      "name": "streamed_manifest_indexing",
-      "sqlite": 132,
-      "postgres": 132
-    },
-    {
-      "name": "skip_redundant_source_availability_update",
-      "sqlite": 133,
-      "postgres": 133
-    },
-    {
-      "name": "drop_redundant_manifest_entry_index",
-      "sqlite": 134,
-      "postgres": 134
-    },
-    {
-      "name": "manifest_discovery_format_and_seen_paths",
-      "sqlite": 135,
-      "postgres": 135
-    },
-    {
-      "name": "manifest_postprocessing_target_checkpoint",
-      "sqlite": 136,
-      "postgres": 136
-    },
-    {
-      "name": "manifest_lite_discovery_mode",
-      "sqlite": 144,
-      "postgres": 144
-    },
-    {
-      "name": "thumbnail_scraper_retries",
-      "sqlite": 145,
-      "postgres": 145
-    },
-    {
-      "name": "progressive_scan_metadata",
-      "sqlite": 151,
-      "postgres": 151
-    },
-    {
-      "name": "scan_manifest_workflow_three",
-      "sqlite": 152,
-      "postgres": 152
-    },
-    {
-      "name": "scan_local_metadata_image_stage",
-      "sqlite": 153,
-      "postgres": 153
-    },
-    {
-      "name": "scan_local_metadata_backfill",
-      "sqlite": 154,
-      "postgres": 154
-    },
-    {
-      "name": "library_deletion_cascade_indexes",
-      "sqlite": 155,
-      "postgres": 155
-    },
-    {
-      "name": "library_deletion_fk_lookup_indexes",
-      "sqlite": 156,
-      "postgres": 156
-    },
-    {
-      "name": "metadata_reidentify_claim_priority",
-      "sqlite": 157,
-      "postgres": 157
-    },
-    {
-      "name": "media_info_chapters",
-      "sqlite": 158,
-      "postgres": 158
-    },
-    {
-      "name": "job_activity_indexes",
-      "sqlite": 159,
-      "postgres": 159
-    },
-    {
-      "name": "scan_local_metadata_backfill_non_retryable_items",
-      "sqlite": 160,
-      "postgres": 160
-    },
-    {
-      "name": "reconcile_cancelled_metadata_job_items",
-      "sqlite": 161,
-      "postgres": 161
-    },
-    {
-      "name": "filesystem_entry_directory_prefix_index",
-      "sqlite": 162,
-      "postgres": 162
-    },
-    {
-      "name": "scan_job_failed_count_index",
-      "sqlite": 163,
-      "postgres": 163
-    },
-    {
-      "name": "metadata_fill_request_snapshots",
-      "sqlite": 164,
-      "postgres": 164
-    },
-    {
-      "name": "metadata_fill_missing_retry_backoff",
-      "sqlite": 165,
-      "postgres": 165
-    },
-    {
-      "name": "person_index_relation_checksum",
-      "sqlite": 166,
-      "postgres": 166
-    },
-    {
-      "name": "removed_media_items_index",
-      "sqlite": 168,
-      "postgres": 168
-    },
-    {
-      "name": "metadata_reidentify_dispatch_source",
-      "sqlite": 169,
-      "postgres": 169
-    },
-    {
-      "name": "global_movie_collections",
-      "sqlite": 170,
-      "postgres": 170
-    },
-    {
-      "name": "global_collection_sync_outbox",
-      "sqlite": 171,
-      "postgres": 171
-    },
-    {
-      "name": "user_collection_source_preferences",
-      "sqlite": 172,
-      "postgres": 172
-    },
-    {
-      "name": "nfo_collection_reference_key",
-      "sqlite": 173,
-      "postgres": 173
-    },
-    {
-      "name": "scan_job_file_changes",
-      "sqlite": 174,
-      "postgres": 174
-    },
-    {
-      "name": "global_collection_reference_reconciliation_index",
-      "sqlite": 175,
-      "postgres": 175
-    },
-    {
-      "name": "user_item_resume_visibility",
-      "sqlite": 177,
-      "postgres": 177
-    },
-    {
-      "name": "filesystem_entry_device",
-      "sqlite": 178,
-      "postgres": 178
-    },
-    {
-      "name": "scan_fingerprint_migration",
-      "sqlite": 179,
-      "postgres": 179
-    },
-    {
-      "name": "clear_missing_file_fingerprints",
-      "sqlite": 180,
-      "postgres": 180
-    },
-    {
-      "name": "strm_probe_status_not_configured",
-      "sqlite": 181,
-      "postgres": 181
-    },
-    {
-      "name": "scan_job_processed_media",
-      "sqlite": 183,
-      "postgres": 183
-    },
-    {
-      "name": "user_account_profile",
-      "sqlite": 184,
-      "postgres": 184
-    },
-    {
-      "name": "user_playback_policy",
-      "sqlite": 185,
-      "postgres": 185
-    },
-    {
-      "name": "user_playback_admissions",
-      "sqlite": 186,
-      "postgres": 186
-    },
-    {
-      "name": "user_library_access_mode",
-      "sqlite": 187,
-      "postgres": 187
-    },
-    {
-      "name": "user_permission_preset_sources",
-      "sqlite": 188,
-      "postgres": 188
-    },
-    {
-      "name": "user_account_preferences",
-      "sqlite": 189,
-      "postgres": 189
-    },
-    {
-      "name": "user_content_restrictions",
-      "sqlite": 190,
-      "postgres": 190
-    },
-    {
-      "name": "media_content_restriction_index",
-      "sqlite": 191,
-      "postgres": 191
-    },
-    {
-      "name": "media_content_restriction_index_invalidation",
-      "sqlite": 192,
-      "postgres": 192
-    },
-    {
-      "name": "user_activity_events",
-      "sqlite": 193,
-      "postgres": 193
-    },
-    {
-      "name": "user_devices",
-      "sqlite": 194,
-      "postgres": 194
-    },
-    {
-      "name": "web_session_device_id",
-      "sqlite": 195,
-      "postgres": 195
-    },
-    {
-      "name": "user_access_blacklist_rules",
-      "sqlite": 196,
-      "postgres": 196
-    },
-    {
-      "name": "web_playback_access_context",
-      "sqlite": 197,
-      "postgres": 197
-    },
-    {
-      "name": "emby_direct_playback_tickets",
-      "sqlite": 198,
-      "postgres": 198
-    },
-    {
-      "name": "mail_outbox",
-      "sqlite": 199,
-      "postgres": 199
-    },
-    {
-      "name": "mail_challenges",
-      "sqlite": 200,
-      "postgres": 200
-    },
-    {
-      "name": "user_invitations",
-      "sqlite": 201,
-      "postgres": 201
-    },
-    {
-      "name": "library_deletion_jobs",
-      "sqlite": 202,
-      "postgres": 202
-    },
-    {
-      "name": "user_registration_requests",
-      "sqlite": 203,
-      "postgres": 203
-    },
-    {
-      "name": "user_optimized_images",
-      "sqlite": 204,
-      "postgres": 204
-    },
-    {
-      "name": "catalog_sort_indexes",
-      "sqlite": 205,
-      "postgres": 205
-    },
-    {
-      "name": "strm_probe_source_scope",
-      "sqlite": 206,
-      "postgres": 206
-    },
-    {
-      "name": "remove_user_optimized_images",
-      "sqlite": 207,
-      "postgres": 207
-    },
-    {
-      "name": "content_restriction_index_queue",
-      "sqlite": 208,
-      "postgres": 208
-    },
-    {
-      "name": "metadata_reidentify_retry_indexes",
-      "sqlite": 209,
-      "postgres": 209
-    },
-    {
-      "name": "recommendation_stats_fingerprint",
-      "sqlite": 210,
-      "postgres": 210
-    },
-    {
-      "name": "notification_delivery_retention_index",
-      "sqlite": 211,
-      "postgres": 211
-    },
-    {
-      "name": "task_history_retention_indexes",
-      "sqlite": 212,
-      "postgres": 212
-    },
-    {
-      "name": "person_credit_lookup_indexes",
-      "sqlite": 213,
-      "postgres": 213
-    },
-    {
-      "name": "episode_latest_indexes",
-      "sqlite": 215,
-      "postgres": 215
-    },
-    {
-      "name": "scan_job_target_state_indexes",
-      "sqlite": 218,
-      "postgres": 218
-    },
-    {
-      "name": "drop_unused_home_catalog_index",
-      "sqlite": 220,
-      "postgres": 220
-    },
-    {
-      "name": "drop_unused_catalog_sort_indexes",
-      "sqlite": 221,
-      "postgres": 221
-    },
-    {
-      "name": "emby_token_expiry",
-      "sqlite": 222,
-      "postgres": 222
-    },
-    {
-      "name": "media_merge_records",
-      "sqlite": 223,
-      "postgres": 225
-    },
-    {
-      "name": "transcoding_history",
-      "sqlite": 224,
-      "postgres": 226
-    },
-    {
-      "name": "merge_suppressions",
-      "sqlite": 225,
-      "postgres": 227
-    },
-    {
-      "name": "user_item_state_archive",
-      "sqlite": 226,
-      "postgres": 228
-    },
-    {
-      "name": "playback_history_event_archive",
-      "sqlite": 227,
-      "postgres": 229
-    },
-    {
-      "name": "media_item_nfo_cache",
-      "sqlite": 228,
-      "postgres": 230
-    },
-    {
-      "name": "catalog_outbox",
-      "sqlite": 229,
-      "postgres": 231
-    },
-    {
-      "name": "catalog_items",
-      "sqlite": 230,
-      "postgres": 232
-    },
-    {
-      "name": "user_series_next",
-      "sqlite": 231,
-      "postgres": 233
-    },
-    {
-      "name": "user_series_next_last_played_at",
-      "sqlite": 232,
-      "postgres": 234
-    },
-    {
-      "name": "catalog_items_latest_episode_added_at",
-      "sqlite": 233,
-      "postgres": 235
-    },
-    {
-      "name": "catalog_items_latest_added_at",
-      "sqlite": 234,
-      "postgres": 236
-    },
-    {
-      "name": "catalog_items_visibility_index",
-      "sqlite": 235,
-      "postgres": 237
-    },
-    {
-      "name": "catalog_items_recent_sort_index",
-      "sqlite": 236,
-      "postgres": 238
-    },
-    {
-      "name": "search_reindex_outbox",
-      "sqlite": 237,
-      "postgres": 239
-    },
-    {
-      "name": "catalog_items_incremental_outbox",
-      "sqlite": 238,
-      "postgres": 240
-    },
-    {
-      "name": "symlink_media_origin",
-      "sqlite": 239,
-      "postgres": 241
-    },
-    {
-      "name": "nfo_collection_pending_index_without_stale_predicate",
-      "sqlite": 240,
-      "postgres": 242
-    },
-    {
-      "name": "playback_access_tokens",
-      "sqlite": 241,
-      "postgres": 243
-    },
-    {
-      "name": "drop_redundant_media_items_indexes",
-      "sqlite": 242,
-      "postgres": 244
-    },
-    {
-      "name": "search_outbox_split",
-      "sqlite": 243,
-      "postgres": 245
-    },
-    {
-      "name": "metadata_candidate_expiry_index",
-      "sqlite": 244,
-      "postgres": 246
-    },
-    {
-      "name": "media_item_facets",
-      "sqlite": 245,
-      "postgres": 247
-    },
-    {
-      "name": "danmaku_manual_match_provenance",
-      "sqlite": 246,
-      "postgres": 248
-    },
-    {
-      "name": "media_item_facets_tag",
-      "sqlite": 249,
-      "postgres": 249
-    },
-    {
-      "name": "playback_probe_jobs_concurrent_scope",
-      "sqlite": 250,
-      "postgres": 250
-    },
-    {
-      "name": "strm_probe_job_user_agent",
-      "sqlite": 251,
-      "postgres": 251
-    },
-    {
-      "name": "catalog_items_recent_sort",
-      "sqlite": 252,
-      "postgres": 252
-    },
-    {
-      "name": "slim_catalog_read_model_and_guard_triggers",
-      "sqlite": 253,
-      "postgres": 253
-    },
-    {
-      "name": "index_series_next_people_merge_and_clear_legacy_nfo_json",
-      "sqlite": 254,
-      "postgres": 254
-    },
-    {
-      "name": "drop_device_pairings",
-      "sqlite": 255,
-      "postgres": 255
-    },
-    {
-      "name": "prune_redundant_large_indexes",
-      "sqlite": 256,
-      "postgres": 257
-    },
-    {
-      "name": "drop_unused_completeness_missing_index",
-      "sqlite": 257,
-      "postgres": 258
-    },
-    {
-      "name": "prune_phase3_redundant_indexes",
-      "sqlite": 258,
-      "postgres": 259
-    },
-    {
-      "name": "drop_filesystem_backfill_index",
-      "sqlite": 259,
-      "postgres": 260
-    },
-    {
-      "name": "item_metadata_completeness_snapshots",
-      "sqlite": 260,
-      "postgres": 261
-    },
-    {
-      "name": "compact_person_credits",
-      "sqlite": 261,
-      "postgres": 263
-    },
-    {
-      "name": "catalog_items_visibility_partial_indexes",
-      "sqlite": 262,
-      "postgres": 264
-    },
-    {
-      "name": "plugin_kv_and_permissions",
-      "sqlite": 263,
-      "postgres": 265
-    },
-    {
-      "name": "round3_scan_collection_and_recent_indexes",
-      "sqlite": 264,
-      "postgres": 267
-    },
-    {
-      "name": "round4_indexes_and_triggers",
-      "sqlite": 265,
-      "postgres": 268
-    },
-    {
-      "name": "media_sources_content_sha1",
-      "sqlite": 266,
-      "postgres": 270
-    },
-    {
-      "name": "user_disabled_reason",
-      "sqlite": 267,
-      "postgres": 271
-    }
-  ],
-  "sqlite_only": [
-    {
-      "name": "users",
-      "sqlite": 2,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "web_sessions",
-      "sqlite": 3,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "access_tokens",
-      "sqlite": 4,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "libraries",
-      "sqlite": 5,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "media_catalog",
-      "sqlite": 6,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "item_images",
-      "sqlite": 7,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "media_streams",
-      "sqlite": 8,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "user_library_access",
-      "sqlite": 9,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "metadata_fingerprints",
-      "sqlite": 10,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "scan_jobs",
-      "sqlite": 11,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "scheduled_task_configs",
-      "sqlite": 12,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "metadata_candidates",
-      "sqlite": 13,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "media_item_identity",
-      "sqlite": 14,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "user_item_state",
-      "sqlite": 15,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "external_subtitle_streams",
-      "sqlite": 16,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "playback_sessions",
-      "sqlite": 17,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "playback_settings",
-      "sqlite": 18,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "search_index",
-      "sqlite": 19,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "collections",
-      "sqlite": 20,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "audit_events",
-      "sqlite": 21,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "scan_job_events",
-      "sqlite": 22,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "metadata_reidentify_jobs",
-      "sqlite": 23,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "builtin_plugins_and_library_scraper",
-      "sqlite": 24,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "library_covers",
-      "sqlite": 25,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "media_stream_details",
-      "sqlite": 26,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "requeue_strm_probes",
-      "sqlite": 27,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "library_media_strategy",
-      "sqlite": 28,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "requeue_failed_strm_probes",
-      "sqlite": 29,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "metadata_refresh_modes",
-      "sqlite": 30,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "strm_probe_jobs",
-      "sqlite": 31,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "media_ratings",
-      "sqlite": 32,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "danmaku",
-      "sqlite": 33,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "danmaku_active_job_index",
-      "sqlite": 34,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "media_series_metadata",
-      "sqlite": 35,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "metadata_reidentify_cancellation",
-      "sqlite": 36,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "normalize_local_media_containers",
-      "sqlite": 37,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "incremental_scan_paths",
-      "sqlite": 38,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "playback_session_remote_ip",
-      "sqlite": 39,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "playback_session_device_metadata",
-      "sqlite": 40,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "registered_task_metadata",
-      "sqlite": 41,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "reconciliation_scan_entries",
-      "sqlite": 42,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "reconcile_scheduled_task",
-      "sqlite": 43,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "media_catalog_hierarchy_indexes",
-      "sqlite": 44,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "media_item_availability",
-      "sqlite": 45,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "strm_probe_scan_job_fk",
-      "sqlite": 52,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "sqlite_home_catalog_indexes",
-      "sqlite": 112,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "skip_empty_alias_lookup_on_media_item_insert",
-      "sqlite": 146,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "skip_redundant_sort_title_fts_tokens",
-      "sqlite": 147,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "fts_columnsize_zero",
-      "sqlite": 148,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    },
-    {
-      "name": "index_media_search_row_ids",
-      "sqlite": 167,
-      "reason": "SQLite-only: FTS5 table, rowid map, pragma or SQLite trigger"
-    }
-  ],
-  "postgres_only": [
-    {
-      "name": "scan_job_active_by_type",
-      "postgres": 109,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "normalize_user_password_flag",
-      "postgres": 114,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "statement_derived_index_refresh",
-      "postgres": 137,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "avoid_alias_rescan_on_media_item_refresh",
-      "postgres": 138,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "promote_media_availability_on_source_insert",
-      "postgres": 139,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "media_search_insert_without_conflict_probe",
-      "postgres": 140,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "statement_provider_index_refresh",
-      "postgres": 141,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "filter_available_source_promotions",
-      "postgres": 142,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "merge_provider_refresh_into_media_search",
-      "postgres": 143,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "skip_empty_provider_index_expansion",
-      "postgres": 146,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "drop_media_search_item_fk",
-      "postgres": 147,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "drop_scan_job_targets_job_fk",
-      "postgres": 148,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "statement_timestamp_unixepoch",
-      "postgres": 149,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "homevideos_video_types",
-      "postgres": 150,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "partial_merged_into_index",
-      "postgres": 182,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "media_search_trigram_indexes",
-      "postgres": 214,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "media_item_trigger_split",
-      "postgres": 219,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "statement_timestamp_defaults",
-      "postgres": 223,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "home_unavailable_series_index",
-      "postgres": 224,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "postgres_hot_fillfactor_and_autovacuum",
-      "postgres": 256,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "media_streams_and_item_images_fillfactor",
-      "postgres": 262,
-      "reason": "PostgreSQL-only: table storage parameters (fillfactor and autovacuum)"
-    },
-    {
-      "name": "media_search_sort_title_trgm_index",
-      "postgres": 266,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    },
-    {
-      "name": "round4_postgres_trgm_collation_and_fillfactor",
-      "postgres": 269,
-      "reason": "PostgreSQL-only: extension, statement-level trigger function or index"
-    }
-  ],
-  "ordering": {
-    "shared_names": 198,
-    "rank_mismatches": 84,
-    "note": "Migration histories evolved with different SQLite-only/PostgreSQL-only interleaving, so the shared names are not in the same relative order. New migrations must keep a pair adjacent in both directories, which keeps this count from growing."
-  }
+  "0001_bootstrap.sql": "09a630a88d3ca952bbb72c9646038ca80394285a3c597de170e2e03d36b1f2c6c449b8a1ceede62ec671fc5e054be8f9",
+  "0002_users.sql": "d97e5a697d9c74e27f04d07b3e07897bcad408bbf01427fbb4ee4f3dd02f491b2113c8f2af12fa52d025f8b5e9114dc5",
+  "0003_web_sessions.sql": "225a3eb63bffb334b93097a69dc1950b3639d9e93709d8fa5dbe68f9198371453ae972ca2a7bbd7b57bbebaaac432607",
+  "0004_access_tokens.sql": "969503141bdc7fe6c96be38d2bd57c6510a031b1ca07eeb62a8896527012bcb006c3342238f7bff92d3795d915902224",
+  "0005_libraries.sql": "f3282da13c605efd4260d4af637d93054de92af6d42b95afa4f7f831d89048f211a6841449acf2124fd8e4b2e9e75f82",
+  "0006_media_catalog.sql": "4c0ce4f36416069631e85e66ad25c6808cf42b9ea60287db68e945e67f32860ab07bf9706dadc5a120fda8eba5bae323",
+  "0007_item_images.sql": "0e89cbde2c8cded2c0585d0208cc5fb2e848e362dc908ee252b0c920677be91ec1fe5bcd4e83be48a5f8082ebc497d72",
+  "0008_media_streams.sql": "2ed33eda17d7243536a7311901373038cbeff86da79241b8ae102aebcdc1380380187856f9c7d8335af3e3751dd8de86",
+  "0009_user_library_access.sql": "53e2c5cbf00a0cd109b3bd650e6f3acd7d8df8e0246d8e37b08efc10300da657bfb8f2b8fa00d002254b659ec329399c",
+  "0010_metadata_fingerprints.sql": "c6fa023db570947279e5736dade01ce18d1cc6fab90b405b8817337d508e64ca73b4738cc987b15981a23284310f6a1d",
+  "0011_scan_jobs.sql": "b1801cb65e77e9b4be145de5053163342eb2fe7e562d06bc97f825d063e8d61a3c1e519abdcb688bf3bebd242914609c",
+  "0012_scheduled_task_configs.sql": "5dc3788cf242bcad3382920cc184c92c5c86447ee2241a088e908a5194262d725bd5825c6eca9d28193fc2034dd01828",
+  "0013_metadata_candidates.sql": "6a76367344cf769853204d188657b238ee36ad669d77d05791d55f3c10e50d04deef07b46764289ced7661c7503fb3a7",
+  "0014_media_item_identity.sql": "6f8217628463abe8e515860114f5d54edcf5f920fd6beac8ab319726972778f26ecaffa2ed42024223a8918147d8518d",
+  "0015_user_item_state.sql": "0baeb2bb5f60d81d0a00311276d88db80ebbb9b7e576c7d4136700ef7eae1a847df700e2a21e59834430dcd13de66196",
+  "0016_external_subtitle_streams.sql": "af7b4e429a6b24ae871767399ca29267da4f7057633d0b85671f50c31f71c1977f445950b0332a84c335ea79fb215b3c",
+  "0017_playback_sessions.sql": "e16600d6093b6ca2480923076f173644d18a097d91429c331ce2128659502afd0ec5ec20659700015a1f52d12378727e",
+  "0018_playback_settings.sql": "323a74a9bc7bb30a6598daeb31591a3f6c70392634b48e23c0ae6885ad8487077e491fb37db57f9aa035ad5824361677",
+  "0019_search_index.sql": "1b5dcba289eb72b794e9b1fb8b42d26a2fabcfae2555ec1b49f4f2651dd9ad2d3b894a0c64e6dc0b1973ecf60398699e",
+  "0020_collections.sql": "72d230269c1fb5df2db935379d12d5dba1f37a8913873f1f69fc62dae3710f5f28a9267cad1f03903f1e3865d767eabd",
+  "0021_audit_events.sql": "d873cde804bbc61f3b57737e7bc6972408fabc11084ee68b3eb0f4572852531b9b2a600ec1eef5c348660b25c27cb920",
+  "0022_scan_job_events.sql": "04f966c788e24eed6f78c2b4e68fad7972acb82a56a62e832cc59c5932b45745fc5d525435507f45354c6026d106637e",
+  "0023_metadata_reidentify_jobs.sql": "100e1cc99cc3b504aedfde31f23f887f0aaa37b94d52310b76a1fb4de3d78e21ecfdad296cde89d89f119763be7b3348",
+  "0024_builtin_plugins_and_library_scraper.sql": "e621f43d8d1b60a62f6a7f344d87563f83d0e5b2ec0147a83537c00bd00d94ae58f825f4d7db582ad94694eb2e8ae944",
+  "0025_library_covers.sql": "3f0fcb3827573dd6cea9043f7fedacdc1958faaff8555017118d95d4e402a6ec33f7c2c1f8807d6375a53da9b379596d",
+  "0026_media_stream_details.sql": "4a9f17b627a4df7a87123f1b09420d3b021760bca02c1ba03bec849784712a4cb10746968bccfe45f5585ac434dc086a",
+  "0027_requeue_strm_probes.sql": "a7fe782ec674f7a4aed4de45ef8eb812cdf7cc1cb20dcc8417047b953b65cdc17095fa30b03f284c537c20f71b69911a",
+  "0028_library_media_strategy.sql": "68469d467be72e084504228ab1d50d95e8c4d2cea5dd23bbe8dc09bbab5e78c3e54ccaa9d657fe11c769c7c8edc76e12",
+  "0029_requeue_failed_strm_probes.sql": "1a7f8d56e52d54ae68adb842b441c4024623ed1a0d40071b3acc6569f4d334657eb5345717ede0144fc15bc2567cd813",
+  "0030_metadata_refresh_modes.sql": "e340d15723791c90b4df69be3b38fde8c984416d7cb978f5880fe5480b9af15ff50ef674b782f37f570c59a3644d9c63",
+  "0031_strm_probe_jobs.sql": "b197e1321cac3e131b5c785bf9741c8763e1b697a30a9b5e8b3568f0f8b2699e2a561e83a1b8f95dd5d49f94ec68e0f9",
+  "0032_media_ratings.sql": "f04c7180270181a05c866b3dc5c4038f957863f9365e03516318868d4beafad20670c1a3d797cd6a897ead361d34832a",
+  "0033_danmaku.sql": "e15fe1a66483346b2d461f5cb11c94c8bdb1ba32fa592d100b4e138cbbda656ce0d387e97c119722fc4a48d2358bb59e",
+  "0034_danmaku_active_job_index.sql": "9d54618de1c63065b30c2b4b990a320c70c892c4658671f6bfc7bb6c357422342344834b3949609a8a1325ba4bb70263",
+  "0035_media_series_metadata.sql": "e1dc8f0baa07d33f07fba7df2ae61d535da295ff9d6a85855afc8e250dc970c44fbd7500f76edc7cae28b5ecdbc24228",
+  "0036_metadata_reidentify_cancellation.sql": "c87e9a8afb8f62096d663acd16dcc5ed78e1f3a60ecaddea6dd9725900e23b109b690c77a374fe005658685ec22122ac",
+  "0037_normalize_local_media_containers.sql": "ee631de2d1d7272f535e65984aefa3cbb55a8f71c6a1af73e3795c8874c21320495939bf0bf335ac572f5a978084dee1",
+  "0038_incremental_scan_paths.sql": "697d89094203b4e2a83c7decaeca1a9a452e3352fecbd5f556fe949c7a25799072e86fd67ff0c3b1f2acb2aaf614e53b",
+  "0039_playback_session_remote_ip.sql": "b11692ba8833d3e1cc9db425f2a83e6af59a099565772c67bc5fb2c1f9cc25828d35552c3be2827857a8993a47c82c10",
+  "0040_playback_session_device_metadata.sql": "8615e15cb840cd9f881cbd841d332e57a6efc298c932d6aabf6044e6c8045abab331e7327c6219627516af52dafbe811",
+  "0041_registered_task_metadata.sql": "eb8e651e278b718bd421af15621cecc67a1d6d4e67df9b601bc88bd504dfd81af83c4a6184be2fb37ec422641bd5311e",
+  "0042_reconciliation_scan_entries.sql": "b5941ceaf1e7f27fd69330d990affe2e562fb27e72a85034f1aaf9efd1a48385f54c36f69e826aa67e92ea35a0e325e7",
+  "0043_reconcile_scheduled_task.sql": "e2bcefbfb42064ad00fa384865f1b96e91e600a0f35531dfbd7d01232e81bea2bc23a3a81156abf4589a7770dd5b4a93",
+  "0044_media_catalog_hierarchy_indexes.sql": "603f9f2b2d8652e915c7bd38613efabb1935f2f6b89a7556ed69c3c06446869392b2f75dc0fca5bec9d07b4ed33a3957",
+  "0045_media_item_availability.sql": "eedcef0d71b3c45ea5d36e87593a978a5cab68691beb244c3f9ecbe848558a3abc51df880c8ebe4e8877f45318a59cff",
+  "0046_realtime_metadata_auto_match.sql": "2658f9febd6c004fbe4eaf8d28b38e142f3855ebc4b80e3e709435676464965d622e3dace1e814fd2ce5cdb9dfd659b4",
+  "0047_strm_probe_features.sql": "1bf9c4f9db0ce2b5725860d361b4adabbb6303592afec2f9a99345ebd0aab6ad20f98c1114bbf23e9deda74068370ec3",
+  "0048_strm_target_kinds.sql": "25b8130d691c8b9eec9e891d39e84a6919b0de169e055156b22928e842fddefc206b5cdd4adc8c941e0b05891eb894c2",
+  "0049_strm_thumbnail_position.sql": "76b28b1eb7bc9d89d032ef350176a8e2521e2316dd9730c0e646199e001ad92c7f6e5087a5cd6ab90ebe109557e6bf80",
+  "0050_strm_thumbnail_fallback.sql": "dbf79206ab4820e5919d51114b0ba7fde23c8152b8424fbc63919ad1e9e8b0c710c66197692aeb23fda39817d974845a",
+  "0051_strm_probe_incremental_scope.sql": "6c0d65aedb4af100aa737e7da34e2d8a77d2fa6984fe9adf7b4e8b84035174c42965e9cfde1ab3cde82cc5815cd9016a",
+  "0052_strm_probe_scan_job_fk.sql": "d760aed4adde605ad5b265afe78948cddd0915fc8256c4047ed8fe1ef7ec4a38e65ec7c2c88191a482cc30927cfc1c69",
+  "0053_media_item_nfo_metadata.sql": "f96466f872305e987bded1c77a4564c60728b9ed221f77e04a2610425c0e79a96dcff9b79b7714483580568c5e235cdc",
+  "0054_nfo_metadata_fingerprint.sql": "5865452f6c4d1838e6d2586fb6b8d674c64d752380e3bace3a84da4a6deb97339424cf2552d4c121b361923b5fd98eba",
+  "0055_media_chapters.sql": "d4709e78c9d01f211d5b013bff38814fcf4f0c6fd925bd2b8a7c2ea08488a39b39c387d21b18e755c4d23c2bf1c8dae6",
+  "0056_chapter_detection_jobs.sql": "756f65a69cae786c1ca194e6b213bde492123d2c498c1ea4e2257aa4cd8a10b0dd1c01235ccafda9f2c2bdeca0c42298",
+  "0057_library_chapter_source.sql": "b3aea96e2f47cba4782b5c3e7a9bab9fffb367759e7508bb9466227b78b7c9b723eca32fd9effea3672217b1244c8c82",
+  "0058_chapter_detection_source_states.sql": "eea76bd2a3e80f625933ed5f6f50e26bd537c2a98d8c53e759a0463b962fd24a782beae6a918e750d31abee47d3665e7",
+  "0059_user_playback_settings.sql": "3ece61415a319e3ceb41051eee2c12186cccc50677ebe5fa0fbd4f95c9ca301edeb64380f5644e257a07ee78982c98f8",
+  "0060_one_active_scan_per_library.sql": "ccee58e286e08bea895c34fc4be9193f77559b8044587bb07fb44dd2d594a30ff65714b58dff3db5a22a5fe1a9ea009d",
+  "0061_identity_stability.sql": "1c3b5c9485f70eb9c3a8f78c012a33453c31d8a0414ee75a5ee134753f1e618d22ba9a05fcfc033cd2ed022ab2c33fdc",
+  "0062_remove_title_year_unique.sql": "05bf8240d612d4469753be482f2df1fbd616171fc0abde809bc06ed2c37aed5c1913ea0b42d24c99527c34c4833549a7",
+  "0063_webhook_notifications.sql": "4710d1f5f513d7945c3da73765f67b5b3c2b6db2aec76c3047ace0bb29fe7314e6a582751f36caf0635da601370524a0",
+  "0064_person_credits.sql": "421e6d4275c16f47a2c9dfe6cb2c210a15cac6a72ef1d0fbc017b47697ed68ef5ac4a8fb37d7599168c98dad6593a263",
+  "0065_notification_payload_format.sql": "55467f22782b902d1a670f1ab203162d71e84b28ca9709772a35668e79dd0c1aa9e126d02152c68c13c63538c676b73a",
+  "0066_notification_provider_plugins.sql": "94f65a1bf7d238fd55cf305b82f30d0bc9957e6a9ecdb3159ddd08c4c393de9810399eaa88e27c9adfcb4f2cb61d2bf0",
+  "0067_home_catalog_indexes.sql": "de72294946e036767e35fc8144b97068e41a01a519ed3b0ac4d8b2004c1c51b132527b4eb8562e762a4dbc5d8202784b",
+  "0068_library_type_visible_index.sql": "dcce3109a48f3feacb8478d3da500c06f717335b003ec9d624614ce9e8faaeaf7d10f8138dc92631ecd6c4055d00af6f",
+  "0069_person_credits_name.sql": "d807f58e985ec6b1567f4e874e6c088745fcfa0f3ecdefeb1b8559600b870ecbde1247eca4845ad4aa7bb03c73305aed",
+  "0070_person_credits_rich_metadata.sql": "9797ca46c95ad856cda83224325e450794d6ba672d89844199d840ef407c40ffb02029a59533f44c3c2a120d5e965f96",
+  "0071_scan_job_activity.sql": "cccedcaa3f6de3608db2be720f46671f10cace339023a22b812fde08f81a09a7ab045e8e3d4de65e8cde793c400e4f20",
+  "0072_metadata_reidentify_job_statuses.sql": "5ba2f5d623e0710a64d323cdc2bb2a65d93bd1fa89e3203be2ea4a8350695e728294ac60e950d36047207649b5378848",
+  "0073_canonical_people.sql": "ec48d4bacfd5c880396661f0472bb71b63315603a9ca7b99c5fe311e711ab014e04164c2c499eb398c8b4908839aad5f",
+  "0074_person_match_candidates.sql": "0bfb540047923e4a27b76eff2a0e179ca5561a09e85a7b8635adcde4743b2776161be94af210c707930cdd36b1f3c93d",
+  "0075_user_library_order.sql": "924a66c889fb7e745dab0efb367fae413aa0610ce370d779be807f66f61d06d1df1484fee171d696c921ed56456d9725",
+  "0076_person_match_decisions.sql": "7b52e7f2a9330d4123ba3046ad289ca73ffc8c9453a506a9955d6de4c47e9cb0793c0a04776cf3193777285ffca20a49",
+  "0077_library_cover_jobs.sql": "db0a01253f895910e7158041b1004edabd912422faf137502832417cf298224d5c87c841e36c07486e184d34629bca82",
+  "0078_person_index_rebuild_jobs.sql": "73a204388c1ccffe9fce7f09b4267b4a103c923b9fd2ee8c8e66c3ff1a453205cb606836838b67e27ae6e224d88275d4",
+  "0079_person_index_item_state.sql": "7fa20f4df41f08030be3db2249c847037c2377ccdd29e206ec1f2a6159803f009927032a2794317e8c60a2f08e693aec",
+  "0080_person_index_query_indexes.sql": "76f315fdae54ac3a8ae86fbf46cf5a02db84973684b9460d2e196a060eb5d3fb381d7b733d583f447d14d4b56f5874eb",
+  "0081_poster_fallback.sql": "3f2295d95391c8b66477c45c48c25be045ff366cf7772dc1cf687fc9870011de583952f310e30229f73399d333ee0174",
+  "0082_metadata_job_scope.sql": "4cb146ca010d8a8e10f048b97b4eb921e2eeaf3ca8caa4c559483d01903fefee2f1b1e290744816d24e9c1371d033d80",
+  "0083_default_library_schedules.sql": "33f923fc7d611be18964c35b44fcba45d1d027e2f01c6b9ef18536b90ccedecb953a26c40f018094d1cf3fc4959ee4a5",
+  "0084_emby_migration.sql": "97221ebbeafde8bc0ab323445cf3952fcb06b7995a4d65cc8a04fef1fc96037aec78f91f3f2fe45b1739d16bdf607ffb",
+  "0085_emby_migration_sources.sql": "c6432df2375d72fa49acf9b2448642d1dce1cf1c3b913fc533d111ff2fae7f48e670c50177b386a00a63339bd2954e63",
+  "0086_emby_migration_history_capability.sql": "16c08e2fdba67f0e4aefdd7b1c5acdd988e8c8acfe0932604184d192859f7bc52abc1468e5f88480259b3c6394acb8f3",
+  "0087_user_person_state.sql": "34640109dbadb6d7f68b1fe32487c2654ef736bc6fed16cb0256203d39e058b51e35753421064cc19078cff2f82c2846",
+  "0088_emby_migration_person_favorites.sql": "6412759b78521eb0b02c03f58913c368616f60944636ef64bd39d0ea8ce752333cd35236e3f2f8947fae13ac0776bd7a",
+  "0089_person_manifest_restore_state.sql": "970a4585b96694c94c9d62bda7636ab267ea39b6c451140b144a245b19abad495714f96ff3d6f715d6f49ddb86109cbb",
+  "0090_ordered_library_scrapers.sql": "c042cf94b4461de0f9f7eedfaed4e199f05226724ccc614d6b5b5fcd3197460348de3247eb135cc6bcf84eef5614f146",
+  "0091_media_metadata_scraper.sql": "38cc839aafb344682cf59c11900c410cd986f3f2bb85022c689e78d1eb84dd636a549549d64c3d4d16611f85685659e3",
+  "0092_scan_job_targets.sql": "a500d85b2a476064a3f49e53d9cbf01b1789a41e3f79acdffa1b0dc75b8755506040cad5188a78892a29ad3fc26c41e7",
+  "0093_scan_postprocessing_phase.sql": "f313b8257a1a6ce7c9c97fa8fe69826b8604f7f50a89dd0f56455432eb382d47f74dcb18d4b1d37d5bec57c781633596",
+  "0094_scan_removed_targets.sql": "bdd9e96c8b5ab74e9234b45ebebc3b48e5236c3e0313aa33cc4af8bcd368ed67e7d30d4982a93d27af049f2652109a38",
+  "0095_metadata_candidate_identity.sql": "7e834ac9843bea31866f5b1fe618a9d35c370d4fa431c7f95af1192dfa7eaa19f50924cfd079e192bb46c38b25ff10ef",
+  "0096_legacy_person_migration_state.sql": "fd1460a9300946a9aed6aeb042c26da9cac2e22cb5472087402280ac2bb94a9b7d482719e3dcedf61af0e34e09699042",
+  "0097_web_playback_sessions.sql": "ddd81b4a4126bf6ec5b651a51b713f97dd4a8eeed3e1c7c1776db1d3e6a190b8f2a5e4199f6ff8e8832a3825b018f50f",
+  "0098_web_playback_session_admin.sql": "3cf822acb9b0ffd6fcae5d8d31216a8f512b8d63444b516148eced2ac791fad1ac78517dfa3ce2c3c1400f3cd636423c",
+  "0099_metadata_image_attempts.sql": "02f446fbf98e48f9a64be9bcb56db8f0f599dd4352f14fc5cd482d3f22b1001867995fa9157cb24bcdc758066f0e3719",
+  "0100_metadata_capability_attempts.sql": "99c5a9d134125704f628fe9fbc52aca2c54d34887a19ddff0a284a6d13a481e8e05901e9dc423679b93af84402a2c6fb",
+  "0101_item_image_source_url.sql": "e06723fb586d49568c855b6bab183659bc09abbed919e9f5d8b92612bff8d506bc83747e98a10083a6d8ecdd07b0df64",
+  "0102_user_item_state_favorites.sql": "e01d82e017d9b06a6257bb708ff59951adbd8a23ea86788bfd329d9c8580b3e77200a676ed0203343339706cc64fd793",
+  "0103_emby_migration_selected_users.sql": "b79f4943feffd8585974c8fb431041634f1241a1c8a0f78b14fe630265770bc1e91d4350e4eca79062d8b099efe65149",
+  "0104_emby_migration_scope.sql": "5028c1acf4d84e4d850f661e82fcae1f15984d2872bdfca6c4e33c25af777fdc8a60b231548c375a8fa7c20c15d38526",
+  "0106_emby_migration_handled_items.sql": "1713f4fdba3f338cf9949438be54f727ed996c8375b503ca9ea3cc30567a5f2a1677a7a18178b83f08c2ba9143d7480f",
+  "0107_media_item_provider_index.sql": "0609fc1a9a9f8512854c2974d233b72c3c9c095474c8cafe7a49c03a7d6af189ed614dda9ef55be6366723731bdc8ecc",
+  "0108_media_item_migration_title_index.sql": "bf6156e61cffc0a989853608c5b3faa75c00e967a4903ce6b5472e5ecdf4f9d916eef4c5bb0b5c64f6a057c4f87f16b5",
+  "0109_recommendation_query_indexes.sql": "3a009b59d52ed1ad8754fd467218dd7d1b0df7fbf24e49f218b9c3bfc6e0b2b79af42c18ca0eaed726ca90e76b840877",
+  "0110_recommendation_materialization.sql": "1e7e678eef497452bfd11070f2c15e3d3aee1e607127cd803b01589cff7ebbbdc8e576a177dcca89f96b352334bbac8d",
+  "0111_danmaku_unlimited_concurrency.sql": "304ef85058eb45e464c3f39b59adf19ad538cf5b650ff6b5e08d513731e6b278166d84409d4deb6c2a28d81d1872bbbb",
+  "0112_sqlite_home_catalog_indexes.sql": "74dd472b96ada020fd36c3ce2d559ce48a4aa98a7a41722bc7955ed3c2b299d0b42d51cc40f137819267aa658ae34636",
+  "0113_emby_user_compatibility.sql": "dc942880bb7c13201268c95b51726c3b70070865c098d877eca2b433ebb69afec5f8d263061ec6a0c64e9163e7574721",
+  "0115_database_lifecycle_cleanup.sql": "992e75d0fd777348c09c4527516866817c4536fbb592c77d35e36ea983e48236ba8ec1c8ac7ac099ea2bf94c96660de0",
+  "0116_scheduled_task_plans.sql": "fa1bc4b797e4a659ac8ce41085a9d06661c0f327838ded7dc690b6dfb0e0f15ebea5a0526affc045d38c81a12f5f7697",
+  "0117_redundant_child_indexes.sql": "4ef2ffa57306e28b0648f2f1ed5a00d31a2443fb9216a2d361ead7972d49e6d010dfbf9990329fb8b2f9b8d6d2ff5a62",
+  "0118_scan_index_compaction.sql": "93aa272e2766193488951eee91ea91123c505182a2bb15f82805ab3644806bc2a40e14416c866d89ff7739ec143a6dca",
+  "0119_device_pairings.sql": "8bb814204d975b955472535431e6495b64692fdd33b82cf2727c17be1923ba287b95a3d2f5469b872d68bd2eb8ac32ea",
+  "0120_manual_item_merges.sql": "0e50e93b4c4a3ed87fd0c0cf4cf73f5a97b16c5ba5306c21ee6f54d8600e377de300e8ed78ec0def00671cd678935885",
+  "0121_compact_episode_fanart_indices.sql": "c431787287d01ec01cfa1568d7b02435d6787e7975e738d4f85680dfd5c797465a4e39982a74f93fe63b7fda7b230c2e",
+  "0122_reconciliation_entry_states.sql": "beab825ddf6bb8e845fc24480aacb25b2da07dbde4133fbf8ae82ca85a712f68239816ff06c632a28a578218dccba606",
+  "0123_avoid_redundant_availability_updates.sql": "8796dde15b57867d0078348d3a63310282d931f94aaf70b16a7ea593904de8cefa908b8729e8f8b1dfd7a41107450bf2",
+  "0124_web_playback_transcoding_details.sql": "3f098c3991c2eba9463e6c15eba9a6c16373d7a4d8723b29342ee750965a983df370c867fdeb6dfeb9723422aae1dd6a",
+  "0125_library_order_preferences.sql": "92b86b033b29704a2d6d9293fe6539a4201404cc9b1df9e6847b14d91d558ee8cd9d3023a06fec12f8673afcf1b636bb",
+  "0126_emby_item_timestamps.sql": "518b3c792f3ab253c2639f6753778ad56cf4d7ee728ed682e7dba593f2439443428754e20c5e842a7b1a20e04bbb1219",
+  "0127_playback_session_progress.sql": "6876298c16f7bbd045eb689015753493652786857449f6e1e030a7d55914b6330d951c2eca7c35a472a19086278b2255",
+  "0128_full_scan_manifest.sql": "038f53cbe3d79a34e0d27e5610c54959d9b86fa93e8cee6b37bb37bbf828bc59e5f832d8a5cf1305625cc6abb15f6aed",
+  "0129_login_background_plugin_cache.sql": "e741a91b1dd8cc347d57f6c3c4cfca73f5c7f8dd48fd894a52ba6b18d09437dd455e1abf624ad0b141c605494e0c411d",
+  "0130_scan_manifest_entry_device.sql": "6833dc2a274cec5caab8b25724a6f7073a86aa3d49dbcba197af0fbb5bb4ca62e465e83b54426f7cc99341f15d3a5515",
+  "0131_scan_manifest_resume_state.sql": "fcafaf8e57a9248fd70efd933cfc8c508f0d2e323bd92a46b14209d5a6089692c751c695750b69049f011b421c6496fc",
+  "0132_streamed_manifest_indexing.sql": "5c9352fa9f6edb50bb6df4545d9f38cc22340e8ae8af0c6f03bae0fc436c105cf3e94e6d6148f15cc70b09c41c3fce19",
+  "0133_skip_redundant_source_availability_update.sql": "286e97fc2d3bd945c2b2c735f1e02ce6c21727f29c5dd234f79f6f9b928ced522e9cd27e80db626fcf8f7424fe6ebf66",
+  "0134_drop_redundant_manifest_entry_index.sql": "fd7590b47e9b86e48d632e81ad421fe405dbd93aaca0adda84caa20b964b920115c382bfd9eb13b58f16e623eb60a770",
+  "0135_manifest_discovery_format_and_seen_paths.sql": "08bfcf8be4c36126d976913d45dc95ab209a336f5c8a83a59fbc5cdfae79e677bd22c76e4ea3098ed708d108983ed7a6",
+  "0136_manifest_postprocessing_target_checkpoint.sql": "1d22d8773c8f7263ce0b76a44cd13f3f94a77b0dd09af2b2ffb0413acb10f12c66148a4df9f0fdbf43fe5f8e41b47bdd",
+  "0144_manifest_lite_discovery_mode.sql": "69929ddde454cce67327ef6c7e34d7e64a6aeb7212885a05a66aa146ed19f1b6e54b65b9f472a61c45ce7803e3fdc855",
+  "0145_thumbnail_scraper_retries.sql": "89e0c213bec6d4b811beedaed422ae997d44e954986d900b04d7a71d42868c94d615d2816ad3e13cdb206ec195426cc5",
+  "0146_skip_empty_alias_lookup_on_media_item_insert.sql": "0c4133c8f5f00c14c90ebe777206a421a4ca4bf8c9deb17642aa0037737153de4225b377f9bb103d6f4b7eee69a2525a",
+  "0147_skip_redundant_sort_title_fts_tokens.sql": "558ba4dde07b15e7ce41d012671e9a7a7ed4fba248a8cc6e74f876eeb5bb3536da77dc8c461c96ff14b3247a19c11731",
+  "0148_fts_columnsize_zero.sql": "4a2616b753bcffdf882ac4a9b4de339956dae5c85c81e2f3002c3a9a75ce926d92d3257bef702f76181a2ac6719cbbb8",
+  "0151_progressive_scan_metadata.sql": "450ac3221f447681045cd288037f59fbbf7e9419a583ca5a6e3c9ec72d30a51154e3d58506668edcae14413b39078908",
+  "0152_scan_manifest_workflow_three.sql": "03c0b3704378eb7248342c342d1aab6038e3fa447dab1b19463e3fe198365bd505969285fbd970899e8957bba7b3a279",
+  "0153_scan_local_metadata_image_stage.sql": "b9832d81293a39682e94b5c8c700613aa45ea82364b25385d6be49420c84788700e4c59f0b10de7afb58b5595552c211",
+  "0154_scan_local_metadata_backfill.sql": "c4ab15ca05bcd09cd5769c2bee29db2a40a635d532efb73dfd0c0cda13b1645778e5c700dc97e83b3071d079e67cc82a",
+  "0155_library_deletion_cascade_indexes.sql": "d94d76f6fc8c15d25c37af87a0062faa0a35a3489d5c1906ab0dfa98de7e7f7d120eeb4a2ab962e1b9679ec5c5268f31",
+  "0156_library_deletion_fk_lookup_indexes.sql": "aaa0327adf429b0a1be88a9eb349736b58251aa69fa98d2149f10d3b5d93809d35701d338bda6137cae848bc55fb73c6",
+  "0157_metadata_reidentify_claim_priority.sql": "3d288fcb6b0707fac314257588786b1a02bed1b53990d8a9435408d2ad120f6a46f6fb6c3d1265cd3c414e99b3ee01df",
+  "0158_media_info_chapters.sql": "7f467f8bcf880efea58d07fdd434f3e4bcf0e64671effa68f03c21d359c2460cbc5996ca6ce7cb21ba729e82c62df4ce",
+  "0159_job_activity_indexes.sql": "909a4f1742d7a3594a25df7e5c94d012d6b38c1172048aff3030af5a3b6c8d776f6ec62fc606208352873fcc292ceedb",
+  "0160_scan_local_metadata_backfill_non_retryable_items.sql": "3522909b3fa8daaab26a6acf1fb43bde5f6a79359b670a7dd19b9a406c949976305ae9f691133e9127b702fc8619b786",
+  "0161_reconcile_cancelled_metadata_job_items.sql": "462e56a29077d89e75f7dc0668b624ae02cd3dd24d5acd26ba6fa84a76fdfab55739d08ee9882065685d2906b07ec085",
+  "0162_filesystem_entry_directory_prefix_index.sql": "6c8d4c098dd276990350d9af8f9347e29488819458bb4bbc15452c0e2154d7dfc51768ffd4a6e6acfc05ba4391e76e54",
+  "0163_scan_job_failed_count_index.sql": "58bc6ea43fa0729e7f3dfee5ec8014a195249311c320e73a80a067a9935f78a3b96d3f6404e4a91b13353f3641fd7aa8",
+  "0164_metadata_fill_request_snapshots.sql": "98a64d3a14255bb4d722ee54e5166d0666475b3384761dee75a2a0a027430a9c572c4f7dc27bd36de1d68ba9ab5e9e02",
+  "0165_metadata_fill_missing_retry_backoff.sql": "f1eea31b1807a83958e1b828dfe29bab93bdc96b272ec51ddc3cb8d95b06103566d36d4748728554dd73979f98bdeb5e",
+  "0166_person_index_relation_checksum.sql": "20cb29034f4153007ec7aff226919fe4f3e78ca3a0eb4a075bfbc964e29918b4277de9630dc1629712bc6cbbf5521bc3",
+  "0167_index_media_search_row_ids.sql": "b73adbb70a99e504bd5e573816713c17800381ed263b09ce7687060085cfce1b0823476cbf76b6e48b84ee93b1a0aa9f",
+  "0168_removed_media_items_index.sql": "fe6360654a4a1c68c27ed70f83e4d79329b55027025075a30b4f93042d26b8283240683fa458ebd7572677ddd10a461e",
+  "0169_metadata_reidentify_dispatch_source.sql": "57e27d25afe1d763387ebb272144b12d5342b967608f95c1a31d523f1c55da8e11fd12e47bbf38c53186254429b4b9d0",
+  "0170_global_movie_collections.sql": "40a40979b21576c43ed0803543d1e0361a3ccdc3d9d9233814de48bd4c9b54dfab7d6076f40c85fd810d44f3243d7482",
+  "0171_global_collection_sync_outbox.sql": "1b1fb0e0495c4a4bf14f4d235eb0b68209277f430119d98d1c37d494015c9e6c7c2d9af31518a4ddf0ab7fe8c48ddd5f",
+  "0172_user_collection_source_preferences.sql": "ec4e02a3ddc6f9325636164b7a4a4e057892b31ca85963a62ffacf3374836212425f910f2e23190340551be25757643a",
+  "0173_nfo_collection_reference_key.sql": "c105318d44f1c7c45b781302d026efd4170c2f1bb601932cf54bc09204abc1b125a9d0bc7366df0106d32dd81766e433",
+  "0174_scan_job_file_changes.sql": "adac9ab987cd39166d4449b9f6a9c429c9f55dad3dc6d367d7ea439ce98cae45a391eb8ac995e62b3d340ab31549bdb4",
+  "0175_global_collection_reference_reconciliation_index.sql": "78f43e8218302b193d723b4f0f375d908f2d2e86a6ff734dfde3b989dc5dd9c6c7f71ac275311e5c94f521ee423ae5ec",
+  "0177_user_item_resume_visibility.sql": "dde62dda928f91b795c2ca07f01e906271cd7e78a7055a0f8e65de0100473acf53b40b77644ccbd72f888f632e91c2fd",
+  "0178_filesystem_entry_device.sql": "29a20daa40d78216c31c06d2c26e1b8ab67cc3de6e1fbfe3104254991b0a8beb710afc506a8b2936a6c47482c7278545",
+  "0179_scan_fingerprint_migration.sql": "4161e3bfcd67d70d5f9ec5c0ca9d284f45dfa18daa2491687bbae72e861dbae51ad17699f79302364eb126ac3d82370c",
+  "0180_clear_missing_file_fingerprints.sql": "9bb9583d3ff67c69aea4861a5bf551c9e97a7a7d4b2fe814a4b01ddc48c6024414f6c197ae228409513eb8405210a645",
+  "0181_strm_probe_status_not_configured.sql": "a362c1d307b3ce52fca5ad0bba44fa1b6d3df22a96e6050fe2bfbfe5aa238ef95058e4df39e57db6ff3ef9628b003968",
+  "0183_scan_job_processed_media.sql": "f89ec581e542bfb6272cc38778ebf11bb7d2fd708c9efa62c3f3b4281f28fd01d2245368b351a6f3dcbc0488c21029b0",
+  "0184_user_account_profile.sql": "1536da15d51d44e1d9a45508eb435afdce19c1c9fe2b503c89c1ca6c0ca849c61af2f55714de7b949f88bf41f8659125",
+  "0185_user_playback_policy.sql": "5f344a8efd9c9467ed790642f457ddfb770e25bf71a03d6270a49c49805222c445f93d6a9e1f962f7fcbc0b0bdb5f66d",
+  "0186_user_playback_admissions.sql": "eea816ea386e32d493753f4138f7d405344c638a0f69f80587bc845ca851f849f8d1227b5c4590bba1a1674630c3cd34",
+  "0187_user_library_access_mode.sql": "2925567585ee072029c1a619e1ad7f9de479d8fa273115180dcfced0b53793744ca471be6498e1ab86cad918b118772b",
+  "0188_user_permission_preset_sources.sql": "e369cbff9085c9f086c9874dfd07326112fc474f302ad0829d4d56121def24df1082f5c5d4eae8b303f718e4ed610636",
+  "0189_user_account_preferences.sql": "b669462c229c655ef02b29b8e70a41406a93e0c3fdf2742c21cd6d2b16a703d1dc8a241a757a0b0c3f1826a04e110241",
+  "0190_user_content_restrictions.sql": "7737248066d34735b24a390a2ba960ffd8e34ec3bb3a8354d651fb82a118dfdfc1b62bee4a0d23adb6f18721a4073b08",
+  "0191_media_content_restriction_index.sql": "0fb73b50e6207ab305dd134b525f3564d43de6c0a396dfe497244a8ffb284d0dabd24bdccdfe1443c08547e832577b23",
+  "0192_media_content_restriction_index_invalidation.sql": "191b9a8905c03f7a6fa24c38931bb54349796e0be93183442fe634109574a262152347a5fec6765408fb0f1e4e646193",
+  "0193_user_activity_events.sql": "93621fe9ac6ef9543254c938b880f9d7ac6a91716e119344f0b8c73199939d51d65af6dda442701470ae94b431225634",
+  "0194_user_devices.sql": "c9420ee99f2c6a8f47b0822257945bf7e33a6b66d36a603be54f8e0f2e78f0faf14d0ce562a3743fb5c50948923213ae",
+  "0195_web_session_device_id.sql": "27d2c4b44569ba2f133ba785db700dc02d2669dc8f8883fcef8de08a3af1c409e750562a1418e0310e5f26a31294c7f8",
+  "0196_user_access_blacklist_rules.sql": "e7ad782d3dcfe6fa6b9d34c82f735862e13f425a1a5c7d94cc45d576987404638241d930eed30c93d3c5405e36ebd392",
+  "0197_web_playback_access_context.sql": "aba4cb04cc8f171e3d7903850d3957af6a2d23b160cde7e51eb32beb09863fe6c9f27b884b3125f6f0a4a4c02edd386e",
+  "0198_emby_direct_playback_tickets.sql": "4915bec3358e2eeceb0b9643c102248f703d5d79e0113758634e2fedd4bcbba7bc786f265d4e84174174312b76a37e47",
+  "0199_mail_outbox.sql": "794ba0117a7b524f78b700dc3f5cd8de235bf5453778dbe5d87f20314c84398b3834b6b791f8cd59963873ad091dda47",
+  "0200_mail_challenges.sql": "3df8fb95200956e6f2b9d53cd17318a3a193865f6b46345c00303c3f7ec6109e7feb273d54ecc626fa5c7b717c3704db",
+  "0201_user_invitations.sql": "3f8a04bf13b739ca3d5ff784ab564482a7dc5b09c37b0fbf80837388ac812e9f2cc553621b6d54396eeec23ee453cb98",
+  "0202_library_deletion_jobs.sql": "d3aa2327286012e28b65740429603148f4eca5b9fd4a8f5d6adf00371aa2d120c13a275ec08b7d4c9646c27e23aca072",
+  "0203_user_registration_requests.sql": "f2c30daa488b992d84c2d8ef95596b37f8d9f2ddad4885c89ed5e837a7c83e487a91e92e10c93c48425b8755d3a8ce19",
+  "0204_user_optimized_images.sql": "90e84fb23a0bf76f9cc1e28a87961130cdbc053ea59565b319ad357f20fd77946c0c6d2088e9c974ace8fe5b9c07d520",
+  "0205_catalog_sort_indexes.sql": "2b7e4e7be3ad8f9e6247a896f067372a4ffb0f349154ec22b9b52ab458a2211d6ec8b3c2bd9503b6ed71190a5a917878",
+  "0206_strm_probe_source_scope.sql": "0262e8bb2aa85684800950c4ca1468e55d3d869ebb52b05c157329fc993503d9d1ca59d6cb2f30fd9c78335de164d96d",
+  "0207_remove_user_optimized_images.sql": "4ee1d3b0ea3626654fa9456cb860bb28d197db0684fd96db0ffa07b3ffd5d2a8ca98a9c213c0ce6672fdc28501c90fb2",
+  "0208_content_restriction_index_queue.sql": "415e428185b962a283f8b18292f35ef5cadb309510fc37ba8fe6b439634cc0e3c602b5f604c0f55fa758d6b22f11f36a",
+  "0209_metadata_reidentify_retry_indexes.sql": "5d6d949247c5476ab4f7831165533405bede0ecb45b5aaa05c310dc1fd95c631f8363c0ec0e87b51e5bf847aa6f5edb7",
+  "0210_recommendation_stats_fingerprint.sql": "ab7aadbd02faee23216710750005e6a81aae1567cb4859eb3c3a87ec4cbdcad29722c73f6158e439470a463ccf2a950c",
+  "0211_notification_delivery_retention_index.sql": "603500d3376a2f885e748d6552ca92ac031f0e2e37743bbcf3933b4db3c931cb72b3c4663ec4306ec1da9e27772cedb2",
+  "0212_task_history_retention_indexes.sql": "0951894bf6a92779a12147eeb07b33c53db476c96e0931f1d68de1f525a6be1133a1cf9705e559c1342878b319279dfc",
+  "0213_person_credit_lookup_indexes.sql": "a3aace793a8cca0341eeacce9e9ac74f1ef0e0e89ae3cec496ad12fec78c16cc244a60e8ff0c5028d4a7b53769952d03",
+  "0215_episode_latest_indexes.sql": "1b4e0774f8df9f703e5cb9c8b6c5c7506094b6b989f4a6e3cfda35437a7c397acef32573bc7ae957f85f35efeefc9904",
+  "0218_scan_job_target_state_indexes.sql": "e7ada3a43b004b0b42c106ed80c7ccc521475ae8bebf193c5780574e39c63baaa82013b02743f30ee323037682a9010b",
+  "0220_drop_unused_home_catalog_index.sql": "3c81eaa5af6ecc30c48959db9f704f7cf694a4c0d5a6db2d1564d165f040f32f3de0eb29b631c6514d60ba0b98014af7",
+  "0221_drop_unused_catalog_sort_indexes.sql": "bbf447a4cdb5899b4791c95da1e7127f66594b580db36cb22ddb0fed17217b1907f5f57c2ea81fae7d75a985a8279306",
+  "0222_emby_token_expiry.sql": "504b06cca70852eceb88a25a549733bd52b8477977aecdb9415067fd82447bbaf9ae35c08f0b7e5161cbece81faf9244",
+  "0223_media_merge_records.sql": "fb7159c8bd059abbea82f0a07195c4296e33eb973bf9ae0f2f5f21918eeaf6fcc630b4ec39e94c67c586b61a9f7aa060",
+  "0224_transcoding_history.sql": "0ad5e64124ba1084613d854798e1427db6103c1148bf099b488081e111e37123db0f6512a99a5792c7c6317d0cec0885",
+  "0225_merge_suppressions.sql": "8057291f30a851ee506f8bae98739580d531dd5caf50300083f24d201d2b385c7aaba030084547f209965dd48c503f49",
+  "0226_user_item_state_archive.sql": "0b40f1424c0a042af0ab25c5203a7067be6a3d3b894ed30364861847f62a4c1d883dfac561a8b49512885b8a2781d742",
+  "0227_playback_history_event_archive.sql": "012d513e18377e531dcab4e4acad91733419d3393181a504dec5db9ff0599a472bf94c37a928d48fdc948670b2bdb244",
+  "0228_media_item_nfo_cache.sql": "abafe186497772f27e56b87e7751dcf46599d8b46a3d918ce74905040f4cb1dc38be9e8cd3c78203c0af310812dbd333",
+  "0229_catalog_outbox.sql": "165e82e79277ac3b036cca145254053ccb41cdf7feafc13887c66413f76c223626b02e10336359250b7a2fd5f911e06a",
+  "0230_catalog_items.sql": "d163ead9c3ce35a6b966a92bc44e2f4dda43e77dc87c4badc7e2d5c6fea64f2be1b1009f21539163ab70e6db6cd44f8d",
+  "0231_user_series_next.sql": "5642574a3c11e04323570cf2cd2b51661f8faf6d2b8ae5a5b6a4d1d12e91c8f218cd9706546f31c7ec73433f3eda0b8d",
+  "0232_user_series_next_last_played_at.sql": "78ebf8527116a14d5a7644f52fd3fa8faea2a75a6ec861d3076491b4defd402836ca25e788075e52931ef864567c5dec",
+  "0233_catalog_items_latest_episode_added_at.sql": "c43fe5345339237d85be5da5d6dddf841b478a5625f25e4410fb44176142277ba299b1cf300002b487f118f8c69922f8",
+  "0234_catalog_items_latest_added_at.sql": "abe07776c89c12d8fb4fd2f722af95a75017c6864fa59ea8d722dabde01bca8b16e1ece7eb65e04c5ae0563aac8aaf03",
+  "0235_catalog_items_visibility_index.sql": "d2f94d18ebb010aa2728cf2ebde47377d9e323a3ec1ae04be3a85a7851114d47f447f2c82fcb2b68fd5cff0cab5f22ea",
+  "0236_catalog_items_recent_sort_index.sql": "0dc8c18f38dbe6d38b61acdb6804d7b369dbe254866c18aaa0086e2aa02fd8421b5ecfbd8250b65e32d27c38bb912855",
+  "0237_search_reindex_outbox.sql": "d21aa0ac80eb76f39fc395e83067549b2d4f13823c872b479d59acb5ed9ccc27d1e6aceb9ab85796802cdc552b2f0e8c",
+  "0238_catalog_items_incremental_outbox.sql": "a495a888ee40cb32408967ac985c6f55f633a7481d9684b6562bf872f80ba5eb33dd494ff936c3ab5f6e436c54c90dd0",
+  "0239_symlink_media_origin.sql": "510154bbc8c5b5fe39e81713f6fd1d2d4f674f1e6cec021301e47e51b54e5b0b506c51e825c2d78c7affbfdf50383f9a",
+  "0240_nfo_collection_pending_index_without_stale_predicate.sql": "5b671683e6f6c60680a817cf2673a770924c83a65cabbc26385618dcebb12c2e37ae88a4b817ddea78110acf76bfc599",
+  "0241_playback_access_tokens.sql": "6f26d149dc160e4460457a7d763712735235358343346e726b7950dcb039f83a6a57b6b0716ce1f4b30c19050160a038",
+  "0242_drop_redundant_media_items_indexes.sql": "4a5bd9e512889afc618d79ac0cb8c82a12cf353f65c2c45b789c93a850d3afadba58bd470e99ca8d51e95a401437f159",
+  "0243_search_outbox_split.sql": "e0850298758bc361f355857adc8222cf01f3aebb07da7f9a84cc74f7cf807cfbba5025cf9ba4f003ce0d2153a7a27286",
+  "0244_metadata_candidate_expiry_index.sql": "034e862dfb4e471cb2b51417feddbd41c2d5fc27ce06ab6c5747cbeb1ee236e81528296629325940e1e2f292bfefe21a",
+  "0245_media_item_facets.sql": "7e3d61f6951bd8d4b70cb06077afddc69c5d804e05ebfbf3773b319971597656e7d3741017b4c67e5886a3e9ef0f50b0",
+  "0246_danmaku_manual_match_provenance.sql": "9975c02b4081473cb37df989767ef595f9c273c21029100258c189178d87afefb13916699ae6a5281ff1c6dbe23b7eb6",
+  "0249_media_item_facets_tag.sql": "72692d68ee057d1a86ba2c9b8b55bb363da03ac26dad3edfae87290114175691fe38e46192e4cdf7af2639a3993e2df9",
+  "0250_playback_probe_jobs_concurrent_scope.sql": "88601c084724a5865f842acb3accaeee2caf66e0f97bd0efdd4c8b3ff34f1931b48701c2fdc6cea3dc92ecf4997c33dc",
+  "0251_strm_probe_job_user_agent.sql": "2a95260ce4056567b81edf429c26edbaba3a944c31867270e8e16da33faf550290591d18a1ba4086e2516ec44b77e954",
+  "0252_catalog_items_recent_sort.sql": "43e73f59a6d91ae8ad464cd9093c137c8120546c8ef76e2dad050d0d5a8596e74b5dc20f821a39cd989db0c8c5e85abb",
+  "0253_slim_catalog_read_model_and_guard_triggers.sql": "85d57ef4d04c8e5418ec31f35d7bf04dc454e81282c1abbfef0d6d3c1389d559a40304de91ade0361d743d9446860b64",
+  "0254_index_series_next_people_merge_and_clear_legacy_nfo_json.sql": "83a174fea11cf7de74cd95ea456017bed6fcfdd7fa07838ac5da9b405850ff7bdeec90dd98d1e23d8556144083b21e80",
+  "0255_drop_device_pairings.sql": "3790b749c59b48dbfabcca67191f0cfbeac58bb1e2419fb4d19283afdff98cef70686561d2f885ca865f65a2b4aabb65",
+  "0256_prune_redundant_large_indexes.sql": "bb4a028a86dd0f249cd44c92cb5c210cce55b3fddb78708d59f874cfa110c06eb32017750b652365899d5012372ede8a",
+  "0257_drop_unused_completeness_missing_index.sql": "14d7b81db90f0af1b369e3e8639a82fb987cb306716b4f3e6b33f8e78d169f545cd5a0b4ab019255177075c8c5b377a5",
+  "0258_prune_phase3_redundant_indexes.sql": "3bd38fd02695e90fbd74000c60f53891263d0ee7bd11314e40de85def19f41ebbe60f1cfeb1d47d97eb4f27229c231f6",
+  "0259_drop_filesystem_backfill_index.sql": "bde516b7bd5f6eaf402444fec00789a8ab5ae71e62a8191bed0f8ec3ebae44d795910e6a0c7f9656dc23d878440fdb87",
+  "0260_item_metadata_completeness_snapshots.sql": "70576b0b9f3f01120b22528722e943075fe523aa55605c7afc79507632ea9dcc0294bb88e55b3cde4694e95e9d51c17e",
+  "0261_compact_person_credits.sql": "361fa159e7cafbb36578fe8e2c2b15c3f18e57563bbc27ad8970ab3401669f3b111200993a5ac5f593defbb5b058e2fe",
+  "0262_catalog_items_visibility_partial_indexes.sql": "134d8e2239d79775ad352c5f749bb1bd492b49f9dd93d985cbd848d0992606ea34995a0481727fc0e4ec32db3dff2a57",
+  "0263_plugin_kv_and_permissions.sql": "2c4b84999905f860342ca6d6dafa9baea506bcaa306c4857d28fe984bcc02c84d7dedde1e5d9744c0d8616d260d69dac",
+  "0264_round3_scan_collection_and_recent_indexes.sql": "cf12252bdf46c37925530dbd60942da2b542ff2bee9ff3924bd494d3b2e0c37461b97725770eefcd497b30674519a994",
+  "0265_round4_indexes_and_triggers.sql": "a1c58045c22a238bcfecc5cdeec5851eb02cfefcb83ed3894a405ddbc70fd99e8fa14c08ad831ade8da776c9ada845ca",
+  "0266_media_sources_content_sha1.sql": "746cd09561406f9c7ef4256246a8f812575e692f2d4213629ef5ed82779d5f3058b3b63d74d21e493674bc11a1a2f028",
+  "0267_user_disabled_reason.sql": "c19f3f0df2bca850627325bf14e0cc4ceeb2206786fa10520113587e19b5798150849a6109aa05eaf085fa4c88547465"
 }

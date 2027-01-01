@@ -18,8 +18,8 @@ use boa_engine::{
     NativeFunction, Source,
 };
 use hexgate_core::{HexError, Result};
-use quick_xml::events::Event;
 use quick_xml::Reader;
+use quick_xml::events::Event;
 use regex::Regex;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
@@ -46,7 +46,8 @@ const MAX_COMPILED_SELECTORS: usize = 512;
 const MAX_HTML_NODES: usize = 65_536;
 const MAX_JSON_DEPTH: usize = 64;
 
-pub const VALID_OPERATIONS: &[&str] = &["latest", "search", "rss", "download", "profile", "messages"];
+pub const VALID_OPERATIONS: &[&str] =
+    &["latest", "search", "rss", "download", "profile", "messages"];
 pub const PREVIEW_OPS: &[&str] = &["latest", "search", "rss", "profile"];
 
 const FORBIDDEN_MANUAL_HEADERS: &[&str] = &[
@@ -674,19 +675,25 @@ impl SandboxHttpClient {
             if lk.is_empty() {
                 continue;
             }
-            if let (Ok(name), Ok(val)) = (HeaderName::from_bytes(lk.as_bytes()), HeaderValue::from_str(v)) {
+            if let (Ok(name), Ok(val)) = (
+                HeaderName::from_bytes(lk.as_bytes()),
+                HeaderValue::from_str(v),
+            ) {
                 hdrs.insert(name, val);
             }
         }
 
         let mode = auth_mode.trim().to_ascii_lowercase();
-        let mode = if mode.is_empty() { "all" } else { mode.as_str() };
+        let mode = if mode.is_empty() {
+            "all"
+        } else {
+            mode.as_str()
+        };
         if mode != "none" && self.can_inject_credentials(url) {
             let inject_cookie = matches!(mode, "all" | "cookie") && !self.creds.cookie.is_empty();
             let inject_auth =
                 matches!(mode, "all" | "authorization") && !self.creds.authorization.is_empty();
-            let inject_apikey =
-                matches!(mode, "all" | "api_key") && !self.creds.api_key.is_empty();
+            let inject_apikey = matches!(mode, "all" | "api_key") && !self.creds.api_key.is_empty();
 
             if inject_cookie && let Ok(v) = HeaderValue::from_str(&self.creds.cookie) {
                 hdrs.insert(reqwest::header::COOKIE, v);
@@ -712,8 +719,16 @@ impl SandboxHttpClient {
         auth_mode: &str,
         max_bytes: usize,
     ) -> Result<SandboxHttpResponse> {
-        self.request_with_deadline(method, raw_url, body, extra_headers, auth_mode, max_bytes, None)
-            .await
+        self.request_with_deadline(
+            method,
+            raw_url,
+            body,
+            extra_headers,
+            auth_mode,
+            max_bytes,
+            None,
+        )
+        .await
     }
 
     /// Execute an HTTP request with an optional wall-clock deadline.
@@ -750,9 +765,13 @@ impl SandboxHttpClient {
             }
             self.validate_target_url(&cur_url)?;
             let headers = self.build_headers_for_url(&cur_url, extra_headers, auth_mode)?;
-            let req_method = reqwest::Method::from_bytes(cur_method.as_bytes())
-                .map_err(|_| HexError::InvalidInput(format!("invalid HTTP method: {cur_method}")))?;
-            let mut req = self.http.request(req_method, cur_url.clone()).headers(headers);
+            let req_method = reqwest::Method::from_bytes(cur_method.as_bytes()).map_err(|_| {
+                HexError::InvalidInput(format!("invalid HTTP method: {cur_method}"))
+            })?;
+            let mut req = self
+                .http
+                .request(req_method, cur_url.clone())
+                .headers(headers);
             if let Some(ref b) = cur_body {
                 req = req.body(b.clone());
             }
@@ -824,9 +843,9 @@ impl SandboxHttpClient {
                             HexError::Network("failed reading HTTP response body".into())
                         })?
                 } else {
-                    resp.chunk()
-                        .await
-                        .map_err(|_| HexError::Network("failed reading HTTP response body".into()))?
+                    resp.chunk().await.map_err(|_| {
+                        HexError::Network("failed reading HTTP response body".into())
+                    })?
                 };
                 let Some(chunk) = next_chunk else {
                     break;
@@ -906,7 +925,9 @@ fn interpolate_json_value(
     settings: &BTreeMap<String, String>,
 ) -> Value {
     match val {
-        Value::String(s) => Value::String(interpolate_template(s, base_url, creds, input, settings)),
+        Value::String(s) => {
+            Value::String(interpolate_template(s, base_url, creds, input, settings))
+        }
         Value::Array(arr) => Value::Array(
             arr.iter()
                 .map(|v| interpolate_json_value(v, base_url, creds, input, settings))
@@ -952,7 +973,10 @@ fn val_as_string(v: Option<&Value>) -> String {
 
 fn val_as_i64(v: Option<&Value>) -> i64 {
     match v {
-        Some(Value::Number(n)) => n.as_i64().or_else(|| n.as_f64().map(|f| f as i64)).unwrap_or(0),
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .or_else(|| n.as_f64().map(|f| f as i64))
+            .unwrap_or(0),
         Some(Value::String(s)) => s.trim().parse::<i64>().unwrap_or(0),
         _ => 0,
     }
@@ -970,15 +994,17 @@ fn val_as_bool(v: Option<&Value>) -> bool {
     match v {
         Some(Value::Bool(b)) => *b,
         Some(Value::Number(n)) => n.as_i64().unwrap_or(0) != 0,
-        Some(Value::String(s)) => matches!(
-            s.trim().to_ascii_lowercase().as_str(),
-            "true" | "1" | "yes"
-        ),
+        Some(Value::String(s)) => {
+            matches!(s.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes")
+        }
         _ => false,
     }
 }
 
-fn build_effective_settings(pkg: &AdapterPackage, creds: &AdapterCredentials) -> BTreeMap<String, String> {
+fn build_effective_settings(
+    pkg: &AdapterPackage,
+    creds: &AdapterCredentials,
+) -> BTreeMap<String, String> {
     let mut settings = BTreeMap::new();
     for f in &pkg.settings_fields {
         if !f.default.is_empty() {
@@ -1088,7 +1114,11 @@ fn check_sandbox_deadline(ctx: &Context) -> JsResult<()> {
     Ok(())
 }
 
-fn build_html_node_object(ctx: &mut Context, doc_idx: usize, path: Vec<usize>) -> JsResult<JsObject> {
+fn build_html_node_object(
+    ctx: &mut Context,
+    doc_idx: usize,
+    path: Vec<usize>,
+) -> JsResult<JsObject> {
     let node_id = {
         let st = ctx.get_data::<SandboxRuntimeState>().ok_or_else(|| {
             JsNativeError::error().with_message("sandbox runtime state unavailable")
@@ -1152,9 +1182,24 @@ fn build_html_node_object(ctx: &mut Context, doc_idx: usize, path: Vec<usize>) -
 
     let accessor_attr = Attribute::ENUMERABLE | Attribute::CONFIGURABLE;
     let obj = ObjectInitializer::new(ctx)
-        .accessor(JsString::from("text"), Some(text_getter), None, accessor_attr)
-        .accessor(JsString::from("html"), Some(html_getter), None, accessor_attr)
-        .accessor(JsString::from("attrs"), Some(attrs_getter), None, accessor_attr)
+        .accessor(
+            JsString::from("text"),
+            Some(text_getter),
+            None,
+            accessor_attr,
+        )
+        .accessor(
+            JsString::from("html"),
+            Some(html_getter),
+            None,
+            accessor_attr,
+        )
+        .accessor(
+            JsString::from("attrs"),
+            Some(attrs_getter),
+            None,
+            accessor_attr,
+        )
         .function(select_fn, JsString::from("select"), 1)
         .build();
     Ok(obj)
@@ -1248,7 +1293,11 @@ fn html_node_get_attrs(node_id: usize, ctx: &mut Context) -> JsResult<JsValue> {
     };
     let mut init = ObjectInitializer::new(ctx);
     for (k, v) in pairs {
-        init.property(JsString::from(k.as_str()), JsString::from(v.as_str()), Attribute::all());
+        init.property(
+            JsString::from(k.as_str()),
+            JsString::from(v.as_str()),
+            Attribute::all(),
+        );
     }
     Ok(init.build().into())
 }
@@ -1343,8 +1392,8 @@ fn js_value_to_json_inner(
                 let mut arr = Vec::with_capacity((len as usize).min(4096));
                 for idx in 0..len {
                     let elem = obj.get(idx, ctx)?;
-                    let v = js_value_to_json_inner(&elem, ctx, seen, depth + 1)?
-                        .unwrap_or(Value::Null);
+                    let v =
+                        js_value_to_json_inner(&elem, ctx, seen, depth + 1)?.unwrap_or(Value::Null);
                     arr.push(v);
                 }
                 Ok(Some(Value::Array(arr)))
@@ -1358,10 +1407,7 @@ fn js_value_to_json_inner(
                         if matches!(key, PropertyKey::Symbol(_)) {
                             continue;
                         }
-                        let is_enum = props
-                            .get(&key)
-                            .and_then(|d| d.enumerable())
-                            .unwrap_or(true);
+                        let is_enum = props.get(&key).and_then(|d| d.enumerable()).unwrap_or(true);
                         if is_enum {
                             enum_keys.push(key);
                         }
@@ -1442,7 +1488,11 @@ fn sandbox_http_response_to_js(resp: SandboxHttpResponse, ctx: &mut Context) -> 
     let hdrs_obj = hdrs_init.build();
     let body_str = String::from_utf8_lossy(&resp.body);
     let out = ObjectInitializer::new(ctx)
-        .property(JsString::from("status"), i32::from(resp.status), Attribute::all())
+        .property(
+            JsString::from("status"),
+            i32::from(resp.status),
+            Attribute::all(),
+        )
         .property(
             JsString::from("url"),
             JsString::from(resp.final_url.as_str()),
@@ -1463,7 +1513,9 @@ fn map_sandbox_http_err(err: HexError) -> JsError {
         HexError::Other(ref msg) if msg.contains("execution timeout") => {
             JsError::from(PanicError::new(msg.as_str()))
         }
-        other => JsNativeError::error().with_message(other.to_string()).into(),
+        other => JsNativeError::error()
+            .with_message(other.to_string())
+            .into(),
     }
 }
 
@@ -2143,9 +2195,7 @@ async fn execute_js_operation(
 
     match tokio::time::timeout(timeout, join).await {
         Ok(Ok(res)) => res,
-        Ok(Err(join_err)) => Err(HexError::Other(format!(
-            "脚本执行任务异常中止: {join_err}"
-        ))),
+        Ok(Err(join_err)) => Err(HexError::Other(format!("脚本执行任务异常中止: {join_err}"))),
         Err(_) => Err(HexError::Other(
             "脚本执行中断: execution timeout or cancelled".into(),
         )),
@@ -2208,7 +2258,9 @@ fn decode_js_adapter_download(raw: Value) -> Result<AdapterDownloadResult> {
         return Ok(AdapterDownloadResult::default());
     }
     let Value::Object(map) = raw else {
-        return Err(HexError::Parse("download 返回格式不符合契约: 期望对象".into()));
+        return Err(HexError::Parse(
+            "download 返回格式不符合契约: 期望对象".into(),
+        ));
     };
     Ok(AdapterDownloadResult {
         torrent_base64: val_as_string(map.get("torrent_base64")),
@@ -2222,7 +2274,9 @@ fn decode_js_adapter_profile(raw: Value) -> Result<AdapterProfile> {
         return Ok(AdapterProfile::default());
     }
     let Value::Object(map) = raw else {
-        return Err(HexError::Parse("profile 返回格式不符合契约: 期望对象".into()));
+        return Err(HexError::Parse(
+            "profile 返回格式不符合契约: 期望对象".into(),
+        ));
     };
     Ok(AdapterProfile {
         username: val_as_string(map.get("username")),
@@ -2273,9 +2327,16 @@ pub(crate) async fn execute_items_with_http_client(
         None => SandboxHttpClient::new(&validated, opts)?,
     };
     let settings = build_effective_settings(&validated, &opts.credentials);
-    let url = interpolate_template(&rule.url, &client.base_url, &opts.credentials, input, &settings);
+    let url = interpolate_template(
+        &rule.url,
+        &client.base_url,
+        &opts.credentials,
+        input,
+        &settings,
+    );
     let body_bytes = rule.body.as_ref().map(|b| {
-        let interp = interpolate_json_value(b, &client.base_url, &opts.credentials, input, &settings);
+        let interp =
+            interpolate_json_value(b, &client.base_url, &opts.credentials, input, &settings);
         serde_json::to_vec(&interp).unwrap_or_default()
     });
     let mut extra_headers = rule.headers.clone();
@@ -2374,8 +2435,10 @@ pub(crate) async fn execute_items_with_http_client(
         {
             page_url = abs.to_string();
         }
-        let mut download_url =
-            val_as_string(json_dot_get(row, &field_key("download_url", "download_url")));
+        let mut download_url = val_as_string(json_dot_get(
+            row,
+            &field_key("download_url", "download_url"),
+        ));
         if download_url.is_empty() && !rule.download_url_template.is_empty() {
             download_url = rule.download_url_template.replace("{torrent_id}", &tid);
         }
@@ -2451,7 +2514,13 @@ pub(crate) async fn execute_download_with_http_client(
         None => SandboxHttpClient::new(&validated, opts)?,
     };
     let settings = build_effective_settings(&validated, &opts.credentials);
-    let target = interpolate_template(&rule.url, &client.base_url, &opts.credentials, input, &settings);
+    let target = interpolate_template(
+        &rule.url,
+        &client.base_url,
+        &opts.credentials,
+        input,
+        &settings,
+    );
 
     if target.to_ascii_lowercase().starts_with("magnet:?") {
         let _ = extract_magnet_info_hash(&target);
@@ -2874,9 +2943,11 @@ mod tests {
         // Forbidden manual headers must be rejected
         let mut bad_hdrs = BTreeMap::new();
         bad_hdrs.insert("Cookie".into(), "steal=1".into());
-        assert!(sandbox
-            .build_headers_for_url(&u_primary, &bad_hdrs, "all")
-            .is_err());
+        assert!(
+            sandbox
+                .build_headers_for_url(&u_primary, &bad_hdrs, "all")
+                .is_err()
+        );
     }
 
     #[tokio::test]
@@ -2905,7 +2976,12 @@ mod tests {
 
     async fn spawn_mock_http<F>(handler: F) -> String
     where
-        F: Fn(String, String, HashMap<String, String>, Vec<u8>) -> (u16, Vec<(String, String)>, Vec<u8>)
+        F: Fn(
+                String,
+                String,
+                HashMap<String, String>,
+                Vec<u8>,
+            ) -> (u16, Vec<(String, String)>, Vec<u8>)
             + Send
             + Sync
             + 'static,
@@ -3189,7 +3265,10 @@ function profile(ctx) {
         .await
         .unwrap();
         assert_eq!(*seen_cookie.lock().unwrap(), "uid=7; pass=secret");
-        assert_eq!(*seen_query_path.lock().unwrap(), "/torrents?q=Dune+Part+Two&mode=hd");
+        assert_eq!(
+            *seen_query_path.lock().unwrap(),
+            "/torrents?q=Dune+Part+Two&mode=hd"
+        );
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].torrent_id, "101");
         assert_eq!(items[0].title, "Dune.2024.2160p");
@@ -3218,7 +3297,10 @@ function profile(ctx) {
         assert_eq!(rss_list[0].size_bytes, 4_294_967_296);
         assert_eq!(rss_list[0].download_url, format!("{base_url}/download/202"));
         assert_eq!(rss_list[1].torrent_id, "guid-203");
-        assert_eq!(rss_list[1].download_url, "https://example.invalid/dl/203.torrent");
+        assert_eq!(
+            rss_list[1].download_url,
+            "https://example.invalid/dl/203.torrent"
+        );
 
         // 4. download via torrent_get + api_key injection
         let dl = execute_download(
@@ -3437,9 +3519,14 @@ function latest(ctx) {
             base_url: primary_base,
             ..opts.clone()
         };
-        execute_items(&pkg_strip, "latest", &ExecutionInput::default(), &strip_opts)
-            .await
-            .unwrap();
+        execute_items(
+            &pkg_strip,
+            "latest",
+            &ExecutionInput::default(),
+            &strip_opts,
+        )
+        .await
+        .unwrap();
         assert!(
             net_seen_auth.lock().unwrap().is_empty(),
             "credentials should be stripped on redirect to network_domains host, got: {:?}",

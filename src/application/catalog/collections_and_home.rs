@@ -927,7 +927,7 @@ impl CatalogService {
     /// The scoring query is expensive on large libraries, so the work runs in a detached task:
     /// home-cache refreshes are cancelled whenever the catalog is invalidated (every scan
     /// batch), and dropping the caller mid-query would otherwise discard the result before it is
-    /// saved, leaving the orphaned PostgreSQL backend running and the next refresh starting the
+    /// saved. The next refresh would then have to start the
     /// same query again. Tasks are serialized and re-check the stored batch, so a burst of
     /// refreshes costs one scoring pass instead of one per request.
     async fn compute_recommendation_daily_batch(

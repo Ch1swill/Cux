@@ -554,7 +554,7 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
               ) : null}
             </div>
             {isInitialLoading ? (
-              <div className="lux-discover-grid--poster">
+              <div className="lux-poster-grid">
                 {Array.from({ length: 6 }).map((_, idx) => (
                   <div key={idx} className="lux-discover-skeleton-card" />
                 ))}
@@ -572,7 +572,7 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
               </div>
             ) : (
               <HorizontalScrollRail className="lux-home-rail" ariaLabel="全网热播">
-                <div className="lux-media-rail lux-discover-rail--landscape">
+                <div className="lux-media-rail">
                   {hotItems.map((item) => (
                     <DiscoverCard
                       key={`hot-${item.id}`}
@@ -628,13 +628,13 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
           </div>
 
           {isInitialLoading ? (
-            <div className="lux-discover-grid--poster">
+            <div className="lux-poster-grid">
               {Array.from({ length: 12 }).map((_, idx) => (
                 <div key={idx} className="lux-discover-skeleton-card" />
               ))}
             </div>
           ) : cnActiveItems.length > 0 ? (
-            <div className="lux-discover-grid--poster">
+            <div className="lux-poster-grid">
               {(expandedSections.cn ? cnActiveItems : cnActiveItems.slice(0, 12)).map((item) => (
                 <DiscoverCard
                   key={`${activeCnPlatform}-${item.id}`}
@@ -669,7 +669,7 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
               ) : null}
             </div>
             {expandedSections.trending ? (
-              <div className="lux-discover-grid--poster">
+              <div className="lux-poster-grid">
                 {trendingItems.map((item) => (
                   <DiscoverCard
                     key={`trending-${item.id}`}
@@ -681,7 +681,7 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
               </div>
             ) : (
               <HorizontalScrollRail className="lux-home-rail" ariaLabel="本周热门趋势">
-                <div className="lux-media-rail lux-discover-rail--poster">
+                <div className="lux-media-rail">
                   {trendingItems.map((item) => (
                     <DiscoverCard
                       key={`trending-${item.id}`}
@@ -713,7 +713,7 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
               ) : null}
             </div>
             {expandedSections.new ? (
-              <div className="lux-discover-grid--poster">
+              <div className="lux-poster-grid">
                 {newItems.map((item) => (
                   <DiscoverCard
                     key={`new-${item.id}`}
@@ -726,7 +726,7 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
               </div>
             ) : (
               <HorizontalScrollRail className="lux-home-rail" ariaLabel="最新上线">
-                <div className="lux-media-rail lux-discover-rail--poster">
+                <div className="lux-media-rail">
                   {newItems.map((item) => (
                     <DiscoverCard
                       key={`new-${item.id}`}
@@ -800,8 +800,8 @@ function DiscoverCard({
       type="button"
       className={
         variant === "landscape"
-          ? "lux-discover-card lux-discover-card--landscape"
-          : "lux-discover-card lux-discover-card--poster"
+          ? "lux-media-card lux-media-card-landscape lux-discover-card lux-discover-card--landscape"
+          : "lux-media-card lux-discover-card lux-discover-card--poster"
       }
       onClick={() => onSelect(item)}
     >

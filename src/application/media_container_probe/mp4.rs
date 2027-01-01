@@ -52,7 +52,9 @@ pub(crate) async fn parse_mp4(
         let fits_in_head = end_in_file <= head.data.len() as u64;
 
         if &header.fourcc == b"ftyp" && fits_in_head {
-            if let Some(brand) = parse_ftyp_major_brand(&head.data[header.payload_offset..end_in_file as usize]) {
+            if let Some(brand) =
+                parse_ftyp_major_brand(&head.data[header.payload_offset..end_in_file as usize])
+            {
                 container = brand;
             }
         } else if &header.fourcc == b"moov" {
@@ -540,9 +542,7 @@ fn parse_stsd(
                             dovi = parse_dovi_config(cpayload);
                         }
                         b"colr" => {
-                            if cpayload.len() >= 10
-                                && matches!(&cpayload[..4], b"nclx" | b"nclc")
-                            {
+                            if cpayload.len() >= 10 && matches!(&cpayload[..4], b"nclx" | b"nclc") {
                                 let prim = u16::from_be_bytes([cpayload[4], cpayload[5]]);
                                 let trans = u16::from_be_bytes([cpayload[6], cpayload[7]]);
                                 let mat = u16::from_be_bytes([cpayload[8], cpayload[9]]);
@@ -739,8 +739,10 @@ fn compute_stts_fps(stts: &[u8], timescale: u64) -> Option<f64> {
     let entries = count.min((stts.len() - 8) / 8);
     for i in 0..entries {
         let off = 8 + i * 8;
-        let sample_count = u32::from_be_bytes([stts[off], stts[off + 1], stts[off + 2], stts[off + 3]]) as u64;
-        let sample_delta = u32::from_be_bytes([stts[off + 4], stts[off + 5], stts[off + 6], stts[off + 7]]) as u64;
+        let sample_count =
+            u32::from_be_bytes([stts[off], stts[off + 1], stts[off + 2], stts[off + 3]]) as u64;
+        let sample_delta =
+            u32::from_be_bytes([stts[off + 4], stts[off + 5], stts[off + 6], stts[off + 7]]) as u64;
         total_samples = total_samples.saturating_add(sample_count);
         total_delta = total_delta.saturating_add(sample_count.saturating_mul(sample_delta));
     }

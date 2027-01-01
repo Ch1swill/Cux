@@ -5,7 +5,7 @@ use luxd::{
     application::restart::{RestartHandle, ShutdownReason},
     application::{settings::read_network_proxy_url, setup::SetupService},
     auth::{emby::EmbyAuthService, sessions::WebAuthService},
-    config::{Config, DatabaseConfiguration},
+    config::Config,
     discovery::{DiscoveryConfig, DiscoveryService},
     observability,
     storage::{Database, StorageError},
@@ -62,7 +62,8 @@ fn probe_http_health(addr: SocketAddr, timeout: Duration) -> Result<(), BoxError
     let mut stream = TcpStream::connect_timeout(&addr, timeout)?;
     stream.set_read_timeout(Some(timeout))?;
     stream.set_write_timeout(Some(timeout))?;
-    stream.write_all(b"GET /health/live HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")?;
+    stream
+        .write_all(b"GET /health/live HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")?;
     stream.flush()?;
 
     let mut status_line = String::new();
@@ -199,18 +200,11 @@ async fn decide_mode(database: &Database, requires_database_selection: bool) -> 
 
 /// Opens the database, applies migrations, and drains the legacy log tables.
 async fn prepare_database(config: &Config) -> Result<(Database, bool), BoxError> {
-    let explicit_database_configuration = config.load_explicit_database_configuration().await?;
-    let legacy_sqlite_database = config.has_legacy_sqlite_database().await;
-    if explicit_database_configuration.is_none() && !legacy_sqlite_database {
+    let requires_database_selection = config.load_database_configuration().await?.is_none();
+    if requires_database_selection {
         config.mark_database_selection_pending().await?;
     }
-    let database_configuration = explicit_database_configuration
-        .clone()
-        .or_else(|| legacy_sqlite_database.then_some(DatabaseConfiguration::Sqlite));
-    let database = match database_configuration.as_ref() {
-        Some(configuration) => Database::connect_with_configuration(config, configuration).await?,
-        None => Database::connect(config).await?,
-    };
+    let database = Database::connect(config).await?;
     let schema_version = database.schema_version().await?;
     info!(schema_version, "database migrations applied");
     let migrated_scan_events = match database.migrate_legacy_scan_job_events_to_logs().await {
@@ -245,8 +239,6 @@ async fn prepare_database(config: &Config) -> Result<(Database, bool), BoxError>
             "legacy audit events migrated to config logs"
         );
     }
-    let requires_database_selection =
-        explicit_database_configuration.is_none() && !legacy_sqlite_database;
     Ok((database, requires_database_selection))
 }
 
@@ -314,7 +306,6 @@ async fn repair_historical_data(database: &Database) {
 async fn start_shared_workers(database: &Database) -> Result<(), BoxError> {
     database.spawn_removed_media_item_purge();
     database.spawn_task_history_retention();
-    database.spawn_postgres_query_statistics_extension();
     database.spawn_database_maintenance();
     database.spawn_query_statistics_refresh();
     let cancelled_jobs = database.cancel_incomplete_jobs_for_shutdown().await?;
@@ -614,7 +605,10 @@ mod tests {
     fn healthcheck_probe_succeeds_on_200_and_fails_on_503() {
         for (status_line, should_pass) in [
             ("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok", true),
-            ("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n", false),
+            (
+                "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n",
+                false,
+            ),
         ] {
             let listener = StdTcpListener::bind("127.0.0.1:0").expect("bind test listener");
             let addr = listener.local_addr().expect("listener addr");
@@ -623,7 +617,9 @@ mod tests {
                 let (mut stream, _) = listener.accept().expect("accept probe");
                 let mut buf = [0u8; 256];
                 let _ = stream.read(&mut buf);
-                stream.write_all(response.as_bytes()).expect("write response");
+                stream
+                    .write_all(response.as_bytes())
+                    .expect("write response");
             });
 
             let result = probe_http_health(addr, Duration::from_secs(2));
@@ -655,7 +651,10 @@ mod tests {
             std::os::unix::fs::symlink(&config_dir, &link_path).expect("create symlink");
             let err = ensure_runtime_directories(&link_path, None)
                 .expect_err("symlinked config dir must be refused");
-            assert!(err.to_string().contains("refusing symlinked config directory"));
+            assert!(
+                err.to_string()
+                    .contains("refusing symlinked config directory")
+            );
         }
     }
 

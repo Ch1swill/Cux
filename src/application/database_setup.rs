@@ -6,15 +6,12 @@ use crate::{
 #[derive(Clone)]
 pub struct DatabaseSetupService {
     config: Config,
-    current_backend: DatabaseBackend,
+    database: Database,
 }
 
 impl DatabaseSetupService {
-    pub fn new(config: Config, current_backend: DatabaseBackend) -> Self {
-        Self {
-            config,
-            current_backend,
-        }
+    pub fn new(config: Config, database: Database) -> Self {
+        Self { config, database }
     }
 
     pub async fn status(&self) -> Result<DatabaseSetupStatus, DatabaseSetupError> {
@@ -22,18 +19,14 @@ impl DatabaseSetupService {
         Ok(DatabaseSetupStatus {
             configured: selected.is_some(),
             backend: selected.as_ref().map(DatabaseConfiguration::backend),
-            current_backend: self.current_backend,
-            restart_required: selected
-                .as_ref()
-                .is_some_and(|configuration| configuration.backend() != self.current_backend),
+            current_backend: self.database.backend(),
+            restart_required: false,
         })
     }
 
-    pub async fn test(
-        &self,
-        configuration: &DatabaseConfiguration,
-    ) -> Result<(), DatabaseSetupError> {
-        Database::test_configuration(configuration)
+    pub async fn test(&self) -> Result<(), DatabaseSetupError> {
+        self.database
+            .probe_write()
             .await
             .map_err(DatabaseSetupError::Storage)
     }
@@ -42,13 +35,13 @@ impl DatabaseSetupService {
         &self,
         configuration: &DatabaseConfiguration,
     ) -> Result<DatabaseSelectionResult, DatabaseSetupError> {
-        self.test(configuration).await?;
+        self.test().await?;
         self.config
             .save_database_configuration(configuration)
             .await?;
         Ok(DatabaseSelectionResult {
             backend: configuration.backend(),
-            restart_required: configuration.backend() != self.current_backend,
+            restart_required: false,
         })
     }
 }

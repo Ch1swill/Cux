@@ -579,6 +579,7 @@ pub(crate) struct HlsManager {
     runtime: Arc<std::sync::RwLock<RuntimeTranscodeConfig>>,
     hardware_status: Arc<std::sync::RwLock<HardwareEncoderStatus>>,
     ffmpeg_executable: String,
+    executable_injected: bool,
 }
 
 mod ffmpeg_args;

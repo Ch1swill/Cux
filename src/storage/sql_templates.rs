@@ -1,26 +1,13 @@
-use crate::config::DatabaseBackend;
 use std::{
     collections::HashMap,
-    fmt::Write as _,
     sync::{Arc, Mutex},
 };
 
 const MAX_CACHED_TEMPLATE_TEXT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_CACHED_TEMPLATE_ENTRIES: usize = 256;
 const MAX_CACHED_TAILS_PER_TEMPLATE: usize = 4;
-const MAX_TEMPLATE_BINDINGS: usize = 65_535;
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-enum TemplateBackend {
-    Sqlite,
-    Postgres,
-}
-
-impl From<DatabaseBackend> for TemplateBackend {
-    fn from(backend: DatabaseBackend) -> Self {
-        super::repository::select_by_backend(backend, Self::Sqlite, Self::Postgres)
-    }
-}
+const MAX_TEMPLATE_BINDINGS: usize = 32_766;
+const MANIFEST_PATH_MAX_ROWS: u16 = 2_900;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum TemplateFamily {
@@ -39,13 +26,10 @@ enum TemplateFamily {
 }
 
 impl TemplateFamily {
-    fn max_in_capacity(self, backend: TemplateBackend) -> Option<u16> {
+    fn max_in_capacity(self) -> Option<u16> {
         match self {
             Self::FilesystemEntries | Self::FilesystemEntryRecords => Some(500),
-            Self::ManifestFilesystemBaselines => Some(match backend {
-                TemplateBackend::Sqlite => 2_900,
-                TemplateBackend::Postgres => 5_000,
-            }),
+            Self::ManifestFilesystemBaselines => Some(MANIFEST_PATH_MAX_ROWS),
             Self::ManifestDiscoveryKnownPaths
             | Self::ManifestPresenceUpdate
             | Self::ManifestPresenceReadback
@@ -58,13 +42,13 @@ impl TemplateFamily {
         }
     }
 
-    fn exact_row_shape(self, backend: TemplateBackend) -> Option<(u16, usize, usize)> {
+    fn exact_row_shape(self) -> Option<(u16, usize, usize)> {
         match self {
             Self::ManifestDiscoveryKnownPaths | Self::ManifestSeenPathsInsert => {
-                Some((manifest_path_max_rows(backend), 1, 2))
+                Some((MANIFEST_PATH_MAX_ROWS, 1, 2))
             }
-            Self::ManifestPresenceReadback => Some((manifest_path_max_rows(backend), 3, 2)),
-            Self::ManifestPresenceUpdate => Some((manifest_path_max_rows(backend), 7, 2)),
+            Self::ManifestPresenceReadback => Some((MANIFEST_PATH_MAX_ROWS, 3, 2)),
+            Self::ManifestPresenceUpdate => Some((MANIFEST_PATH_MAX_ROWS, 7, 2)),
             Self::ManifestDirectoryFrontierInsert => Some((200, 3, 0)),
             Self::ManifestDirectoryFrontierComplete => Some((200, 1, 2)),
             Self::ManifestDeltaVerify => Some((100, 7, 1)),
@@ -92,7 +76,6 @@ enum TemplateShape {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 struct TemplateKey {
     family: TemplateFamily,
-    backend: TemplateBackend,
     version: TemplateVersion,
     shape: TemplateShape,
     binding_count: usize,
@@ -101,15 +84,14 @@ struct TemplateKey {
 impl TemplateKey {
     fn new(
         family: TemplateFamily,
-        backend: DatabaseBackend,
+
         version: TemplateVersion,
         shape: TemplateShape,
     ) -> Result<Self, TemplateError> {
-        let backend = TemplateBackend::from(backend);
         let binding_count = match shape {
             TemplateShape::InCapacity(capacity) => {
                 let max_capacity = family
-                    .max_in_capacity(backend)
+                    .max_in_capacity()
                     .ok_or(TemplateError::InvalidShape)?;
                 if capacity == 0
                     || capacity > max_capacity
@@ -121,7 +103,7 @@ impl TemplateKey {
             }
             TemplateShape::ExactRows(rows) => {
                 let (max_rows, bindings_per_row, fixed_bindings) = family
-                    .exact_row_shape(backend)
+                    .exact_row_shape()
                     .ok_or(TemplateError::InvalidShape)?;
                 if rows == 0 || rows > max_rows {
                     return Err(TemplateError::InvalidShape);
@@ -137,7 +119,6 @@ impl TemplateKey {
 
         Ok(Self {
             family,
-            backend,
             version,
             shape,
             binding_count,
@@ -166,26 +147,17 @@ impl TemplateKey {
         match self.shape {
             TemplateShape::InCapacity(capacity) => self
                 .family
-                .max_in_capacity(self.backend)
+                .max_in_capacity()
                 .is_some_and(|maximum| capacity == maximum),
             TemplateShape::ExactRows(rows) => self
                 .family
-                .exact_row_shape(self.backend)
+                .exact_row_shape()
                 .is_some_and(|(maximum, _, _)| rows == maximum),
         }
     }
 
     fn belongs_to_same_template(self, other: Self) -> bool {
-        self.family == other.family
-            && self.backend == other.backend
-            && self.version == other.version
-    }
-}
-
-fn manifest_path_max_rows(backend: TemplateBackend) -> u16 {
-    match backend {
-        TemplateBackend::Sqlite => 2_900,
-        TemplateBackend::Postgres => 5_000,
+        self.family == other.family && self.version == other.version
     }
 }
 
@@ -194,11 +166,9 @@ pub(crate) enum TemplateError {
     InvalidShape,
     BindingBudgetExceeded,
     BindingCountMismatch { expected: usize, actual: usize },
-    FormattingFailed,
 }
 
 struct TemplateBuilder {
-    backend: TemplateBackend,
     expected_bindings: usize,
     emitted_bindings: usize,
     sql: String,
@@ -206,16 +176,8 @@ struct TemplateBuilder {
 
 impl TemplateBuilder {
     fn new(key: TemplateKey) -> Self {
-        let placeholder_bytes: usize = match key.backend {
-            TemplateBackend::Sqlite => 1,
-            TemplateBackend::Postgres => 6,
-        };
-        let initial_capacity = key
-            .binding_count
-            .saturating_mul(placeholder_bytes.saturating_add(2))
-            .saturating_add(128);
+        let initial_capacity = key.binding_count.saturating_mul(3).saturating_add(128);
         Self {
-            backend: key.backend,
             expected_bindings: key.binding_count,
             emitted_bindings: 0,
             sql: String::with_capacity(initial_capacity),
@@ -230,14 +192,7 @@ impl TemplateBuilder {
         if self.emitted_bindings >= self.expected_bindings {
             return Err(TemplateError::BindingBudgetExceeded);
         }
-        match self.backend {
-            TemplateBackend::Sqlite => self.sql.push('?'),
-            TemplateBackend::Postgres => {
-                self.sql.push('$');
-                write!(&mut self.sql, "{}", self.emitted_bindings + 1)
-                    .map_err(|_| TemplateError::FormattingFailed)?;
-            }
-        }
+        self.sql.push('?');
         self.emitted_bindings += 1;
         Ok(())
     }
@@ -414,12 +369,11 @@ impl SqlTemplateCache {
 
 pub(crate) fn filesystem_entries_by_paths_template(
     cache: &SqlTemplateCache,
-    backend: DatabaseBackend,
+
     in_capacity: u16,
 ) -> Result<Arc<str>, TemplateError> {
     let key = TemplateKey::new(
         TemplateFamily::FilesystemEntries,
-        backend,
         TemplateVersion::V1,
         TemplateShape::InCapacity(in_capacity),
     )?;
@@ -436,12 +390,11 @@ pub(crate) fn filesystem_entries_by_paths_template(
 
 pub(crate) fn filesystem_entry_records_by_paths_template(
     cache: &SqlTemplateCache,
-    backend: DatabaseBackend,
+
     in_capacity: u16,
 ) -> Result<Arc<str>, TemplateError> {
     let key = TemplateKey::new(
         TemplateFamily::FilesystemEntryRecords,
-        backend,
         TemplateVersion::V1,
         TemplateShape::InCapacity(in_capacity),
     )?;
@@ -474,12 +427,11 @@ pub(crate) fn filesystem_entry_records_by_paths_template(
 
 pub(crate) fn manifest_filesystem_baselines_by_paths_template(
     cache: &SqlTemplateCache,
-    backend: DatabaseBackend,
+
     in_capacity: u16,
 ) -> Result<Arc<str>, TemplateError> {
     let key = TemplateKey::new(
         TemplateFamily::ManifestFilesystemBaselines,
-        backend,
         TemplateVersion::V1,
         TemplateShape::InCapacity(in_capacity),
     )?;
@@ -499,12 +451,12 @@ pub(crate) fn manifest_filesystem_baselines_by_paths_template(
 
 fn exact_rows_key(
     family: TemplateFamily,
-    backend: DatabaseBackend,
+
     version: TemplateVersion,
     row_count: usize,
 ) -> Result<TemplateKey, TemplateError> {
     let rows = u16::try_from(row_count).map_err(|_| TemplateError::InvalidShape)?;
-    TemplateKey::new(family, backend, version, TemplateShape::ExactRows(rows))
+    TemplateKey::new(family, version, TemplateShape::ExactRows(rows))
 }
 
 fn push_value_rows(
@@ -530,14 +482,13 @@ fn push_value_rows(
 
 pub(crate) fn manifest_discovery_known_paths_template(
     cache: &SqlTemplateCache,
-    backend: DatabaseBackend,
+
     discovery_format_version: i64,
     row_count: usize,
 ) -> Result<Arc<str>, TemplateError> {
     let is_v3 = discovery_format_version == 3;
     let key = exact_rows_key(
         TemplateFamily::ManifestDiscoveryKnownPaths,
-        backend,
         if is_v3 {
             TemplateVersion::V2
         } else {
@@ -576,12 +527,11 @@ pub(crate) fn manifest_discovery_known_paths_template(
 
 pub(crate) fn manifest_presence_update_template(
     cache: &SqlTemplateCache,
-    backend: DatabaseBackend,
+
     row_count: usize,
 ) -> Result<Arc<str>, TemplateError> {
     let key = exact_rows_key(
         TemplateFamily::ManifestPresenceUpdate,
-        backend,
         TemplateVersion::V1,
         row_count,
     )?;
@@ -591,19 +541,7 @@ pub(crate) fn manifest_presence_update_template(
             "WITH incoming(filesystem_entry_id, relative_path, fingerprint, size, modified_at, device, inode) AS (VALUES ",
         );
         push_value_rows(builder, rows, 7)?;
-        if key.backend == TemplateBackend::Postgres {
-            builder.push_static(
-                ") UPDATE filesystem_entries AS current SET size = incoming.size, modified_at = incoming.modified_at, device = incoming.device, inode = incoming.inode, last_seen_generation = ",
-            );
-            builder.push_bind()?;
-            builder.push_static(
-                ", last_seen_change_kind = NULL FROM incoming WHERE current.id = incoming.filesystem_entry_id AND current.library_root_id = ",
-            );
-            builder.push_bind()?;
-            builder.push_static(
-                " AND current.relative_path = incoming.relative_path AND current.fingerprint = incoming.fingerprint AND current.entry_kind = 'FILE' AND current.is_missing = 0",
-            );
-        } else {
+        {
             builder.push_static(
                 "), matching(filesystem_entry_id) AS (SELECT incoming.filesystem_entry_id FROM incoming JOIN filesystem_entries current ON current.id = incoming.filesystem_entry_id AND current.relative_path = incoming.relative_path AND current.fingerprint = incoming.fingerprint WHERE current.library_root_id = ",
             );
@@ -622,12 +560,11 @@ pub(crate) fn manifest_presence_update_template(
 
 pub(crate) fn manifest_presence_readback_template(
     cache: &SqlTemplateCache,
-    backend: DatabaseBackend,
+
     row_count: usize,
 ) -> Result<Arc<str>, TemplateError> {
     let key = exact_rows_key(
         TemplateFamily::ManifestPresenceReadback,
-        backend,
         TemplateVersion::V1,
         row_count,
     )?;
@@ -652,12 +589,11 @@ pub(crate) fn manifest_presence_readback_template(
 
 pub(crate) fn manifest_seen_paths_insert_template(
     cache: &SqlTemplateCache,
-    backend: DatabaseBackend,
+
     row_count: usize,
 ) -> Result<Arc<str>, TemplateError> {
     let key = exact_rows_key(
         TemplateFamily::ManifestSeenPathsInsert,
-        backend,
         TemplateVersion::V1,
         row_count,
     )?;
@@ -680,12 +616,11 @@ pub(crate) fn manifest_seen_paths_insert_template(
 
 pub(crate) fn manifest_directory_frontier_insert_template(
     cache: &SqlTemplateCache,
-    backend: DatabaseBackend,
+
     row_count: usize,
 ) -> Result<Arc<str>, TemplateError> {
     let key = exact_rows_key(
         TemplateFamily::ManifestDirectoryFrontierInsert,
-        backend,
         TemplateVersion::V1,
         row_count,
     )?;
@@ -715,12 +650,11 @@ pub(crate) fn manifest_directory_frontier_insert_template(
 
 pub(crate) fn manifest_directory_frontier_complete_template(
     cache: &SqlTemplateCache,
-    backend: DatabaseBackend,
+
     row_count: usize,
 ) -> Result<Arc<str>, TemplateError> {
     let key = exact_rows_key(
         TemplateFamily::ManifestDirectoryFrontierComplete,
-        backend,
         TemplateVersion::V1,
         row_count,
     )?;
@@ -743,12 +677,11 @@ pub(crate) fn manifest_directory_frontier_complete_template(
 
 pub(crate) fn manifest_delta_verify_template(
     cache: &SqlTemplateCache,
-    backend: DatabaseBackend,
+
     row_count: usize,
 ) -> Result<Arc<str>, TemplateError> {
     let key = exact_rows_key(
         TemplateFamily::ManifestDeltaVerify,
-        backend,
         TemplateVersion::V1,
         row_count,
     )?;
@@ -771,12 +704,11 @@ pub(crate) fn manifest_delta_verify_template(
 
 pub(crate) fn manifest_delta_insert_template(
     cache: &SqlTemplateCache,
-    backend: DatabaseBackend,
+
     row_count: usize,
 ) -> Result<Arc<str>, TemplateError> {
     let key = exact_rows_key(
         TemplateFamily::ManifestDeltaInsert,
-        backend,
         TemplateVersion::V1,
         row_count,
     )?;
@@ -795,12 +727,11 @@ pub(crate) fn manifest_delta_insert_template(
 
 pub(crate) fn manifest_delta_finalize_template(
     cache: &SqlTemplateCache,
-    backend: DatabaseBackend,
+
     row_count: usize,
 ) -> Result<Arc<str>, TemplateError> {
     let key = exact_rows_key(
         TemplateFamily::ManifestDeltaFinalize,
-        backend,
         TemplateVersion::V1,
         row_count,
     )?;
@@ -824,31 +755,21 @@ pub(crate) fn manifest_delta_finalize_template(
 }
 
 pub(crate) fn filesystem_entries_by_paths_capacity(
-    backend: DatabaseBackend,
     path_count: usize,
 ) -> Result<u16, TemplateError> {
-    in_capacity_for_family(TemplateFamily::FilesystemEntryRecords, backend, path_count)
+    in_capacity_for_family(TemplateFamily::FilesystemEntryRecords, path_count)
 }
 
 pub(crate) fn manifest_filesystem_baselines_by_paths_capacity(
-    backend: DatabaseBackend,
     path_count: usize,
 ) -> Result<u16, TemplateError> {
-    in_capacity_for_family(
-        TemplateFamily::ManifestFilesystemBaselines,
-        backend,
-        path_count,
-    )
+    in_capacity_for_family(TemplateFamily::ManifestFilesystemBaselines, path_count)
 }
 
-fn in_capacity_for_family(
-    family: TemplateFamily,
-    backend: DatabaseBackend,
-    path_count: usize,
-) -> Result<u16, TemplateError> {
+fn in_capacity_for_family(family: TemplateFamily, path_count: usize) -> Result<u16, TemplateError> {
     let max_capacity = usize::from(
         family
-            .max_in_capacity(backend.into())
+            .max_in_capacity()
             .ok_or(TemplateError::InvalidShape)?,
     );
     if path_count == 0 || path_count > max_capacity {

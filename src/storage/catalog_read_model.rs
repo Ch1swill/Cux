@@ -625,7 +625,7 @@ impl Database {
     ///
     /// Streams `catalog_items` in bounded keyset-paged batches ordered by `item_id` so memory
     /// stays O(1) even on 200k+ item libraries while producing the exact same SHA-256 digest and
-    /// count on both SQLite and PostgreSQL.
+    /// count on SQLite.
     pub(crate) async fn catalog_items_checksum(
         &self,
     ) -> Result<CatalogReadModelSummary, StorageError> {
@@ -754,12 +754,7 @@ fn read_model_order_clause(sort: ReadModelSort, descending: bool) -> &'static st
     }
 }
 
-/// Split `EXISTS` child-visibility predicate for source-less containers (`SERIES`, `SEASON`,
-/// `BOX_SET`, `FOLDER`).
-///
-/// Keeping `parent_id` and `series_id` in separate `EXISTS` clauses lets both SQLite and
-/// PostgreSQL probe `idx_catalog_items_visible_parent` and `idx_catalog_items_visible_series`
-/// directly via index-only scans instead of combining them into a `BitmapOr` + heap recheck.
+/// Split parent and series lookups so SQLite can use each index directly.
 const CATALOG_VISIBLE_CHILD_EXISTS_SQL: &str = "(
     EXISTS (
         SELECT 1 FROM catalog_items visible_child
@@ -857,7 +852,7 @@ impl Database {
             return Ok((list_future.await?, 0));
         }
         // Split the count into two disjoint, index-backed branches (available items vs
-        // source-less containers with visible children) so neither SQLite nor PostgreSQL falls
+        // source-less containers with visible children) so SQLite does not fall
         // back to scanning every item in the library to evaluate the top-level `OR`.
         let available_count_query = format!(
             "SELECT COUNT(*) FROM catalog_items ci
@@ -1426,12 +1421,7 @@ fn core_row_with_source_cloned(
     attach_source(core_row_without_source_cloned(core), source)
 }
 
-/// Builds the shared `catalog_items` upsert statement for the given `media_items` predicate.
-///
-/// Computes series `latest_added_at` and `recent_added_at` in one conditional-aggregation CTE
-/// over `idx_media_items_series_episode_latest` and `idx_media_items_parent_episode_latest`,
-/// replacing two separate `UNION` subqueries while producing identical values on both SQLite and
-/// PostgreSQL.
+/// Build the catalog upsert for the supplied media item predicate.
 fn catalog_item_upsert_sql(where_clause: &str) -> String {
     format!(
         "WITH target_items AS (

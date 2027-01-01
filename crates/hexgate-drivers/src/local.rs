@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
 use hexgate_core::{
-    normalize_cloud_path, BehaviorEvent, DownloadInfo, HexError, Result, SpaceInfo, StorageDriver,
-    UploadOutcome, VfsFile, VfsKind,
+    BehaviorEvent, DownloadInfo, HexError, Result, SpaceInfo, StorageDriver, UploadOutcome,
+    VfsFile, VfsKind, normalize_cloud_path,
 };
 use tokio::fs;
 
@@ -137,9 +137,9 @@ impl LocalFsDriver {
         let mut queue = VecDeque::from([(src.to_path_buf(), dst.to_path_buf())]);
         while let Some((cur_src, cur_dst)) = queue.pop_front() {
             // Verify symlink safety before traversing or copying.
-            let sym_meta = fs::symlink_metadata(&cur_src)
-                .await
-                .map_err(|_| HexError::NotFound(format!("local source not found: {}", cur_src.display())))?;
+            let sym_meta = fs::symlink_metadata(&cur_src).await.map_err(|_| {
+                HexError::NotFound(format!("local source not found: {}", cur_src.display()))
+            })?;
             if sym_meta.file_type().is_symlink() {
                 let target_canon = std::fs::canonicalize(&cur_src).map_err(|e| {
                     HexError::InvalidInput(format!("cannot resolve symlink source: {e}"))
@@ -505,10 +505,18 @@ mod tests {
     async fn copy_files_supports_files_and_nested_dirs_and_blocks_escapes() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("drive");
-        fs::create_dir_all(root.join("src_dir/nested")).await.unwrap();
-        fs::write(root.join("single.mkv"), b"hello-video").await.unwrap();
-        fs::write(root.join("src_dir/a.txt"), b"alpha").await.unwrap();
-        fs::write(root.join("src_dir/nested/b.txt"), b"beta").await.unwrap();
+        fs::create_dir_all(root.join("src_dir/nested"))
+            .await
+            .unwrap();
+        fs::write(root.join("single.mkv"), b"hello-video")
+            .await
+            .unwrap();
+        fs::write(root.join("src_dir/a.txt"), b"alpha")
+            .await
+            .unwrap();
+        fs::write(root.join("src_dir/nested/b.txt"), b"beta")
+            .await
+            .unwrap();
 
         let drv = LocalFsDriver::new("local", &root);
 
@@ -525,7 +533,9 @@ mod tests {
             b"alpha"
         );
         assert_eq!(
-            fs::read(root.join("backup/src_dir/nested/b.txt")).await.unwrap(),
+            fs::read(root.join("backup/src_dir/nested/b.txt"))
+                .await
+                .unwrap(),
             b"beta"
         );
         // Originals remain intact
@@ -533,9 +543,17 @@ mod tests {
         assert!(root.join("src_dir/nested/b.txt").exists());
 
         // Traversal, root copy, and copying directory into itself are rejected
-        assert!(drv.copy_files("/../escape", &["/single.mkv".into()]).await.is_err());
+        assert!(
+            drv.copy_files("/../escape", &["/single.mkv".into()])
+                .await
+                .is_err()
+        );
         assert!(drv.copy_files("/backup", &["/".into()]).await.is_err());
-        assert!(drv.copy_files("/src_dir/nested", &["/src_dir".into()]).await.is_err());
+        assert!(
+            drv.copy_files("/src_dir/nested", &["/src_dir".into()])
+                .await
+                .is_err()
+        );
 
         // Symlink escaping root is rejected during copy
         #[cfg(unix)]
@@ -543,7 +561,11 @@ mod tests {
             let outside = tmp.path().join("outside_secret.txt");
             fs::write(&outside, b"top-secret").await.unwrap();
             std::os::unix::fs::symlink(&outside, root.join("src_dir/leak_link")).unwrap();
-            assert!(drv.copy_files("/leak_dst", &["/src_dir".into()]).await.is_err());
+            assert!(
+                drv.copy_files("/leak_dst", &["/src_dir".into()])
+                    .await
+                    .is_err()
+            );
         }
     }
 
@@ -553,8 +575,12 @@ mod tests {
         let root = tmp.path().join("drive");
         fs::create_dir_all(root.join("folder/sub")).await.unwrap();
         fs::create_dir_all(root.join("dst")).await.unwrap();
-        fs::write(root.join("film.mkv"), b"film-bytes").await.unwrap();
-        fs::write(root.join("folder/sub/ep.mkv"), b"ep-bytes").await.unwrap();
+        fs::write(root.join("film.mkv"), b"film-bytes")
+            .await
+            .unwrap();
+        fs::write(root.join("folder/sub/ep.mkv"), b"ep-bytes")
+            .await
+            .unwrap();
 
         let drv = LocalFsDriver::new("local", &root);
 
@@ -619,7 +645,9 @@ Filesystem           1K-blocks      Used Available Use% Mounted on\n\
     async fn batch_rename_renames_nested_children_before_parent_directory() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("drive");
-        fs::create_dir_all(root.join("Show/Season 1")).await.unwrap();
+        fs::create_dir_all(root.join("Show/Season 1"))
+            .await
+            .unwrap();
         fs::write(root.join("Show/Season 1/ep01.mkv"), b"episode-1")
             .await
             .unwrap();

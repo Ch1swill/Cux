@@ -65,18 +65,16 @@ mod tests {
 
     #[test]
     fn stylesheet_embeds_lux_tokens_before_components() {
-        let tokens_at = PLUGIN_UI_KIT_CSS
-            .find("html[data-lux-theme=\"light\"] {")
-            .unwrap_or(usize::MAX);
-        let accent_at = PLUGIN_UI_KIT_CSS
-            .find("html[data-lux-accent=\"mint\"]")
-            .unwrap_or(usize::MAX);
-        let components_at = PLUGIN_UI_KIT_CSS
-            .find(".lux-kit-page {")
-            .unwrap_or(usize::MAX);
-        assert!(PLUGIN_UI_KIT_CSS.contains("--lux-canvas-card: #1c1c1e;"));
-        assert!(tokens_at < components_at);
-        assert!(accent_at < components_at);
+        let tokens = include_str!("../../../web/src/styles/01-tokens.css");
+        assert!(tokens.contains("--lux-canvas-card:"));
+        assert!(tokens.contains(r#"html[data-lux-theme="light"]"#));
+        assert!(tokens.contains(r#"html[data-lux-accent="mint"]"#));
+        assert!(
+            PLUGIN_UI_KIT_CSS
+                .split_once(".lux-kit-page {")
+                .is_some_and(|(before_components, _)| before_components.contains(tokens)),
+            "the complete theme stylesheet must precede the plugin components"
+        );
     }
 
     #[test]

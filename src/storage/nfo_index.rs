@@ -274,26 +274,17 @@ impl Database {
         expected_nfo_json: Option<&str>,
         projection: &ContentRestrictionIndexProjection,
     ) -> Result<bool, StorageError> {
-        let _write_guard = if self.is_sqlite() {
-            Some(
-                super::acquire_write_lock_without_outbox_signal(
-                    &self.metadata_write_lock,
-                    "content_restriction_index",
-                )
-                .await,
+        let _write_guard = Some(
+            super::acquire_write_lock_without_outbox_signal(
+                &self.metadata_write_lock,
+                "content_restriction_index",
             )
-        } else {
-            None
-        };
-        let mut transaction = self.begin_metadata_write_transaction().await?;
-        let snapshot_query = self.select_sql(
-            "SELECT cache.json FROM media_items item
-             LEFT JOIN media_item_nfo_cache cache ON cache.item_id = item.id
-             WHERE item.id = ? AND item.removed_at IS NULL",
-            "SELECT cache.json FROM media_items item
-             LEFT JOIN media_item_nfo_cache cache ON cache.item_id = item.id
-             WHERE item.id = ? AND item.removed_at IS NULL FOR UPDATE OF item",
+            .await,
         );
+        let mut transaction = self.begin_metadata_write_transaction().await?;
+        let snapshot_query = "SELECT cache.json FROM media_items item
+             LEFT JOIN media_item_nfo_cache cache ON cache.item_id = item.id
+             WHERE item.id = ? AND item.removed_at IS NULL";
         let current: Option<(Option<String>,)> = self
             .query_as(snapshot_query)
             .bind(item_id)
@@ -360,17 +351,13 @@ impl Database {
         }
         // Content-restriction index, tag, facet and queue tables do not feed
         // `catalog_outbox` or `search_outbox`, so avoid waking outbox workers.
-        let _write_guard = if self.is_sqlite() {
-            Some(
-                super::acquire_write_lock_without_outbox_signal(
-                    &self.metadata_write_lock,
-                    "content_restriction_index",
-                )
-                .await,
+        let _write_guard = Some(
+            super::acquire_write_lock_without_outbox_signal(
+                &self.metadata_write_lock,
+                "content_restriction_index",
             )
-        } else {
-            None
-        };
+            .await,
+        );
         let mut transaction = self.begin_metadata_write_transaction().await?;
         let mut queue_delete_ids: Vec<&str> =
             Vec::with_capacity(invalid_item_ids.len().saturating_add(writes.len()));
@@ -414,9 +401,8 @@ impl Database {
                 HashMap::with_capacity(unique_item_ids.len());
             for chunk in unique_item_ids.chunks(CONTENT_RESTRICTION_IN_CHUNK_SIZE) {
                 let placeholders = sql_placeholders(chunk.len());
-                let sql = if self.is_sqlite() {
-                    format!(
-                        "SELECT item.id,
+                let sql = format!(
+                    "SELECT item.id,
                                 cache.json,
                                 item.removed_at,
                                 restriction_index.item_id,
@@ -426,23 +412,7 @@ impl Database {
                          LEFT JOIN media_content_restriction_index restriction_index
                            ON restriction_index.item_id = item.id
                          WHERE item.id IN ({placeholders})"
-                    )
-                } else {
-                    format!(
-                        "SELECT item.id,
-                                cache.json,
-                                item.removed_at,
-                                restriction_index.item_id,
-                                restriction_index.certification_code
-                         FROM media_items item
-                         LEFT JOIN media_item_nfo_cache cache ON cache.item_id = item.id
-                         LEFT JOIN media_content_restriction_index restriction_index
-                           ON restriction_index.item_id = item.id
-                         WHERE item.id IN ({placeholders})
-                         ORDER BY item.id
-                         FOR UPDATE OF item"
-                    )
-                };
+                );
                 let mut statement = self.query_as_dynamic::<SnapshotRow>(sqlx::AssertSqlSafe(sql));
                 for item_id in chunk {
                     statement = statement.bind(*item_id);
@@ -466,9 +436,7 @@ impl Database {
             }
 
             let mut stale_item_ids: Vec<&str> = Vec::new();
-            // Deduplicate ready writes by item_id (last write wins) so a single
-            // PostgreSQL multi-row `ON CONFLICT DO UPDATE` never targets the
-            // same row twice.
+            // Deduplicate records by key before the batch write. The last value wins.
             let mut ready_by_item_id: BTreeMap<
                 &str,
                 (&ContentRestrictionIndexWrite, bool, Option<&str>),

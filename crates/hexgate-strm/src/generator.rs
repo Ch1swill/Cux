@@ -6,9 +6,9 @@ use std::sync::{Arc, RwLock};
 use futures_util::stream::{self, StreamExt};
 use hexgate_core::budget::RequestPriority;
 use hexgate_core::{
-    build_ext_set, expected_strm_rel_path, normalize_cloud_path, normalize_strm_redirect_host,
-    relative_strm_path, shorten_output_rel_path, EventBus, HexError, HexgateConfig, Result,
-    StorageDriver, StrmConfig, StrmTaskConfig, VfsFile, VfsKind,
+    EventBus, HexError, HexgateConfig, Result, StorageDriver, StrmConfig, StrmTaskConfig, VfsFile,
+    VfsKind, build_ext_set, expected_strm_rel_path, normalize_cloud_path,
+    normalize_strm_redirect_host, relative_strm_path, shorten_output_rel_path,
 };
 use hexgate_db::{RemoteFileCacheRow, Store};
 use serde::{Deserialize, Serialize};
@@ -17,8 +17,8 @@ use tokio::sync::watch;
 use tracing::{info, warn};
 
 use crate::baseline::{
-    load_baseline_snapshot_with_meta, save_baseline_snapshot, BaselineFileEntry, BaselineSnapshot,
-    ObservedFile,
+    BaselineFileEntry, BaselineSnapshot, ObservedFile, load_baseline_snapshot_with_meta,
+    save_baseline_snapshot,
 };
 
 const SIDECAR_USER_AGENT: &str = "Hexgate-Rust/1.0";
@@ -307,7 +307,8 @@ async fn check_strm_task_inner(
         let (is_shared_dir, excluded_nested) =
             collect_excluded_nested_roots(&output_root, &configured_dirs);
         if !is_shared_dir {
-            let existing = collect_local_strm_files_excluding(&output_root, &excluded_nested).await?;
+            let existing =
+                collect_local_strm_files_excluding(&output_root, &excluded_nested).await?;
             for p in existing {
                 if !expected_strm_paths.contains(&p) {
                     report.orphans.push(p.to_string_lossy().into_owned());
@@ -448,14 +449,9 @@ impl StrmGenerator {
     /// Accepts `None` / empty string (default client), `"direct"`/`"none"`/`"off"` (`.no_proxy()`),
     /// or a proxy URL (`http://...`, `socks5://...`).
     pub fn set_system_proxy(&self, proxy: Option<String>) {
-        let normalized = proxy
-            .map(|p| p.trim().to_owned())
-            .filter(|p| !p.is_empty());
+        let normalized = proxy.map(|p| p.trim().to_owned()).filter(|p| !p.is_empty());
         {
-            let mut guard = self
-                .system_proxy
-                .write()
-                .unwrap_or_else(|e| e.into_inner());
+            let mut guard = self.system_proxy.write().unwrap_or_else(|e| e.into_inner());
             if *guard == normalized {
                 return;
             }
@@ -711,7 +707,9 @@ impl StrmGenerator {
             }
             if f.is_dir {
                 if !f.id.is_empty() && !f.path.is_empty() {
-                    dir_map.entry(f.id.clone()).or_insert_with(|| f.path.clone());
+                    dir_map
+                        .entry(f.id.clone())
+                        .or_insert_with(|| f.path.clone());
                 }
                 continue;
             }
@@ -776,7 +774,9 @@ impl StrmGenerator {
                         strm_jobs.push((out_path, content, refresh_pickcode, gen_entry));
                     }
                     Ok(None) => {}
-                    Err(e) => report.errors.push(format!("unsafe strm path {}: {e}", f.path)),
+                    Err(e) => report
+                        .errors
+                        .push(format!("unsafe strm path {}: {e}", f.path)),
                 }
             } else if task.download_metadata && meta_exts.contains(&ext) {
                 match resolve_sidecar_output_path(
@@ -1402,11 +1402,8 @@ impl StrmGenerator {
             .filter(|s| !s.is_empty())
             .unwrap_or(driver_account_name);
         let task_name = task.name.trim();
-        let key_scope = crate::incremental::resolve_baseline_key_scope(
-            task_name,
-            &global_cfg.tasks,
-            false,
-        );
+        let key_scope =
+            crate::incremental::resolve_baseline_key_scope(task_name, &global_cfg.tasks, false);
         let mut updated_snapshot = match crate::incremental::load_task_baseline_with_fallback(
             &self.store,
             account_key,
@@ -1505,8 +1502,8 @@ impl StrmGenerator {
 
             // When metadata download is enabled or >= 2 targeted entries share this directory,
             // list the directory once to resolve both media files and sibling sidecars in 1 call.
-            let should_list_dir =
-                task.download_metadata || count_by_parent.get(&parent_path).copied().unwrap_or(0) >= 2;
+            let should_list_dir = task.download_metadata
+                || count_by_parent.get(&parent_path).copied().unwrap_or(0) >= 2;
             if should_list_dir
                 && listed_parent_tried.insert(parent_path.clone())
                 && let Ok(mut children) = driver.list_dir(&dir_id).await
@@ -1539,8 +1536,7 @@ impl StrmGenerator {
                                             &mut children,
                                         );
                                         cache_inputs.extend(children.iter().cloned());
-                                        listed_dir_children
-                                            .insert(parent_path.clone(), children);
+                                        listed_dir_children.insert(parent_path.clone(), children);
                                         fallback_file = find_listed_child(
                                             &listed_dir_children,
                                             &parent_path,
@@ -1896,9 +1892,7 @@ impl StrmGenerator {
                     report.metadata_skipped += 1;
                     continue;
                 }
-                if is_115
-                    && let Some(prev) = last_dl_at
-                {
+                if is_115 && let Some(prev) = last_dl_at {
                     let elapsed = prev.elapsed();
                     if elapsed < std::time::Duration::from_secs(1) {
                         tokio::time::sleep(std::time::Duration::from_secs(1) - elapsed).await;
@@ -1972,9 +1966,8 @@ async fn resolve_sidecar_download_key(
     match driver.kind() {
         VfsKind::P115 | VfsKind::P115Open => {
             if !file.parent_id.trim().is_empty() && !file.name.trim().is_empty() {
-                if let Ok(Some(found)) = driver
-                    .search_file_in_dir(&file.parent_id, &file.name)
-                    .await
+                if let Ok(Some(found)) =
+                    driver.search_file_in_dir(&file.parent_id, &file.name).await
                     && !found.pick_code.trim().is_empty()
                 {
                     return Ok(found.pick_code.trim().to_owned());
@@ -2151,11 +2144,7 @@ pub(crate) fn vfs_file_to_remote_cache_row(
     let name = if !file.name.trim().is_empty() {
         file.name.trim().to_owned()
     } else {
-        norm_path
-            .rsplit('/')
-            .next()
-            .unwrap_or_default()
-            .to_owned()
+        norm_path.rsplit('/').next().unwrap_or_default().to_owned()
     };
     Some(RemoteFileCacheRow {
         id: 0,
@@ -2513,7 +2502,8 @@ async fn remove_confined_file(output_root: &Path, out_path: &Path) -> Result<boo
     if !meta.file_type().is_file() {
         return Ok(false);
     }
-    let canon_root = std::fs::canonicalize(output_root).unwrap_or_else(|_| output_root.to_path_buf());
+    let canon_root =
+        std::fs::canonicalize(output_root).unwrap_or_else(|_| output_root.to_path_buf());
     let Ok(canon_p) = std::fs::canonicalize(out_path) else {
         return Ok(false);
     };
@@ -2601,7 +2591,10 @@ async fn collect_local_strm_files_excluding(
             if let Ok(ft) = entry.file_type().await {
                 if ft.is_dir() {
                     let norm_p = normalize_dir_for_compare(&p);
-                    if excluded_roots.iter().any(|ex| norm_p == *ex || norm_p.starts_with(ex)) {
+                    if excluded_roots
+                        .iter()
+                        .any(|ex| norm_p == *ex || norm_p.starts_with(ex))
+                    {
                         continue;
                     }
                     stack.push(p);
@@ -2806,7 +2799,10 @@ mod tests {
         tokio::fs::write(&orphan, "old").await.unwrap();
 
         // Passing 0 auto-resolves real binding_generation from DB high-water mark (>= 1)
-        let r1 = generator.run_task(driver.clone(), &global, &task, 0).await.unwrap();
+        let r1 = generator
+            .run_task(driver.clone(), &global, &task, 0)
+            .await
+            .unwrap();
         assert_eq!(r1.strm_written, 1);
         assert_eq!(r1.orphans_deleted, 1);
         assert_eq!(r1.pickcodes_cached, 1);
@@ -2829,31 +2825,48 @@ mod tests {
         );
 
         // Second run skips unchanged file
-        let r2 = generator.run_task(driver.clone(), &global, &task, 0).await.unwrap();
+        let r2 = generator
+            .run_task(driver.clone(), &global, &task, 0)
+            .await
+            .unwrap();
         assert_eq!(r2.strm_written, 0);
         assert_eq!(r2.strm_unchanged, 1);
 
         // task.mode = "skip" with pickcode format heals stale/changed pickcode (Go generator.go:368-378)
         let stale_url = "http://127.0.0.1:2084/strm/api/302?pickcode=pc_stale_old&path=Media%2FMovies%2FInception%20%282010%29.mkv";
         tokio::fs::write(&expected, stale_url).await.unwrap();
-        let r3 = generator.run_task(driver.clone(), &global, &task, 0).await.unwrap();
+        let r3 = generator
+            .run_task(driver.clone(), &global, &task, 0)
+            .await
+            .unwrap();
         assert_eq!(r3.strm_written, 1);
         assert_eq!(r3.strm_unchanged, 0);
         assert_eq!(tokio::fs::read_to_string(&expected).await.unwrap(), content);
 
         // Trailing whitespace/newline with matching pickcode URL is still skipped in skip mode
-        tokio::fs::write(&expected, format!("{content}\n")).await.unwrap();
-        let r3b = generator.run_task(driver.clone(), &global, &task, 0).await.unwrap();
+        tokio::fs::write(&expected, format!("{content}\n"))
+            .await
+            .unwrap();
+        let r3b = generator
+            .run_task(driver.clone(), &global, &task, 0)
+            .await
+            .unwrap();
         assert_eq!(r3b.strm_written, 0);
         assert_eq!(r3b.strm_unchanged, 1);
 
         // task.mode = "skip" in path format preserves manually customized strm content
         task.strm_format = "path".into();
         tokio::fs::write(&expected, "custom-url").await.unwrap();
-        let r3c = generator.run_task(driver.clone(), &global, &task, 0).await.unwrap();
+        let r3c = generator
+            .run_task(driver.clone(), &global, &task, 0)
+            .await
+            .unwrap();
         assert_eq!(r3c.strm_written, 0);
         assert_eq!(r3c.strm_unchanged, 1);
-        assert_eq!(tokio::fs::read_to_string(&expected).await.unwrap(), "custom-url");
+        assert_eq!(
+            tokio::fs::read_to_string(&expected).await.unwrap(),
+            "custom-url"
+        );
 
         // task.mode = "overwrite" overwrites customized strm content back to generated URL
         task.strm_format = "pickcode".into();
@@ -2916,7 +2929,9 @@ mod tests {
         // Sibling task's file inside nested_dir MUST be protected, while parent's own orphan is deleted.
         let sibling_strm = nested_dir.join("Evangelion.strm");
         let own_orphan = root_dir.join("Stale.strm");
-        tokio::fs::write(&sibling_strm, "keep-sibling").await.unwrap();
+        tokio::fs::write(&sibling_strm, "keep-sibling")
+            .await
+            .unwrap();
         tokio::fs::write(&own_orphan, "delete-me").await.unwrap();
 
         let driver = Arc::new(MockDriver {
@@ -2957,11 +2972,16 @@ mod tests {
             .unwrap();
         assert_eq!(rep.orphans_deleted, 1);
         assert!(!own_orphan.exists(), "own orphan should be deleted");
-        assert!(sibling_strm.exists(), "nested sibling strm must be protected");
+        assert!(
+            sibling_strm.exists(),
+            "nested sibling strm must be protected"
+        );
 
         // Shared output_dir (2 tasks pointing to same root_dir) blocks automatic orphan deletion
         let shared_orphan = root_dir.join("SharedSibling.strm");
-        tokio::fs::write(&shared_orphan, "keep-shared").await.unwrap();
+        tokio::fs::write(&shared_orphan, "keep-shared")
+            .await
+            .unwrap();
         let global_shared = StrmConfig {
             tasks: vec![
                 task_parent.clone(),
@@ -2980,11 +3000,15 @@ mod tests {
             .unwrap();
         assert!(rep_shared.orphan_guard_triggered);
         assert_eq!(rep_shared.orphans_deleted, 0);
-        assert!(shared_orphan.exists(), "shared output_dir orphan must not be deleted");
+        assert!(
+            shared_orphan.exists(),
+            "shared output_dir orphan must not be deleted"
+        );
     }
 
     #[tokio::test]
-    async fn sidecar_download_sends_matching_user_agent_header_and_supports_non_115_without_pickcode() {
+    async fn sidecar_download_sends_matching_user_agent_header_and_supports_non_115_without_pickcode()
+     {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -3125,7 +3149,10 @@ mod tests {
             ..Default::default()
         };
 
-        let rep = generator.run_task(driver_115, &global, &task, 1).await.unwrap();
+        let rep = generator
+            .run_task(driver_115, &global, &task, 1)
+            .await
+            .unwrap();
         assert_eq!(rep.metadata_downloaded, 1);
         assert!(rep.errors.is_empty());
         assert_eq!(*resolved_key.lock().unwrap(), "pc_nfo");
@@ -3405,8 +3432,8 @@ mod tests {
         }
 
         let db = Database::open_in_memory().await.unwrap();
-        let generator = StrmGenerator::new(db.store().clone(), EventBus::new(16))
-            .with_system_host("10.0.0.8");
+        let generator =
+            StrmGenerator::new(db.store().clone(), EventBus::new(16)).with_system_host("10.0.0.8");
         let tmp = tempfile::tempdir().unwrap();
 
         let driver = Arc::new(TargetedDriver {
@@ -3613,7 +3640,10 @@ mod tests {
         assert_eq!(entry.media_type, "movie");
 
         assert_eq!(rep1.orphans_deleted, 1);
-        assert_eq!(rep1.removed_paths, vec![orphan.to_string_lossy().into_owned()]);
+        assert_eq!(
+            rep1.removed_paths,
+            vec![orphan.to_string_lossy().into_owned()]
+        );
 
         // Second identical run in skip mode writes nothing -> added_entries & removed_paths empty
         let rep2 = generator
@@ -3846,7 +3876,7 @@ mod tests {
 
     #[tokio::test]
     async fn mid_run_binding_generation_fence_skips_orphan_deletion_even_when_explicit_gen_positive()
-    {
+     {
         struct GenerationBumpingDriver {
             store: Store,
             files: Vec<VfsFile>,
@@ -3958,10 +3988,7 @@ mod tests {
         };
 
         // Call with EXPLICIT binding_generation = 1 (>= 1, production manual & scheduled path)
-        let rep = generator
-            .run_task(driver, &global, &task, 1)
-            .await
-            .unwrap();
+        let rep = generator.run_task(driver, &global, &task, 1).await.unwrap();
         assert!(
             rep.orphan_guard_triggered,
             "mid-run generation bump must trigger orphan guard even when binding_generation >= 1"
@@ -4033,9 +4060,16 @@ mod tests {
         seed_snap
             .dir_map
             .insert("dir:/Movies".into(), "/Movies".into());
-        save_baseline_snapshot(&store, "uid:12345", &out_match, 1, "dir:/Movies", &seed_snap)
-            .await
-            .unwrap();
+        save_baseline_snapshot(
+            &store,
+            "uid:12345",
+            &out_match,
+            1,
+            "dir:/Movies",
+            &seed_snap,
+        )
+        .await
+        .unwrap();
 
         // 1. Targeted refresh with 4-segment key misses 4-segment row -> safely falls back to 2-segment row
         let four_seg_match = crate::incremental::scoped_baseline_task_key_for_task(
@@ -4258,7 +4292,8 @@ mod tests {
                     let mut buf = vec![0u8; 4096];
                     let _ = sock.read(&mut buf).await;
                     hits.fetch_add(1, Ordering::SeqCst);
-                    let resp = "HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\nLAN-DATA";
+                    let resp =
+                        "HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\nLAN-DATA";
                     let _ = sock.write_all(resp.as_bytes()).await;
                 });
             }
@@ -4281,7 +4316,10 @@ mod tests {
 
         // 1. Hot-update system_proxy -> public URL routes through proxy
         generator.set_system_proxy(Some(format!("http://{proxy_addr}")));
-        assert_eq!(generator.system_proxy(), Some(format!("http://{proxy_addr}")));
+        assert_eq!(
+            generator.system_proxy(),
+            Some(format!("http://{proxy_addr}"))
+        );
 
         let pub_file = VfsFile {
             name: "pub.srt".into(),
@@ -4293,7 +4331,10 @@ mod tests {
             .download_sidecar(&driver, &pub_file, &pub_out)
             .await
             .expect("public sidecar must download via hot-reloaded proxy");
-        assert_eq!(tokio::fs::read_to_string(&pub_out).await.unwrap(), "PROXY-DATA");
+        assert_eq!(
+            tokio::fs::read_to_string(&pub_out).await.unwrap(),
+            "PROXY-DATA"
+        );
         assert_eq!(proxy_hits.load(Ordering::SeqCst), 1);
 
         // 2. Loopback/LAN URL MUST bypass system_proxy (`.no_proxy()`)
@@ -4307,7 +4348,10 @@ mod tests {
             .download_sidecar(&driver, &lan_file, &lan_out)
             .await
             .expect("loopback sidecar must bypass proxy");
-        assert_eq!(tokio::fs::read_to_string(&lan_out).await.unwrap(), "LAN-DATA");
+        assert_eq!(
+            tokio::fs::read_to_string(&lan_out).await.unwrap(),
+            "LAN-DATA"
+        );
         assert_eq!(lan_hits.load(Ordering::SeqCst), 1);
         assert_eq!(proxy_hits.load(Ordering::SeqCst), 1);
 
@@ -4328,8 +4372,8 @@ mod tests {
     async fn wave24_a1_apply_targeted_paths_uses_unified_three_level_baseline_fallback() {
         let db = Database::open_in_memory().await.unwrap();
         let store = db.store();
-        let generator = StrmGenerator::new(store.clone(), EventBus::new(16))
-            .with_system_host("10.0.0.8");
+        let generator =
+            StrmGenerator::new(store.clone(), EventBus::new(16)).with_system_host("10.0.0.8");
         let tmp = tempfile::tempdir().unwrap();
         let out_dir = tmp.path().join("movies").to_string_lossy().into_owned();
 
@@ -4359,10 +4403,7 @@ mod tests {
 
         // 1. Seed a 4-segment baseline and call `apply_targeted_paths` WITHOUT explicit baseline_task_key
         let four_seg_key = crate::incremental::scoped_baseline_task_key_for_task(
-            "mock115",
-            "movies",
-            "/Movies",
-            &out_dir,
+            "mock115", "movies", "/Movies", &out_dir,
         );
         let mut snap4 = BaselineSnapshot {
             task_key: four_seg_key.clone(),
@@ -4462,13 +4503,7 @@ mod tests {
             ..Default::default()
         };
         let _ = generator
-            .apply_targeted_paths(
-                driver,
-                &global_dup,
-                &task,
-                &["/Movies/Dune.mkv".into()],
-                1,
-            )
+            .apply_targeted_paths(driver, &global_dup, &task, &["/Movies/Dune.mkv".into()], 1)
             .await
             .unwrap();
         let untouched1 = crate::baseline::load_baseline_snapshot(&store, "movies")
@@ -4554,20 +4589,17 @@ mod tests {
             pick_code: "pc123".into(),
             ..Default::default()
         };
-        let rendered = render_strm_content_with_options(
-            &file,
-            &cfg.strm,
-            &cfg.strm.tasks[0],
-            "",
-            0,
-            true,
-        );
+        let rendered =
+            render_strm_content_with_options(&file, &cfg.strm, &cfg.strm.tasks[0], "", 0, true);
         assert!(
             rendered.starts_with("lux://strm/api/302?"),
             "expected lux:// protocol URL, got: {rendered}"
         );
         assert!(rendered.contains("pickcode=pc123"), "got: {rendered}");
-        assert!(rendered.contains("path=Movies%2FDune.mkv"), "got: {rendered}");
+        assert!(
+            rendered.contains("path=Movies%2FDune.mkv"),
+            "got: {rendered}"
+        );
     }
 
     #[tokio::test]

@@ -29,20 +29,7 @@ pub(crate) enum DeletionParent {
     MediaSources,
 }
 
-/// Deepest-first child deletes for one media-item batch.
-///
-/// Deleting a library item by item makes the foreign keys run one cascade lookup per
-/// parent row. Walking the same tables set-based keeps the work identical but turns it
-/// into a fixed number of statements per batch.
-///
-/// SQLite only. Measured on the 502-rows-per-series fixture: 4.02M rows went from
-/// 38.0 s to 25.2 s. PostgreSQL moves the other way (5.69 s to 8.29 s) because its
-/// cascade triggers are already a single index probe per row and the extra statements
-/// re-scan the batch selection 37 times, so PostgreSQL keeps the cascade path.
-///
-/// Foreign keys stay enabled either way: a table missing from this list is still
-/// cleaned up by the cascade, only more slowly, so the list is an optimization rather
-/// than a correctness requirement.
+/// Delete children in batches. Foreign keys still cascade to any remaining rows.
 pub(crate) const MEDIA_ITEM_CHILD_DELETES: &[(&str, &str, DeletionParent)] = &[
     // Children of media_sources first: they hold the bulk of the rows (streams and
     // chapter markers per episode) and must go before their parent.
@@ -221,14 +208,11 @@ const LIBRARY_DELETION_JOB_COLUMNS: &str =
     "id, library_id, library_name, status, stage, processed_count, error_code,
      created_at, updated_at, started_at, finished_at";
 
-/// SQLite keeps the original batch size: with the deletion connection at
-/// `synchronous = NORMAL` a commit no longer fsyncs, and a longer batch only holds
-/// the database write lock for longer. PostgreSQL still pays real per-commit cost,
-/// so it batches more rows per transaction.
+/// Bound each batch to limit the time spent holding the SQLite write lock.
 const SQLITE_MEDIA_ITEM_DELETION_BATCH: i64 = 500;
-const POSTGRES_MEDIA_ITEM_DELETION_BATCH: i64 = 5_000;
+
 const SQLITE_FILESYSTEM_ENTRY_DELETION_BATCH: i64 = 500;
-const POSTGRES_FILESYSTEM_ENTRY_DELETION_BATCH: i64 = 5_000;
+
 const SCAN_ROW_DELETION_BATCH: i64 = 500;
 const JOB_ROW_DELETION_BATCH: i64 = 50;
 
@@ -254,21 +238,10 @@ const SQLITE_DELETION_RESTORE_PRAGMAS_NORMAL: &[&str] = &[
 /// the batch IDs once and chunk `IN (?, ...)` at [`DEFAULT_SQL_IN_CHUNK_SIZE`],
 /// while auxiliary batches bind only the library identifier and limit, so these
 /// sizes are bounded by lock hold time rather than by a bind-parameter budget.
-pub(crate) fn resolve_library_deletion_batch_size(
-    backend: DatabaseBackend,
-    batch: LibraryDeletionBatch,
-) -> i64 {
+pub(crate) fn resolve_library_deletion_batch_size(batch: LibraryDeletionBatch) -> i64 {
     match batch {
-        LibraryDeletionBatch::MediaItems => select_by_backend(
-            backend,
-            SQLITE_MEDIA_ITEM_DELETION_BATCH,
-            POSTGRES_MEDIA_ITEM_DELETION_BATCH,
-        ),
-        LibraryDeletionBatch::FilesystemEntries => select_by_backend(
-            backend,
-            SQLITE_FILESYSTEM_ENTRY_DELETION_BATCH,
-            POSTGRES_FILESYSTEM_ENTRY_DELETION_BATCH,
-        ),
+        LibraryDeletionBatch::MediaItems => SQLITE_MEDIA_ITEM_DELETION_BATCH,
+        LibraryDeletionBatch::FilesystemEntries => SQLITE_FILESYSTEM_ENTRY_DELETION_BATCH,
         LibraryDeletionBatch::ScanJobs
         | LibraryDeletionBatch::ScanManifests
         | LibraryDeletionBatch::StrmProbeJobs => JOB_ROW_DELETION_BATCH,
@@ -276,19 +249,15 @@ pub(crate) fn resolve_library_deletion_batch_size(
     }
 }
 
-fn deletion_durability_pragmas(backend: DatabaseBackend) -> &'static [&'static str] {
-    select_by_backend::<&'static [&'static str]>(backend, SQLITE_DELETION_DURABILITY_PRAGMAS, &[])
+fn deletion_durability_pragmas() -> &'static [&'static str] {
+    SQLITE_DELETION_DURABILITY_PRAGMAS
 }
 
-fn deletion_restore_pragmas_for(
-    backend: DatabaseBackend,
-    synchronous: SqliteSynchronous,
-) -> &'static [&'static str] {
-    let sqlite_pragmas = match synchronous {
+fn deletion_restore_pragmas_for(synchronous: SqliteSynchronous) -> &'static [&'static str] {
+    match synchronous {
         SqliteSynchronous::Full => SQLITE_DELETION_RESTORE_PRAGMAS_FULL,
         SqliteSynchronous::Normal => SQLITE_DELETION_RESTORE_PRAGMAS_NORMAL,
-    };
-    select_by_backend::<&'static [&'static str]>(backend, sqlite_pragmas, &[])
+    }
 }
 
 fn sqlite_synchronous_from_pragma(value: Option<i64>) -> SqliteSynchronous {
@@ -300,8 +269,8 @@ fn sqlite_synchronous_from_pragma(value: Option<i64>) -> SqliteSynchronous {
 }
 
 #[cfg(test)]
-fn deletion_restore_pragmas(backend: DatabaseBackend) -> &'static [&'static str] {
-    deletion_restore_pragmas_for(backend, SqliteSynchronous::Full)
+fn deletion_restore_pragmas() -> &'static [&'static str] {
+    deletion_restore_pragmas_for(SqliteSynchronous::Full)
 }
 
 /// Translates the admin list filter into a SQL predicate and its bound parameter.
@@ -336,7 +305,7 @@ fn stored_library_deletion_job(row: sqlx::any::AnyRow) -> StoredLibraryDeletionJ
 impl Database {
     /// Batch size for one library-deletion statement on this database.
     pub(crate) fn library_deletion_batch_size(&self, batch: LibraryDeletionBatch) -> i64 {
-        resolve_library_deletion_batch_size(self.backend(), batch)
+        resolve_library_deletion_batch_size(batch)
     }
 
     pub(crate) async fn request_library_deletion(
@@ -345,12 +314,6 @@ impl Database {
         job_id: &str,
     ) -> Result<Option<StoredLibraryDeletionJob>, StorageError> {
         let mut transaction = self.begin_immediate_write_transaction().await?;
-        if self.is_postgres() {
-            self.query("SET LOCAL lock_timeout = '2s'")
-                .execute(&mut *transaction)
-                .await
-                .map_err(self.sqlx_err())?;
-        }
 
         let active_job = self
             .query(sqlx::AssertSqlSafe(format!(
@@ -543,9 +506,6 @@ impl Database {
     /// Best-effort WAL trimming between stages. `PASSIVE` never blocks readers, so
     /// it is safe while the server keeps serving requests.
     pub(crate) async fn checkpoint_library_deletion_wal(&self) {
-        if !self.is_sqlite() {
-            return;
-        }
         let _ = self
             .query("PRAGMA wal_checkpoint(PASSIVE)")
             .fetch_optional(&self.pool)
@@ -584,18 +544,16 @@ impl Database {
         // with `LUX_SQLITE_SYNCHRONOUS=normal` is restored to `NORMAL` instead of
         // being silently promoted to `FULL`.
         let mut connection = self.pool.acquire().await.map_err(self.sqlx_err())?;
-        let restore_synchronous = if self.is_sqlite() {
+        let restore_synchronous = {
             let previous: Option<i64> = self
                 .query_scalar("PRAGMA synchronous")
                 .fetch_optional(&mut *connection)
                 .await
                 .map_err(self.sqlx_err())?;
             sqlite_synchronous_from_pragma(previous)
-        } else {
-            SqliteSynchronous::Full
         };
         let mut setup_error = None;
-        for &pragma in deletion_durability_pragmas(self.backend()) {
+        for &pragma in deletion_durability_pragmas() {
             if let Err(error) = self.query(pragma).execute(&mut *connection).await {
                 setup_error = Some(error);
                 break;
@@ -614,7 +572,7 @@ impl Database {
                 .await
             }
         };
-        for &pragma in deletion_restore_pragmas_for(self.backend(), restore_synchronous) {
+        for &pragma in deletion_restore_pragmas_for(restore_synchronous) {
             // A failed restore must not hide the batch outcome, but it must also not
             // leave reduced durability behind for the next borrower.
             let _ = self.query(pragma).execute(&mut *connection).await;
@@ -693,32 +651,25 @@ impl Database {
             return Ok(0);
         }
 
-        // Watch state and playback history have to be copied out before anything below removes
-        // them: the set-based child deletes on SQLite and the foreign-key cascade on PostgreSQL
-        // both take both tables with the item, and the user expects the history back when the
-        // same title is added to another library. Scoping both archive writes to `batch_item_ids`
-        // keeps total archive work O(N) across the deletion while staying crash-safe: each batch
-        // archives and deletes the exact same items inside one atomic transaction.
+        // Archive watch state and playback history in the same transaction as the deletion.
         self.archive_watch_state_for_items(transaction, &batch_item_ids)
             .await?;
         self.archive_playback_history_for_items(transaction, &batch_item_ids)
             .await?;
 
-        if self.is_sqlite() {
-            let batch_source_ids = self
-                .fetch_batch_media_source_ids(transaction, &batch_item_ids)
+        let batch_source_ids = self
+            .fetch_batch_media_source_ids(transaction, &batch_item_ids)
+            .await?;
+        // Set-based child deletes: same rows, a fixed number of statements instead
+        // of one foreign-key cascade lookup per parent row, reusing the materialized
+        // batch item/source IDs instead of repeating the `media_items` subquery per table.
+        for &(table, column, parent) in MEDIA_ITEM_CHILD_DELETES {
+            let ids = match parent {
+                DeletionParent::MediaSources => batch_source_ids.as_slice(),
+                DeletionParent::MediaItems => batch_item_ids.as_slice(),
+            };
+            self.delete_rows_by_chunked_ids_in_tx(transaction, table, column, ids)
                 .await?;
-            // Set-based child deletes: same rows, a fixed number of statements instead
-            // of one foreign-key cascade lookup per parent row, reusing the materialized
-            // batch item/source IDs instead of repeating the `media_items` subquery per table.
-            for &(table, column, parent) in MEDIA_ITEM_CHILD_DELETES {
-                let ids = match parent {
-                    DeletionParent::MediaSources => batch_source_ids.as_slice(),
-                    DeletionParent::MediaItems => batch_item_ids.as_slice(),
-                };
-                self.delete_rows_by_chunked_ids_in_tx(transaction, table, column, ids)
-                    .await?;
-            }
         }
 
         self.delete_rows_by_chunked_ids_in_tx(transaction, "media_items", "id", &batch_item_ids)
@@ -734,18 +685,7 @@ impl Database {
         limit: i64,
     ) -> Result<Option<u64>, StorageError> {
         let mut transaction = connection.begin().await.map_err(self.sqlx_err())?;
-        if self.is_postgres() {
-            // Every batch is idempotent and the job restarts from committed data,
-            // so the commit fsync is not worth paying for on a multi-hour deletion.
-            self.query("SET LOCAL synchronous_commit = off")
-                .execute(&mut *transaction)
-                .await
-                .map_err(self.sqlx_err())?;
-            self.query("SET LOCAL lock_timeout = '5s'")
-                .execute(&mut *transaction)
-                .await
-                .map_err(self.sqlx_err())?;
-        }
+
         let running_job = self
             .query(
                 "UPDATE library_deletion_jobs SET updated_at = updated_at
@@ -1049,12 +989,7 @@ impl Database {
         library_id: &str,
     ) -> Result<Option<bool>, StorageError> {
         let mut transaction = self.pool.begin().await.map_err(self.sqlx_err())?;
-        if self.is_postgres() {
-            self.query("SET LOCAL lock_timeout = '5s'")
-                .execute(&mut *transaction)
-                .await
-                .map_err(self.sqlx_err())?;
-        }
+
         let running_job = self
             .query(
                 "UPDATE library_deletion_jobs SET updated_at = updated_at
@@ -1281,16 +1216,15 @@ mod batch_archiving_and_pragma_tests {
 
     #[test]
     fn deletion_restore_pragmas_for_honors_synchronous_level() {
-        let sqlite_backend = DatabaseConfiguration::Sqlite.backend();
         assert_eq!(
-            deletion_restore_pragmas_for(sqlite_backend, SqliteSynchronous::Full),
+            deletion_restore_pragmas_for(SqliteSynchronous::Full),
             [
                 "PRAGMA synchronous = FULL",
                 "PRAGMA wal_autocheckpoint = 2000"
             ]
         );
         assert_eq!(
-            deletion_restore_pragmas_for(sqlite_backend, SqliteSynchronous::Normal),
+            deletion_restore_pragmas_for(SqliteSynchronous::Normal),
             [
                 "PRAGMA synchronous = NORMAL",
                 "PRAGMA wal_autocheckpoint = 2000"

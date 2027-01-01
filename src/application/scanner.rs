@@ -506,6 +506,8 @@ fn manifest_entry_observation_from_stat(
         // Zero marks a timestamp that cannot safely participate in baseline reuse.
         i64::try_from(modified_at).unwrap_or(0)
     };
+    // dev_t is signed on Darwin and unsigned on Linux.
+    #[allow(clippy::useless_conversion)]
     let device = u64::try_from(metadata.st_dev).ok();
     let inode: u64 = metadata.st_ino;
     let fingerprint_pending = entry_kind == "FILE";

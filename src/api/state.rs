@@ -750,7 +750,7 @@ impl AppState {
                 service.startup_scan();
             });
         }
-        let database_setup = DatabaseSetupService::new(config.clone(), database.backend());
+        let database_setup = DatabaseSetupService::new(config.clone(), database.clone());
         let user_events = UserEventHub::new();
         let admin_events = AdminEventHub::new().with_user_events(user_events.clone());
         let web_playback = WebPlaybackSessionService::new(database.clone(), config_dir.clone());

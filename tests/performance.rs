@@ -39,7 +39,7 @@ use luxd::{
         setup::SetupService,
     },
     auth::{emby::EmbyAuthService, sessions::WebAuthService},
-    config::{Config, DatabaseConfiguration, PostgresConnection},
+    config::Config,
     library::LibraryKind,
     observability::resources::ResourceMetrics,
     storage::Database,
@@ -1079,8 +1079,7 @@ where
         event.record(&mut visitor);
         let summary =
             normalize_sqlx_statement_summary(visitor.summary.as_deref().unwrap_or_default());
-        let is_postgres_lock_monitor = summary.starts_with("SELECT COUNT(*) FROM PG_STAT_ACTIVITY");
-        if !summary.is_empty() && !is_postgres_lock_monitor {
+        if !summary.is_empty() {
             let elapsed_us = visitor
                 .elapsed_secs
                 .filter(|elapsed_secs| elapsed_secs.is_finite() && *elapsed_secs >= 0.0)
@@ -1259,13 +1258,6 @@ fn performance_query_statement_counts() -> Arc<QueryStatementCounts> {
         "could not install SQLx statement counter: {installation:?}"
     );
     counts
-}
-
-struct PostgresLockWaitMonitor {
-    stop: Arc<AtomicBool>,
-    samples: Arc<AtomicUsize>,
-    maximum_waiters: Arc<AtomicUsize>,
-    task: tokio::task::JoinHandle<()>,
 }
 
 struct SqliteLockWaitMonitor {
@@ -1514,19 +1506,13 @@ async fn load_benchmark_poster_snapshot(
             .await?,
         )),
         Ok("inline_metadata_baseline") => {
-            let library_placeholder = if job_placeholder == "$1" { "$2" } else { "?" };
+            let library_placeholder = "?";
             let query = format!("SELECT job.total_count, job.status,
                 (SELECT COUNT(DISTINCT image.item_id) FROM item_images image
                  JOIN media_items item ON item.id = image.item_id
                  WHERE item.library_id = {library_placeholder} AND image.image_type = 'POSTER' AND image.source = 'LOCAL')
                 FROM scan_jobs job WHERE job.id = {job_placeholder}");
-            // SQLite binds the subquery before the WHERE clause; PostgreSQL
-            // parameter numbering is independent of textual occurrence order.
-            let (first, second) = if job_placeholder == "$1" {
-                (job_id, library_id)
-            } else {
-                (library_id, job_id)
-            };
+            let (first, second) = (library_id, job_id);
             let (total, status, posters) = sqlx::query_as(sqlx::AssertSqlSafe(query))
                 .bind(first)
                 .bind(second)
@@ -1951,57 +1937,6 @@ fn start_sqlite_writer_contention_monitor(
     }
 }
 
-fn start_postgres_lock_wait_monitor(pool: sqlx::AnyPool) -> PostgresLockWaitMonitor {
-    let stop = Arc::new(AtomicBool::new(false));
-    let samples = Arc::new(AtomicUsize::new(0));
-    let maximum_waiters = Arc::new(AtomicUsize::new(0));
-    let monitor_stop = stop.clone();
-    let monitor_samples = samples.clone();
-    let monitor_maximum_waiters = maximum_waiters.clone();
-    let task = tokio::spawn(async move {
-        while !monitor_stop.load(Ordering::Relaxed) {
-            if let Ok(waiters) = sqlx::query_scalar::<_, i64>(
-                "SELECT COUNT(*) FROM pg_stat_activity
-                 WHERE datname = current_database()
-                   AND wait_event_type = 'Lock'
-                   AND pid <> pg_backend_pid()",
-            )
-            .fetch_one(&pool)
-            .await
-                && let Ok(waiters) = usize::try_from(waiters)
-            {
-                monitor_samples.fetch_add(1, Ordering::Relaxed);
-                monitor_maximum_waiters.fetch_max(waiters, Ordering::Relaxed);
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
-    });
-    PostgresLockWaitMonitor {
-        stop,
-        samples,
-        maximum_waiters,
-        task,
-    }
-}
-
-impl PostgresLockWaitMonitor {
-    async fn stop(self) -> (usize, usize) {
-        self.stop.store(true, Ordering::Relaxed);
-        let _ = self.task.await;
-        (
-            self.samples.load(Ordering::Relaxed),
-            self.maximum_waiters.load(Ordering::Relaxed),
-        )
-    }
-}
-
-async fn postgres_wal_bytes(database: &Database) -> Result<u64, sqlx::Error> {
-    let wal_bytes: String = sqlx::query_scalar("SELECT wal_bytes::text FROM pg_stat_wal")
-        .fetch_one(database.pool())
-        .await?;
-    Ok(wal_bytes.parse().unwrap_or_default())
-}
-
 async fn configure_sqlite_benchmark_pragma(
     database: &Database,
     pragma: String,
@@ -2267,12 +2202,9 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
         .ok_or("fixture directoryCount is missing or invalid")?;
 
     let statement_counts = performance_query_statement_counts();
-    let backend = env::var("LUX_PERF_BACKEND").unwrap_or_else(|_| "sqlite".to_owned());
     let sqlite_writer_contention_requested =
         env::var_os("LUX_PERF_SQLITE_WRITER_CONTENTION").is_some();
-    if sqlite_writer_contention_requested && backend != "sqlite" {
-        return Err("LUX_PERF_SQLITE_WRITER_CONTENTION requires the SQLite backend".into());
-    }
+
     let lock_monitor_enabled = env::var_os("LUX_PERF_DISABLE_LOCK_MONITOR").is_none();
     if sqlite_writer_contention_requested && lock_monitor_enabled {
         return Err(
@@ -2280,15 +2212,11 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
                 .into(),
         );
     }
-    let sqlite_transaction_file_budget = if backend == "sqlite" {
-        env::var("LUX_PERF_DISCOVERY_TRANSACTION_FILES")
-            .ok()
-            .and_then(|value| value.parse::<usize>().ok())
-            .filter(|limit| *limit > 0)
-            .unwrap_or(8_000)
-    } else {
-        8_000
-    };
+    let sqlite_transaction_file_budget = env::var("LUX_PERF_DISCOVERY_TRANSACTION_FILES")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|limit| *limit > 0)
+        .unwrap_or(8_000);
     let library_kind_name =
         env::var("LUX_PERF_LIBRARY_KIND").unwrap_or_else(|_| "movie".to_owned());
     let library_kind = match library_kind_name.as_str() {
@@ -2301,50 +2229,14 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
             .into());
         }
     };
-    let database_configuration = match backend.as_str() {
-        "sqlite" => DatabaseConfiguration::Sqlite,
-        "postgres" => {
-            let database = match env::var("POSTGRES_TEST_DATABASE") {
-                Ok(database)
-                    if !database.is_empty()
-                        && !matches!(database.as_str(), "postgres" | "template0" | "template1") =>
-                {
-                    database
-                }
-                _ => {
-                    return Err(
-                        "POSTGRES_TEST_DATABASE must name a disposable non-system database".into(),
-                    );
-                }
-            };
-            DatabaseConfiguration::Postgres(PostgresConnection {
-                host: env::var("POSTGRES_TEST_HOST").unwrap_or_else(|_| "127.0.0.1".to_owned()),
-                port: env::var("POSTGRES_TEST_PORT")
-                    .unwrap_or_else(|_| "55432".to_owned())
-                    .parse()?,
-                database,
-                username: env::var("POSTGRES_TEST_USER").unwrap_or_else(|_| "lux".to_owned()),
-                password: env::var("POSTGRES_TEST_PASSWORD")
-                    .unwrap_or_else(|_| "lux-test-password".to_owned()),
-                ssl_mode: "disable".to_owned(),
-            })
-        }
-        unsupported => {
-            return Err(format!(
-                "unsupported LUX_PERF_BACKEND {unsupported:?}; expected sqlite or postgres"
-            )
-            .into());
-        }
-    };
+
     let temp_dir = tempfile::tempdir()?;
     let config = Config {
         http_addr: "127.0.0.1:8097".parse()?,
         config_dir: temp_dir.path().join("config"),
     };
-    let database = Database::connect_with_configuration(&config, &database_configuration).await?;
-    if backend == "sqlite"
-        && let Some(mode) = env::var_os("LUX_PERF_SQLITE_SYNCHRONOUS")
-    {
+    let database = Database::connect(&config).await?;
+    if let Some(mode) = env::var_os("LUX_PERF_SQLITE_SYNCHRONOUS") {
         let mode = mode.to_string_lossy().to_ascii_uppercase();
         if !matches!(mode.as_str(), "OFF" | "NORMAL" | "FULL") {
             return Err(format!(
@@ -2356,9 +2248,7 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
             .execute(database.pool())
             .await?;
     }
-    if backend == "sqlite"
-        && let Some(cache_kib) = env::var_os("LUX_PERF_SQLITE_CACHE_KIB")
-    {
+    if let Some(cache_kib) = env::var_os("LUX_PERF_SQLITE_CACHE_KIB") {
         let cache_kib = cache_kib
             .to_string_lossy()
             .parse::<usize>()
@@ -2369,9 +2259,7 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
         configure_sqlite_benchmark_pragma(&database, format!("PRAGMA cache_size = -{cache_kib}"))
             .await?;
     }
-    if backend == "sqlite"
-        && let Some(checkpoint_pages) = env::var_os("LUX_PERF_SQLITE_WAL_AUTOCHECKPOINT_PAGES")
-    {
+    if let Some(checkpoint_pages) = env::var_os("LUX_PERF_SQLITE_WAL_AUTOCHECKPOINT_PAGES") {
         let checkpoint_pages = checkpoint_pages
             .to_string_lossy()
             .parse::<usize>()
@@ -2385,9 +2273,7 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
         )
         .await?;
     }
-    if backend == "sqlite"
-        && let Some(temp_store) = env::var_os("LUX_PERF_SQLITE_TEMP_STORE")
-    {
+    if let Some(temp_store) = env::var_os("LUX_PERF_SQLITE_TEMP_STORE") {
         let temp_store = temp_store.to_string_lossy().to_ascii_uppercase();
         if !matches!(temp_store.as_str(), "DEFAULT" | "FILE" | "MEMORY") {
             return Err("LUX_PERF_SQLITE_TEMP_STORE must be DEFAULT, FILE, or MEMORY".into());
@@ -2395,9 +2281,7 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
         configure_sqlite_benchmark_pragma(&database, format!("PRAGMA temp_store = {temp_store}"))
             .await?;
     }
-    if backend == "sqlite"
-        && let Some(mmap_size) = env::var_os("LUX_PERF_SQLITE_MMAP_SIZE")
-    {
+    if let Some(mmap_size) = env::var_os("LUX_PERF_SQLITE_MMAP_SIZE") {
         let mmap_size = mmap_size
             .to_string_lossy()
             .parse::<u64>()
@@ -2408,51 +2292,31 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
         configure_sqlite_benchmark_pragma(&database, format!("PRAGMA mmap_size = {mmap_size}"))
             .await?;
     }
-    let sqlite_synchronous_level = if backend == "sqlite" {
-        Some(
-            sqlx::query_scalar::<_, i64>("PRAGMA synchronous")
-                .fetch_one(database.pool())
-                .await?,
-        )
-    } else {
-        None
-    };
-    let sqlite_cache_size_pages = if backend == "sqlite" {
-        Some(
-            sqlx::query_scalar::<_, i64>("PRAGMA cache_size")
-                .fetch_one(database.pool())
-                .await?,
-        )
-    } else {
-        None
-    };
-    let sqlite_wal_autocheckpoint_pages = if backend == "sqlite" {
-        Some(
-            sqlx::query_scalar::<_, i64>("PRAGMA wal_autocheckpoint")
-                .fetch_one(database.pool())
-                .await?,
-        )
-    } else {
-        None
-    };
-    let sqlite_temp_store_mode = if backend == "sqlite" {
-        Some(
-            sqlx::query_scalar::<_, i64>("PRAGMA temp_store")
-                .fetch_one(database.pool())
-                .await?,
-        )
-    } else {
-        None
-    };
-    let sqlite_mmap_size_bytes = if backend == "sqlite" {
-        Some(
-            sqlx::query_scalar::<_, i64>("PRAGMA mmap_size")
-                .fetch_one(database.pool())
-                .await?,
-        )
-    } else {
-        None
-    };
+    let sqlite_synchronous_level = Some(
+        sqlx::query_scalar::<_, i64>("PRAGMA synchronous")
+            .fetch_one(database.pool())
+            .await?,
+    );
+    let sqlite_cache_size_pages = Some(
+        sqlx::query_scalar::<_, i64>("PRAGMA cache_size")
+            .fetch_one(database.pool())
+            .await?,
+    );
+    let sqlite_wal_autocheckpoint_pages = Some(
+        sqlx::query_scalar::<_, i64>("PRAGMA wal_autocheckpoint")
+            .fetch_one(database.pool())
+            .await?,
+    );
+    let sqlite_temp_store_mode = Some(
+        sqlx::query_scalar::<_, i64>("PRAGMA temp_store")
+            .fetch_one(database.pool())
+            .await?,
+    );
+    let sqlite_mmap_size_bytes = Some(
+        sqlx::query_scalar::<_, i64>("PRAGMA mmap_size")
+            .fetch_one(database.pool())
+            .await?,
+    );
     let setup = SetupService::new(database.clone())?;
     setup
         .complete("Admin", "Admin", "performance-only password")
@@ -2470,33 +2334,15 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
     let derived_index_triggers_disabled =
         env::var_os("LUX_PERF_DISABLE_DERIVED_INDEX_TRIGGERS").is_some();
     if derived_index_triggers_disabled {
-        let triggers: &[(&str, &str)] = if backend == "postgres" {
-            &[
-                ("media_items_search_ai", "media_items"),
-                ("media_items_search_au", "media_items"),
-                ("media_items_search_ad", "media_items"),
-                ("media_item_provider_ids_ai", "media_items"),
-                ("media_item_provider_ids_au", "media_items"),
-                ("media_sources_availability_ai", "media_sources"),
-                ("media_sources_availability_au", "media_sources"),
-                ("media_sources_availability_ad", "media_sources"),
-                ("filesystem_entries_availability_au", "filesystem_entries"),
-            ]
-        } else {
-            &[
-                ("media_items_search_ai", "media_items"),
-                ("media_items_search_au", "media_items"),
-                ("media_items_search_ad", "media_items"),
-                ("media_item_provider_ids_ai", "media_items"),
-                ("media_item_provider_ids_au", "media_items"),
-            ]
-        };
-        for (trigger, table) in triggers {
-            let query = if backend == "postgres" {
-                format!("DROP TRIGGER IF EXISTS {trigger} ON {table}")
-            } else {
-                format!("DROP TRIGGER IF EXISTS {trigger}")
-            };
+        let triggers: &[(&str, &str)] = &[
+            ("media_items_search_ai", "media_items"),
+            ("media_items_search_au", "media_items"),
+            ("media_items_search_ad", "media_items"),
+            ("media_item_provider_ids_ai", "media_items"),
+            ("media_item_provider_ids_au", "media_items"),
+        ];
+        for (trigger, _) in triggers {
+            let query = format!("DROP TRIGGER IF EXISTS {trigger}");
             sqlx::query(sqlx::AssertSqlSafe(query))
                 .execute(database.pool())
                 .await?;
@@ -2543,33 +2389,22 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
     let jobs = ScanJobService::new(database.clone());
     let job = jobs.create_movie_scan_job(library.id).await?;
     let sqlite_writer_database = if sqlite_writer_contention_requested {
-        Some(Database::connect_with_configuration(&config, &database_configuration).await?)
+        Some(Database::connect(&config).await?)
     } else {
         None
     };
-    let postgres_wal_before = if backend == "postgres" {
-        Some(postgres_wal_bytes(&database).await?)
-    } else {
-        None
-    };
-    let sqlite_busy_timeout_ms = if backend == "sqlite" {
-        Some(
-            sqlx::query_scalar::<_, i64>("PRAGMA busy_timeout")
-                .fetch_one(database.pool())
-                .await?,
-        )
-    } else {
-        None
-    };
+    let sqlite_busy_timeout_ms = Some(
+        sqlx::query_scalar::<_, i64>("PRAGMA busy_timeout")
+            .fetch_one(database.pool())
+            .await?,
+    );
     statement_counts.reset();
     let manifest_pool_monitor = start_pool_pressure_monitor(database.pool().clone());
     let sqlite_writer_contention_monitor = sqlite_writer_database.as_ref().map(|writer_database| {
         start_sqlite_writer_contention_monitor(writer_database.pool().clone(), job.id.clone())
     });
-    let postgres_lock_monitor = (backend == "postgres" && lock_monitor_enabled)
-        .then(|| start_postgres_lock_wait_monitor(database.pool().clone()));
-    let sqlite_lock_monitor = (backend == "sqlite" && lock_monitor_enabled)
-        .then(|| start_sqlite_lock_wait_monitor(database.pool().clone()));
+    let sqlite_lock_monitor =
+        lock_monitor_enabled.then(|| start_sqlite_lock_wait_monitor(database.pool().clone()));
 
     let process_cpu_before_scan_us = process_cpu_time_us();
     let first_scan_started = Instant::now();
@@ -2578,7 +2413,7 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
     let mut phase = "DISCOVERING".to_owned();
     let mut phase_durations = BTreeMap::<String, u128>::new();
     let mut phase_batch_counts = BTreeMap::<String, usize>::new();
-    let job_id_placeholder = if backend == "postgres" { "$1" } else { "?" };
+    let job_id_placeholder = "?";
     loop {
         let batch_started = Instant::now();
         let report = jobs.run_batch(&job.id, 500).await?;
@@ -2619,13 +2454,9 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
         .and_then(|count| usize::try_from(count).ok())
         .unwrap_or_default();
     let manifest_pool_pressure = manifest_pool_monitor.stop().await;
-    let sqlite_wal_file_bytes_after_index = if backend == "sqlite" {
-        fs::metadata(temp_dir.path().join("config/lux.db-wal"))
-            .ok()
-            .map(|metadata| metadata.len())
-    } else {
-        None
-    };
+    let sqlite_wal_file_bytes_after_index = fs::metadata(temp_dir.path().join("config/lux.db-wal"))
+        .ok()
+        .map(|metadata| metadata.len());
     let manifest_stage_timings = statement_counts.scan_stage_values();
     let recorded_stages = stage_names(&manifest_stage_timings);
     for phase in [
@@ -2702,12 +2533,6 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
     let (manifest_preparation_concurrency, manifest_directory_read_concurrency) =
         statement_counts.manifest_directory_concurrency_snapshot();
     assert_eq!(manifest_directory_read_concurrency, 1);
-    let (postgres_lock_wait_samples, postgres_max_lock_waiters) =
-        if let Some(monitor) = postgres_lock_monitor {
-            monitor.stop().await
-        } else {
-            (0, 0)
-        };
     let (sqlite_lock_wait_us, sqlite_lock_wait_errors) = if let Some(monitor) = sqlite_lock_monitor
     {
         monitor.stop().await
@@ -2717,7 +2542,7 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
     let manifest_sql_latency_window = statement_counts.take_query_latency_values(
         "manifest_first_scan_loop",
         true,
-        "SQLx events from the Manifest scan loop; SQLite lock-monitor statements may be included, while PostgreSQL lock-monitor SELECTs are excluded.",
+        "SQLx events from the Manifest scan loop; SQLite lock-monitor statements may be included.",
     );
     let (raw_statement_count, observed_dml_statement_count) = statement_counts.snapshot();
     let dml_statement_count =
@@ -2741,7 +2566,7 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
         manifest_active_job_select_count, 0,
         "streamed positive commits should use the manifest state query for the active-job check"
     );
-    let scan_statement_count = raw_statement_count.saturating_sub(postgres_lock_wait_samples);
+    let scan_statement_count = raw_statement_count;
     let scan_job_target_statement_count = dml_summary_counts
         .iter()
         .filter(|(_, summary)| summary.contains("INSERT INTO SCAN_JOB_TARGETS"))
@@ -2824,11 +2649,6 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
         "Manifest scan issued {dml_statement_count} DML statements for {file_count} files; limit is {max_scan_dml_count}"
     );
     let dml_under_lux_275_threshold = dml_statement_count < 209;
-    let postgres_wal_after = if backend == "postgres" {
-        Some(postgres_wal_bytes(&database).await?)
-    } else {
-        None
-    };
     let initial_manifest_query = format!(
         "SELECT state, observed_file_count, unchanged_count, add_count
          FROM scan_manifests WHERE job_id = {job_id_placeholder}"
@@ -3026,7 +2846,7 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
         statement_counts.take_query_latency_values(
             "unchanged_rescan_plus_concurrent_foreground_requests",
             true,
-            "SQLx events may include the unchanged rescan, admin API burst, catalog API burst, and SQLite lock monitor; PostgreSQL lock-monitor SELECTs are excluded.",
+            "SQLx events may include the unchanged rescan, admin API burst, catalog API burst, and SQLite lock monitor.",
         );
     let batch_p50_ms = percentile(&first_batch_durations, 50);
     let batch_p95_ms = percentile(&first_batch_durations, 95);
@@ -3093,7 +2913,7 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
             "commit": luxd::COMMIT,
             "architecture": std::env::consts::ARCH,
             "processPeakRssBytes": process_peak_rss_bytes,
-            "databaseBackend": backend,
+            "databaseBackend": "sqlite",
             "scanDiscoveryStrategy": "lite_grouped",
             "derivedIndexTriggersDisabled": derived_index_triggers_disabled,
             "libraryKind": library_kind_name,
@@ -3101,8 +2921,7 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
             "manifestIndexMs": manifest_index_ms,
             "manifestProcessCpuTimeMs": manifest_process_cpu_us.map(|value| value / 1_000),
             "manifestCpuCoreEquivalent": manifest_cpu_core_equivalent,
-            "sqliteManifestTransactionFileBudget": (backend == "sqlite")
-                .then_some(sqlite_transaction_file_budget),
+            "sqliteManifestTransactionFileBudget": sqlite_transaction_file_budget,
             "sqliteIndependentWriterContention": sqlite_writer_contention_report,
             "sqliteIndependentWriterDmlStatements": sqlite_writer_update_statement_count,
             "manifestFirstScanSqlLatencyWindow": manifest_sql_latency_window,
@@ -3139,23 +2958,16 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
             "manifestLocalMetadataOutboxDmlStatementCount": local_metadata_outbox_dml_count,
             "manifestDmlSummaryCounts": dml_summary_counts,
             "unclassifiedCteSummaries": unclassified_cte_summaries,
-            "postgresWalBytesWritten": postgres_wal_before
-                .zip(postgres_wal_after)
-                .map(|(before, after)| after.saturating_sub(before)),
-            "postgresLockWaitSampleCount": (backend == "postgres")
-                .then_some(postgres_lock_wait_samples),
-            "postgresMaxObservedLockWaiters": (backend == "postgres")
-                .then_some(postgres_max_lock_waiters),
-            "sqliteLockMonitorEnabled": (backend == "sqlite").then_some(lock_monitor_enabled),
-            "sqliteLockAcquisitionSampleCount": (backend == "sqlite" && lock_monitor_enabled)
+            "sqliteLockMonitorEnabled": lock_monitor_enabled,
+            "sqliteLockAcquisitionSampleCount": lock_monitor_enabled
                 .then_some(sqlite_lock_wait_us.len()),
-            "sqliteLockAcquisitionP50Us": (backend == "sqlite" && lock_monitor_enabled)
+            "sqliteLockAcquisitionP50Us": lock_monitor_enabled
                 .then(|| percentile(&sqlite_lock_wait_us, 50)),
-            "sqliteLockAcquisitionP95Us": (backend == "sqlite" && lock_monitor_enabled)
+            "sqliteLockAcquisitionP95Us": lock_monitor_enabled
                 .then(|| percentile(&sqlite_lock_wait_us, 95)),
-            "sqliteLockAcquisitionMaxUs": (backend == "sqlite" && lock_monitor_enabled)
+            "sqliteLockAcquisitionMaxUs": lock_monitor_enabled
                 .then_some(sqlite_lock_wait_us.iter().copied().max().unwrap_or_default()),
-            "sqliteLockAcquisitionErrors": (backend == "sqlite" && lock_monitor_enabled)
+            "sqliteLockAcquisitionErrors": lock_monitor_enabled
                 .then_some(sqlite_lock_wait_errors),
             "sqliteBusyTimeoutMs": sqlite_busy_timeout_ms,
             "sqliteSynchronousLevel": sqlite_synchronous_level,
@@ -3193,8 +3005,8 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
             "manifestObservedFiles": initial_manifest.1,
             "manifestAddedFiles": initial_manifest.3,
             "manifestPresence": manifest_presence,
-            "sqlStatementCountNote": "SQLx statement events counted; PostgreSQL pg_stat_activity monitor SELECTs excluded. SQLite lock monitor acquires BEGIN IMMEDIATE every 100ms and commits immediately; its statements are included if surfaced by SQLx instrumentation. DML count classifies INSERT/UPDATE/DELETE/REPLACE/TRUNCATE summaries, including common-table-expression writes.",
-            "queryLatencyNote": "SQLx elapsed_secs summaries are grouped by normalized SQLx statement summary (first four SQL tokens; bind values and full SQL are not captured). PostgreSQL pg_stat_activity lock-monitor SELECTs are excluded; SQLite lock-monitor BEGIN IMMEDIATE/COMMIT statements may appear if SQLx emits elapsed_secs for them.",
+            "sqlStatementCountNote": "SQLx statement events counted. SQLite lock monitor acquires BEGIN IMMEDIATE every 100ms and commits immediately; its statements are included if surfaced by SQLx instrumentation. DML count classifies INSERT/UPDATE/DELETE/REPLACE/TRUNCATE summaries, including common-table-expression writes.",
+            "queryLatencyNote": "SQLx elapsed_secs summaries are grouped by normalized SQLx statement summary (first four SQL tokens; bind values and full SQL are not captured). SQLite lock-monitor BEGIN IMMEDIATE/COMMIT statements may appear if SQLx emits elapsed_secs for them.",
             "poolPressureNote": "Pool snapshots use 5ms in-memory samples during each labeled measurement; they can miss shorter saturation intervals and do not directly measure acquire wait."
         }),
     ];
@@ -3213,10 +3025,10 @@ async fn lux_270_manifest_job_scan_benchmark() -> Result<(), Box<dyn std::error:
     );
 
     server.abort();
-    if matches!(backend.as_str(), "sqlite" | "postgres") {
+    {
         assert!(
             dml_under_lux_275_threshold,
-            "LUX-275 backend batching should reduce scan DML from the 209-statement baseline; backend={backend}, observed {dml_statement_count} including {local_metadata_outbox_dml_count} local metadata outbox statements and {scan_index_dml_count} scan-index statements"
+            "LUX-275 backend batching should reduce scan DML from the 209-statement baseline; backend=sqlite, observed {dml_statement_count} including {local_metadata_outbox_dml_count} local metadata outbox statements and {scan_index_dml_count} scan-index statements"
         );
     }
     Ok(())
@@ -3248,55 +3060,19 @@ async fn lux_304_progressive_poster_worker_benchmark() -> Result<(), Box<dyn std
         fs::write(poster_path, METADATA_BENCHMARK_PNG)?;
     }
 
-    let backend = env::var("LUX_PERF_BACKEND").unwrap_or_else(|_| "sqlite".to_owned());
-    let database_configuration = match backend.as_str() {
-        "sqlite" => DatabaseConfiguration::Sqlite,
-        "postgres" => {
-            let database = match env::var("POSTGRES_TEST_DATABASE") {
-                Ok(database)
-                    if !database.is_empty()
-                        && !matches!(database.as_str(), "postgres" | "template0" | "template1") =>
-                {
-                    database
-                }
-                _ => {
-                    return Err(
-                        "POSTGRES_TEST_DATABASE must name a disposable non-system database".into(),
-                    );
-                }
-            };
-            DatabaseConfiguration::Postgres(PostgresConnection {
-                host: env::var("POSTGRES_TEST_HOST").unwrap_or_else(|_| "127.0.0.1".to_owned()),
-                port: env::var("POSTGRES_TEST_PORT")
-                    .unwrap_or_else(|_| "55432".to_owned())
-                    .parse()?,
-                database,
-                username: env::var("POSTGRES_TEST_USER").unwrap_or_else(|_| "lux".to_owned()),
-                password: env::var("POSTGRES_TEST_PASSWORD")
-                    .unwrap_or_else(|_| "lux-test-password".to_owned()),
-                ssl_mode: "disable".to_owned(),
-            })
-        }
-        unsupported => {
-            return Err(format!(
-                "unsupported LUX_PERF_BACKEND {unsupported:?}; expected sqlite or postgres"
-            )
-            .into());
-        }
-    };
     let temp_dir = tempfile::tempdir()?;
     let config = Config {
         http_addr: "127.0.0.1:8097".parse()?,
         config_dir: temp_dir.path().join("config"),
     };
-    let database = Database::connect_with_configuration(&config, &database_configuration).await?;
+    let database = Database::connect(&config).await?;
     let setup = SetupService::new(database.clone())?;
     setup
         .complete("Admin", "Admin", "performance-only password")
         .await?;
-    let job_id_placeholder = if backend == "postgres" { "$1" } else { "?" };
-    let library_id_placeholder = if backend == "postgres" { "$1" } else { "?" };
-    let queue_library_id_placeholder = if backend == "postgres" { "$2" } else { "?" };
+    let job_id_placeholder = "?";
+    let library_id_placeholder = "?";
+    let queue_library_id_placeholder = "?";
     let libraries = LibraryService::new(database.clone());
     let library = libraries
         .create_library("LUX-304 Progressive Posters", LibraryKind::Movie, false)
@@ -3599,7 +3375,7 @@ async fn lux_304_progressive_poster_worker_benchmark() -> Result<(), Box<dyn std
             "commit": luxd::COMMIT,
             "posterQueueMode": env::var("LUX_PERF_POSTER_QUEUE_MODE").unwrap_or_else(|_| "detached_batches".into()),
             "architecture": std::env::consts::ARCH,
-            "databaseBackend": backend,
+            "databaseBackend": "sqlite",
             "fileCount": file_count,
             "directoryCount": directory_count,
             "scanJobCompletionMs": scan_job_completion_ms,
@@ -4162,8 +3938,6 @@ fn timeval_micros(seconds: libc::time_t, microseconds: libc::suseconds_t) -> Opt
 #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
 #[ignore = "run with scripts/run-metadata-performance.sh for the LUX-531 concurrency sweep"]
 async fn lux_531_metadata_concurrency_benchmark() -> Result<(), Box<dyn std::error::Error>> {
-    let backend = env::var("LUX_PERF_BACKEND").unwrap_or_else(|_| "sqlite".to_owned());
-    let database_configuration = metadata_benchmark_database_configuration(&backend)?;
     let provider_delay_ms = env::var("LUX_METADATA_BENCHMARK_PROVIDER_DELAY_MS")
         .unwrap_or_else(|_| "100".to_owned())
         .parse::<u64>()?;
@@ -4177,7 +3951,7 @@ async fn lux_531_metadata_concurrency_benchmark() -> Result<(), Box<dyn std::err
         http_addr: "127.0.0.1:8097".parse()?,
         config_dir: temp_dir.path().join("config"),
     };
-    let database = Database::connect_with_configuration(&config, &database_configuration).await?;
+    let database = Database::connect(&config).await?;
     let libraries = LibraryService::new(database.clone());
     let selection = MetadataSelectionService::with_config_dir(
         database.clone(),
@@ -4345,7 +4119,7 @@ async fn lux_531_metadata_concurrency_benchmark() -> Result<(), Box<dyn std::err
             "rustcVersion": env::var("LUX_METADATA_BENCHMARK_RUSTC_VERSION").ok(),
             "architecture": std::env::consts::ARCH,
             "operatingSystem": std::env::consts::OS,
-            "databaseBackend": backend,
+            "databaseBackend": "sqlite",
             "fixture": {
                 "itemCountPerLevel": METADATA_CONCURRENCY_BENCHMARK_ITEMS,
                 "libraryKind": "MOVIE",
@@ -4356,45 +4130,6 @@ async fn lux_531_metadata_concurrency_benchmark() -> Result<(), Box<dyn std::err
         }))?
     );
     Ok(())
-}
-
-#[cfg(feature = "performance-benchmarks")]
-fn metadata_benchmark_database_configuration(
-    backend: &str,
-) -> Result<DatabaseConfiguration, Box<dyn std::error::Error>> {
-    match backend {
-        "sqlite" => Ok(DatabaseConfiguration::Sqlite),
-        "postgres" => {
-            let database = match env::var("POSTGRES_TEST_DATABASE") {
-                Ok(database)
-                    if !database.is_empty()
-                        && !matches!(database.as_str(), "postgres" | "template0" | "template1") =>
-                {
-                    database
-                }
-                _ => {
-                    return Err(
-                        "POSTGRES_TEST_DATABASE must name a disposable non-system database".into(),
-                    );
-                }
-            };
-            Ok(DatabaseConfiguration::Postgres(PostgresConnection {
-                host: env::var("POSTGRES_TEST_HOST").unwrap_or_else(|_| "127.0.0.1".to_owned()),
-                port: env::var("POSTGRES_TEST_PORT")
-                    .unwrap_or_else(|_| "55432".to_owned())
-                    .parse()?,
-                database,
-                username: env::var("POSTGRES_TEST_USER").unwrap_or_else(|_| "lux".to_owned()),
-                password: env::var("POSTGRES_TEST_PASSWORD")
-                    .unwrap_or_else(|_| "lux-test-password".to_owned()),
-                ssl_mode: "disable".to_owned(),
-            }))
-        }
-        unsupported => Err(format!(
-            "unsupported LUX_PERF_BACKEND {unsupported:?}; expected sqlite or postgres"
-        )
-        .into()),
-    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

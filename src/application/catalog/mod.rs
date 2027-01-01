@@ -840,7 +840,7 @@ pub fn normalize_search_like_query(value: &str) -> Option<String> {
     if value.is_empty() {
         return None;
     }
-    // The SQL side declares `ESCAPE '!'`, which is portable across SQLite and PostgreSQL
+    // The SQL side declares `ESCAPE '!'`, which is portable across SQLite
     // (a backslash is a plain character in SQLite LIKE).
     let escaped = value
         .replace('!', "!!")

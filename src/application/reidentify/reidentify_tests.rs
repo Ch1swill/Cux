@@ -21,15 +21,16 @@ mod tests {
         MetadataCandidatePage, MetadataCandidateView, MetadataConcurrencySettingSource,
         MetadataFillMissingDispatcher, MetadataFillMissingDispatchers,
         MetadataFillMissingPendingJobs, MetadataJobOwners, MetadataRefreshMode,
-        MetadataRequestPlan, acquire_metadata_worker_permit_or_cancel, best_automatic_candidate,
+        MetadataRequestPlan, SQLITE_METADATA_DEFAULT_CONCURRENCY,
+        acquire_metadata_worker_permit_or_cancel, best_automatic_candidate,
         candidate_count_for_page, deduplicate_item_ids_preserving_first_occurrence,
         dispatch_panic_outcome, metadata_fill_missing_configured_worker_limit,
         metadata_fill_missing_global_permits, metadata_fill_missing_worker_limit_from_setting,
         metadata_global_permits, metadata_reidentify_issue_diagnostic,
         metadata_request_plan_is_complete, metadata_worker_concurrency,
-        metadata_worker_configured_concurrency, metadata_worker_default_concurrency,
-        parse_metadata_fill_missing_concurrency, reserve_fill_missing_queue_capacity,
-        run_fill_missing_dispatcher_loop, signal_automatic_fill_missing_queue,
+        metadata_worker_configured_concurrency, parse_metadata_fill_missing_concurrency,
+        reserve_fill_missing_queue_capacity, run_fill_missing_dispatcher_loop,
+        signal_automatic_fill_missing_queue,
     };
     use crate::{
         application::{
@@ -2107,35 +2108,28 @@ mod tests {
     }
 
     #[test]
-    fn metadata_worker_defaults_are_four_for_both_backends() {
-        assert_eq!(metadata_worker_default_concurrency(false), 4);
-        assert_eq!(metadata_worker_default_concurrency(true), 4);
+    fn metadata_worker_defaults_are_four_for_sqlite() {
+        assert_eq!(SQLITE_METADATA_DEFAULT_CONCURRENCY, 4);
     }
 
     #[test]
-    fn metadata_worker_mode_limits_preserve_other_backend_defaults() {
+    fn metadata_worker_mode_limits_preserve_sqlite_defaults() {
         let fill_missing_limit = metadata_fill_missing_configured_worker_limit();
-        for supports_concurrent_writers in [false, true] {
-            for mode in [
-                MetadataRefreshMode::Reidentify,
-                MetadataRefreshMode::FillMissing,
-                MetadataRefreshMode::FullRefresh,
-            ] {
-                let expected = if matches!(mode, MetadataRefreshMode::FillMissing) {
-                    fill_missing_limit
-                } else {
-                    metadata_worker_default_concurrency(supports_concurrent_writers)
-                };
-                assert_eq!(
-                    metadata_worker_configured_concurrency(
-                        supports_concurrent_writers,
-                        mode,
-                        fill_missing_limit
-                    ),
-                    expected,
-                    "unexpected default for concurrent_writers={supports_concurrent_writers} in {mode:?} mode"
-                );
-            }
+        for mode in [
+            MetadataRefreshMode::Reidentify,
+            MetadataRefreshMode::FillMissing,
+            MetadataRefreshMode::FullRefresh,
+        ] {
+            let expected = if matches!(mode, MetadataRefreshMode::FillMissing) {
+                fill_missing_limit
+            } else {
+                SQLITE_METADATA_DEFAULT_CONCURRENCY
+            };
+            assert_eq!(
+                metadata_worker_configured_concurrency(mode, fill_missing_limit),
+                expected,
+                "unexpected default in {mode:?} mode"
+            );
         }
         assert_eq!(METADATA_FILL_MISSING_DEFAULT_WORKER_LIMIT, 4);
         assert_eq!(METADATA_FILL_MISSING_MAX_WORKER_LIMIT, 12);

@@ -488,8 +488,6 @@ impl Database {
         &self,
         manifest_id: &str,
     ) -> Result<(), StorageError> {
-        // COUNT keeps the probe backend-neutral: SQLite returns INTEGER for
-        // EXISTS while PostgreSQL returns BOOLEAN.
         let link_observations: i64 = self
             .query_scalar(
                 "SELECT COUNT(*) FROM scan_manifest_entries
@@ -529,8 +527,7 @@ impl Database {
         if origins.is_empty() {
             return Ok(0);
         }
-        // Deduplicate identical `(device, inode, relative_path)` keys keeping the last
-        // `resolved_path` so PostgreSQL `UPDATE ... FROM` matches each target row at most once.
+        // Deduplicate records by key before the batch write. The last value wins.
         let mut deduped: Vec<(i64, i64, &str, &str)> = Vec::with_capacity(origins.len());
         let mut seen: HashMap<(i64, i64, &str), usize> = HashMap::with_capacity(origins.len());
         for (device, inode, relative_path, resolved_path) in origins {

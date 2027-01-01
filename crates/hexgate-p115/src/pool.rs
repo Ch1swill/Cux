@@ -23,7 +23,9 @@ use tokio::sync::broadcast;
 use url::Url;
 
 use crate::coplay::{CoPlayManager, DEFAULT_COPLAY_COPY_DIR};
-use crate::debug::{Debug115Event, is_debug_115_enabled, list_debug_115_events, record_debug_115_event};
+use crate::debug::{
+    Debug115Event, is_debug_115_enabled, list_debug_115_events, record_debug_115_event,
+};
 use crate::driver::Driver115;
 use crate::guest_cleanup::{GuestCleanupPollTracker, GuestFileLedger};
 use crate::instant_transfer::{
@@ -760,7 +762,11 @@ fn find_preferred_entry(
         .iter()
         .find(|e| !e.is_guest && e.is_available(now) && predicate(e))
         .or_else(|| entries.iter().find(|e| !e.is_guest && predicate(e)))
-        .or_else(|| entries.iter().find(|e| e.is_guest && e.is_available(now) && predicate(e)))
+        .or_else(|| {
+            entries
+                .iter()
+                .find(|e| e.is_guest && e.is_available(now) && predicate(e))
+        })
         .or_else(|| entries.iter().find(|e| e.is_guest && predicate(e)))
 }
 
@@ -804,9 +810,7 @@ impl PoolHookTarget {
             let other_available_mains = entries
                 .iter()
                 .filter(|e| {
-                    !e.is_guest
-                        && !e.name.eq_ignore_ascii_case(&target.name)
-                        && e.is_available(now)
+                    !e.is_guest && !e.name.eq_ignore_ascii_case(&target.name) && e.is_available(now)
                 })
                 .count();
             if other_available_mains == 0 {
@@ -1700,11 +1704,9 @@ impl Pool115 {
         if target.is_guest {
             return true;
         }
-        entries
-            .iter()
-            .any(|e| {
-                !e.is_guest && !e.name.eq_ignore_ascii_case(&target.name) && e.is_available(now)
-            })
+        entries.iter().any(|e| {
+            !e.is_guest && !e.name.eq_ignore_ascii_case(&target.name) && e.is_available(now)
+        })
     }
 
     /// Auto-disable a failing account while strictly protecting the last available main account.
@@ -1724,7 +1726,9 @@ impl Pool115 {
     pub fn try_disable_account_admin(&self, account_name: &str, reason: &str) -> Result<()> {
         let acct = account_name.trim();
         if acct.is_empty() {
-            return Err(HexError::InvalidInput("account_name cannot be empty".into()));
+            return Err(HexError::InvalidInput(
+                "account_name cannot be empty".into(),
+            ));
         }
         let _guard = self.disable_lock.lock();
         let entries = self.entries.read();
@@ -1743,9 +1747,7 @@ impl Pool115 {
             let other_available_mains = entries
                 .iter()
                 .filter(|e| {
-                    !e.is_guest
-                        && !e.name.eq_ignore_ascii_case(&target.name)
-                        && e.is_available(now)
+                    !e.is_guest && !e.name.eq_ignore_ascii_case(&target.name) && e.is_available(now)
                 })
                 .count();
             if other_available_mains == 0 {
@@ -1826,9 +1828,7 @@ impl Pool115 {
         let entries = self.entries.read().clone();
         let matched_key = entries
             .iter()
-            .find(|e| {
-                e.name.eq_ignore_ascii_case(acct) || e.account_key.eq_ignore_ascii_case(acct)
-            })
+            .find(|e| e.name.eq_ignore_ascii_case(acct) || e.account_key.eq_ignore_ascii_case(acct))
             .map(|e| e.account_key.clone());
 
         let mut updated = false;
@@ -1909,7 +1909,10 @@ impl Pool115 {
         let now = Instant::now();
         let mut seen_keys = HashSet::new();
         let mut refreshed = 0usize;
-        for entry in entries.into_iter().filter(|e| e.is_guest && e.is_available(now)) {
+        for entry in entries
+            .into_iter()
+            .filter(|e| e.is_guest && e.is_available(now))
+        {
             let dedupe_key = if !entry.account_key.is_empty() {
                 entry.account_key.clone()
             } else {
@@ -1984,7 +1987,10 @@ impl Pool115 {
             .url_cache
             .iter()
             .filter(|e| {
-                e.value().resolution.pick_code.eq_ignore_ascii_case(clean_pc)
+                e.value()
+                    .resolution
+                    .pick_code
+                    .eq_ignore_ascii_case(clean_pc)
                     || key_matches_pickcode(e.key(), clean_pc)
             })
             .map(|e| e.key().clone())
@@ -2001,7 +2007,10 @@ impl Pool115 {
             .last_issued_urls
             .iter()
             .filter(|e| {
-                e.value().resolution.pick_code.eq_ignore_ascii_case(clean_pc)
+                e.value()
+                    .resolution
+                    .pick_code
+                    .eq_ignore_ascii_case(clean_pc)
                     || key_matches_pickcode(e.key(), clean_pc)
             })
             .map(|e| e.key().clone())
@@ -2324,9 +2333,8 @@ impl Pool115 {
             self.insert_sticky_binding(guest_sticky_key, t3b_ready[0].name.clone(), sticky_ttl);
         }
 
-        let mut out = Vec::with_capacity(
-            t1_ready.len() + t2_ready.len() + t3a_ready.len() + t3b_ready.len(),
-        );
+        let mut out =
+            Vec::with_capacity(t1_ready.len() + t2_ready.len() + t3a_ready.len() + t3b_ready.len());
         let mut seen = HashSet::new();
         let mut primary_tier = None;
 
@@ -2756,10 +2764,8 @@ impl Pool115 {
                     if !existing.pick_code.is_empty() {
                         effective_pick_code = existing.pick_code;
                         if existing.slot > 0 {
-                            coplay_trace = Some(format!(
-                                "pool:{}:coplay-slot{}",
-                                entry.name, existing.slot
-                            ));
+                            coplay_trace =
+                                Some(format!("pool:{}:coplay-slot{}", entry.name, existing.slot));
                         }
                     }
                 } else if let Ok(session) = self
@@ -2784,10 +2790,8 @@ impl Pool115 {
                 {
                     effective_pick_code = session.pick_code;
                     if session.slot > 0 {
-                        coplay_trace = Some(format!(
-                            "pool:{}:coplay-slot{}",
-                            entry.name, session.slot
-                        ));
+                        coplay_trace =
+                            Some(format!("pool:{}:coplay-slot{}", entry.name, session.slot));
                     }
                 }
             }
@@ -2851,10 +2855,9 @@ impl Pool115 {
                 // Stale-While-Revalidate: within final ~15% TTL window, return cached URL
                 // immediately while spawning a singleflight-deduplicated background refresh.
                 if should_swr {
-                    let cooled_down = self
-                        .swr_last_triggered
-                        .get(&cache_key)
-                        .is_none_or(|t| now_inst.saturating_duration_since(*t.value()) >= SWR_COOLDOWN_INTERVAL);
+                    let cooled_down = self.swr_last_triggered.get(&cache_key).is_none_or(|t| {
+                        now_inst.saturating_duration_since(*t.value()) >= SWR_COOLDOWN_INTERVAL
+                    });
                     if cooled_down && !self.inflight.contains_key(&cache_key) {
                         self.swr_last_triggered.insert(cache_key.clone(), now_inst);
                         self.spawn_singleflight_resolve(
@@ -2917,7 +2920,9 @@ impl Pool115 {
                     return Err(err);
                 }
                 Err(_) => {
-                    last_err = Some(HexError::Other("115 singleflight leader channel closed".into()));
+                    last_err = Some(HexError::Other(
+                        "115 singleflight leader channel closed".into(),
+                    ));
                 }
             }
         }
@@ -2998,9 +3003,7 @@ impl Pool115 {
                                     tokio::time::timeout(
                                         SINGLEFLIGHT_TIMEOUT,
                                         entry_clone.driver.resolve_download_with_priority(
-                                            &eff_pc,
-                                            &ua_clone,
-                                            priority,
+                                            &eff_pc, &ua_clone, priority,
                                         ),
                                     )
                                     .await,
@@ -3011,9 +3014,7 @@ impl Pool115 {
                                 tokio::time::timeout(
                                     SINGLEFLIGHT_TIMEOUT,
                                     entry_clone.driver.resolve_download_with_priority(
-                                        &eff_pc,
-                                        &ua_clone,
-                                        priority,
+                                        &eff_pc, &ua_clone, priority,
                                     ),
                                 )
                                 .await,
@@ -3024,11 +3025,9 @@ impl Pool115 {
                         (
                             tokio::time::timeout(
                                 SINGLEFLIGHT_TIMEOUT,
-                                entry_clone.driver.resolve_download_with_priority(
-                                    &eff_pc,
-                                    &ua_clone,
-                                    priority,
-                                ),
+                                entry_clone
+                                    .driver
+                                    .resolve_download_with_priority(&eff_pc, &ua_clone, priority),
                             )
                             .await,
                             false,
@@ -3038,12 +3037,9 @@ impl Pool115 {
                         Ok(Ok(info)) => {
                             let now_inst = Instant::now();
                             let unchanged = force_refresh
-                                && previous_url
-                                    .as_deref()
-                                    .is_some_and(|prev| prev == info.url);
-                            let previously_stale_same_url = last_issued_urls
-                                .get(&cache_key_clone)
-                                .is_some_and(|rec| {
+                                && previous_url.as_deref().is_some_and(|prev| prev == info.url);
+                            let previously_stale_same_url =
+                                last_issued_urls.get(&cache_key_clone).is_some_and(|rec| {
                                     rec.url == info.url
                                         && rec.stale_until.is_some_and(|st| now_inst < st)
                                 });
@@ -3139,8 +3135,7 @@ impl Pool115 {
                                     err.to_string(),
                                 ));
                             }
-                            let failover_eligible =
-                                err.is_rate_limited_or_risk() || err.is_auth();
+                            let failover_eligible = err.is_rate_limited_or_risk() || err.is_auth();
                             let not_found = matches!(err, HexError::NotFound(_));
                             let _ = tx.send(Err(InflightErr {
                                 message: err.to_string(),
@@ -3247,9 +3242,7 @@ impl Pool115 {
                         Ok(Ok(info)) => {
                             let now_inst = Instant::now();
                             let unchanged = force_refresh
-                                && previous_url
-                                    .as_deref()
-                                    .is_some_and(|prev| prev == info.url);
+                                && previous_url.as_deref().is_some_and(|prev| prev == info.url);
                             let base_ttl = compute_safe_cache_ttl(&info.url, default_cache_ttl);
                             let ttl = if unchanged {
                                 protect_ttl.max(Duration::from_secs(1)).min(base_ttl)
@@ -3668,11 +3661,7 @@ impl InstantTransferAdapter for PoolTransferAdapter<'_> {
         let id = driver.ensure_dir_path(dir_path).await?;
         Ok(VfsFile {
             id,
-            name: dir_path
-                .rsplit('/')
-                .next()
-                .unwrap_or(dir_path)
-                .to_owned(),
+            name: dir_path.rsplit('/').next().unwrap_or(dir_path).to_owned(),
             path: dir_path.to_owned(),
             is_dir: true,
             ..Default::default()
@@ -3736,12 +3725,9 @@ impl InstantTransferAdapter for PoolTransferAdapter<'_> {
         source_pick_code: &str,
         range_spec: &str,
     ) -> Result<String> {
-        let driver = self
-            .pool
-            .driver_by_name(source_account)
-            .ok_or_else(|| {
-                HexError::NotFound(format!("115 source account not found: {source_account}"))
-            })?;
+        let driver = self.pool.driver_by_name(source_account).ok_or_else(|| {
+            HexError::NotFound(format!("115 source account not found: {source_account}"))
+        })?;
         let dl_cache_key = format!("{source_account}|{source_pick_code}");
         let info = if let Some(cached) = self
             .pool
@@ -4123,7 +4109,10 @@ mod tests {
             client_ip: "u-alice".into(),
             ..Default::default()
         });
-        assert_eq!(ip_spoof.decision, PlaybackRouteDecision::GuestTier3SharedPool);
+        assert_eq!(
+            ip_spoof.decision,
+            PlaybackRouteDecision::GuestTier3SharedPool
+        );
         assert!(
             !ip_spoof
                 .guest_candidates
@@ -4167,7 +4156,10 @@ mod tests {
             ..Default::default()
         };
         let t3_first = pool.plan_playback_route(&t3_ctx);
-        assert_eq!(t3_first.decision, PlaybackRouteDecision::GuestTier3SharedPool);
+        assert_eq!(
+            t3_first.decision,
+            PlaybackRouteDecision::GuestTier3SharedPool
+        );
         let sticky_guest = t3_first.guest_candidates[0].name.clone();
         // Same Emby user from a DIFFERENT IP stays stuck to the same guest!
         let t3_second = pool.plan_playback_route(&PlaybackRouteContext {
@@ -4286,16 +4278,27 @@ mod tests {
         // Disabling the LAST available main MUST be refused (both auto & admin)!
         assert!(!pool.can_disable_main_account("main-2"));
         assert!(!pool.auto_disable_account("main-2", "990001", None));
-        assert!(pool.try_disable_account_admin("main-2", "admin stop").is_err());
+        assert!(
+            pool.try_disable_account_admin("main-2", "admin stop")
+                .is_err()
+        );
         assert_eq!(pool.count_available_main_accounts(), 1);
 
         // Re-enabling main-1 allows disabling main-2 via admin
         assert!(pool.enable_account("main-1"));
-        assert!(pool.try_disable_account_admin("main-2", "maintenance").is_ok());
+        assert!(
+            pool.try_disable_account_admin("main-2", "maintenance")
+                .is_ok()
+        );
         assert_eq!(pool.count_available_main_accounts(), 1);
 
         let snap = pool.debug_snapshot();
-        assert!(snap["routing_stats"]["last_main_protection_hits"].as_u64().unwrap() >= 2);
+        assert!(
+            snap["routing_stats"]["last_main_protection_hits"]
+                .as_u64()
+                .unwrap()
+                >= 2
+        );
     }
 
     #[test]
@@ -4503,15 +4506,30 @@ mod tests {
 
         pool.url_cache.insert(
             k1.clone(),
-            make_entry("main-1", "abc123", "Infuse/8.0", now + Duration::from_secs(600)),
+            make_entry(
+                "main-1",
+                "abc123",
+                "Infuse/8.0",
+                now + Duration::from_secs(600),
+            ),
         );
         pool.url_cache.insert(
             k2.clone(),
-            make_entry("main-1", "abc123", "VLC/3.0", now + Duration::from_secs(600)),
+            make_entry(
+                "main-1",
+                "abc123",
+                "VLC/3.0",
+                now + Duration::from_secs(600),
+            ),
         );
         pool.url_cache.insert(
             k3.clone(),
-            make_entry("main-1", "abc1234", "Infuse/8.0", now + Duration::from_secs(600)),
+            make_entry(
+                "main-1",
+                "abc1234",
+                "Infuse/8.0",
+                now + Duration::from_secs(600),
+            ),
         );
         pool.url_cache.insert(
             k_expired,
@@ -4546,7 +4564,12 @@ mod tests {
         // Clear all
         pool.url_cache.insert(
             k1,
-            make_entry("main-1", "abc123", "Infuse/8.0", now + Duration::from_secs(600)),
+            make_entry(
+                "main-1",
+                "abc123",
+                "Infuse/8.0",
+                now + Duration::from_secs(600),
+            ),
         );
         let cleared = pool.clear_direct_cache();
         assert!(cleared >= 1);
@@ -4732,7 +4755,11 @@ mod tests {
         assert_eq!(ctx_multi.group_ids(), vec!["g-pub-1", "g-bound-2"]);
         let plan = pool.plan_playback_route(&ctx_multi);
         assert_eq!(plan.decision, PlaybackRouteDecision::GuestTier2GroupBound);
-        let names: Vec<&str> = plan.guest_candidates.iter().map(|g| g.name.as_str()).collect();
+        let names: Vec<&str> = plan
+            .guest_candidates
+            .iter()
+            .map(|g| g.name.as_str())
+            .collect();
         assert_eq!(names, vec!["guest-g2", "guest-g1"]);
 
         // Multi-group conflict (Go `redir302_config.go` parity):
@@ -4743,15 +4770,10 @@ mod tests {
             client_ip: "10.0.1.2".into(),
             ..Default::default()
         };
-        let plan_conflict = pool.plan_playback_route_with_groups(
-            &ctx_conflict,
-            &["g-strict".to_owned()],
-        );
+        let plan_conflict =
+            pool.plan_playback_route_with_groups(&ctx_conflict, &["g-strict".to_owned()]);
         assert!(!plan_conflict.strict_no_main);
-        assert_eq!(
-            plan_conflict.decision,
-            PlaybackRouteDecision::FallbackMain
-        );
+        assert_eq!(plan_conflict.decision, PlaybackRouteDecision::FallbackMain);
 
         // Single strict group without any `fallback_main` group still enforces `strict_no_main`!
         let ctx_only_strict = PlaybackRouteContext {
@@ -4777,10 +4799,8 @@ mod tests {
             pool.plan_playback_route(&ctx_direct).decision,
             PlaybackRouteDecision::DirectMainWhitelist
         );
-        let plan_direct_strict = pool.plan_playback_route_with_groups(
-            &ctx_direct,
-            &["g-strict".to_owned()],
-        );
+        let plan_direct_strict =
+            pool.plan_playback_route_with_groups(&ctx_direct, &["g-strict".to_owned()]);
         assert_eq!(
             plan_direct_strict.decision,
             PlaybackRouteDecision::DirectMainWhitelist
@@ -4792,22 +4812,38 @@ mod tests {
         let base = Instant::now();
         let exp = base + Duration::from_secs(100);
         // 80s remaining (80%) -> not in SWR window
-        assert!(!is_within_swr_window(base, exp, base + Duration::from_secs(20)));
+        assert!(!is_within_swr_window(
+            base,
+            exp,
+            base + Duration::from_secs(20)
+        ));
         // 16s remaining (16%) -> not in SWR window
-        assert!(!is_within_swr_window(base, exp, base + Duration::from_secs(84)));
+        assert!(!is_within_swr_window(
+            base,
+            exp,
+            base + Duration::from_secs(84)
+        ));
         // 15s remaining (15%) -> within SWR window!
-        assert!(is_within_swr_window(base, exp, base + Duration::from_secs(85)));
+        assert!(is_within_swr_window(
+            base,
+            exp,
+            base + Duration::from_secs(85)
+        ));
         // 1s remaining (1%) -> within SWR window!
-        assert!(is_within_swr_window(base, exp, base + Duration::from_secs(99)));
+        assert!(is_within_swr_window(
+            base,
+            exp,
+            base + Duration::from_secs(99)
+        ));
         // Already expired -> false (must refresh synchronously)
         assert!(!is_within_swr_window(base, exp, exp));
     }
 
     #[tokio::test]
     async fn last_issued_5s_protection_and_swr_background_refresh_singleflight() {
-        use axum::{Form, Json, Router, routing::post};
         use crate::crypto::m115;
         use crate::sdk::ApiEndpoints;
+        use axum::{Form, Json, Router, routing::post};
 
         let upstream_calls = Arc::new(AtomicUsize::new(0));
         let calls_c = upstream_calls.clone();
@@ -5019,7 +5055,9 @@ mod tests {
 
         // 1. Exact slot name & canonical prefixes
         assert_eq!(
-            pool.driver_by_name("张三 115 Android").unwrap().account_name(),
+            pool.driver_by_name("张三 115 Android")
+                .unwrap()
+                .account_name(),
             "张三 115 Android"
         );
         assert_eq!(
@@ -5087,7 +5125,8 @@ mod tests {
             Some("12345")
         );
         assert_eq!(
-            pool.resolve_uid_by_account_ref("cookie:uid:12345").as_deref(),
+            pool.resolve_uid_by_account_ref("cookie:uid:12345")
+                .as_deref(),
             Some("12345")
         );
         assert_eq!(

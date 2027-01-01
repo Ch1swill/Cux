@@ -2,12 +2,12 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use hexgate_core::{
-    normalize_cloud_path, CategoryPolicyConfig, CategoryRuleConfig, HexError, OrganizerTaskConfig,
-    Result,
+    CategoryPolicyConfig, CategoryRuleConfig, HexError, OrganizerTaskConfig, Result,
+    normalize_cloud_path,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::parser::{should_archive_to_extras, MediaKind, ParsedMedia};
+use crate::parser::{MediaKind, ParsedMedia, should_archive_to_extras};
 use crate::tmdb::TmdbMatch;
 
 /// Go-compatible default movie template.
@@ -588,7 +588,9 @@ fn cleanup_segment_delimiters(input: &str) -> String {
     loop {
         let before = s.clone();
         // Strip empty brackets / parens (including whitespace-only interiors)
-        for empty in ["()", "( )", "[]", "[ ]", "【】", "【 】", "（）", "（ ）", "{}"] {
+        for empty in [
+            "()", "( )", "[]", "[ ]", "【】", "【 】", "（）", "（ ）", "{}",
+        ] {
             s = s.replace(empty, " ");
         }
         // Collapse whitespace
@@ -623,8 +625,7 @@ pub fn resolve_task_target_path(
     file_name: &str,
 ) -> Result<TargetPathPlan> {
     let is_tv = media_type.eq_ignore_ascii_case("tv")
-        || (media_type.is_empty()
-            && matches!(parsed.kind, Some(MediaKind::Tv | MediaKind::Anime)));
+        || (media_type.is_empty() && matches!(parsed.kind, Some(MediaKind::Tv | MediaKind::Anime)));
 
     let dest_root = if is_tv {
         task.tv_dest_path.trim()
@@ -647,7 +648,9 @@ pub fn resolve_task_target_path(
     let year = tmdb.and_then(|t| t.year).or(parsed.year);
     let base_name = movie_base_name(title, year);
     if base_name.is_empty() {
-        return Err(HexError::InvalidInput("cannot format empty media title".into()));
+        return Err(HexError::InvalidInput(
+            "cannot format empty media title".into(),
+        ));
     }
 
     let category = match_category(tmdb, policy).unwrap_or_default();
@@ -662,7 +665,8 @@ pub fn resolve_task_target_path(
         let show_dir = format!("{}/{base_name}", category_root.trim_end_matches('/'));
         if should_archive_to_extras(parsed, file_name) {
             let dir = format!("{show_dir}/extras");
-            let name = format_extra_filename_with_fields(title, parsed, &ext, &task.tv_naming_fields);
+            let name =
+                format_extra_filename_with_fields(title, parsed, &ext, &task.tv_naming_fields);
             (dir, name, true)
         } else {
             let s = parsed.season.unwrap_or(1);
@@ -708,7 +712,10 @@ mod tests {
     #[test]
     fn sanitize_matches_go_safe115_name() {
         assert_eq!(sanitize_filename("Dune: Part Two"), "Dune - Part Two");
-        assert_eq!(sanitize_filename("Spider-Man: \"Home\""), "Spider-Man - 'Home'");
+        assert_eq!(
+            sanitize_filename("Spider-Man: \"Home\""),
+            "Spider-Man - 'Home'"
+        );
         assert_eq!(sanitize_filename("A/B\\C*D?E<F>G|H"), "A B C D E F G H");
     }
 
@@ -823,7 +830,10 @@ mod tests {
         .collect();
         let formatted = format_episode_filename_with_fields("人生切割术", &p, ".mkv", &fields);
         assert!(formatted.contains("DDP 5.1"), "got: {formatted}");
-        assert!(!formatted.contains("DDP 5.1 - 5.1"), "channels should not duplicate: {formatted}");
+        assert!(
+            !formatted.contains("DDP 5.1 - 5.1"),
+            "channels should not duplicate: {formatted}"
+        );
         assert!(formatted.contains("10-bit") && formatted.contains("60fps"));
     }
 

@@ -382,7 +382,7 @@ impl Database {
     /// replacement job which then fails (`FAILED`) must not be retried on every startup, so an older
     /// cancelled row may not speak for the library any more. `(created_at, id)` is the creation
     /// order: the ids are UUIDv7 and compare correctly as text, and the tuple comparison keeps the
-    /// query portable between SQLite and PostgreSQL.
+    /// query portable between SQLite.
     /// How many `RECONCILE_LIBRARY` scans of the library a shutdown interrupted.
     ///
     /// The first-scan recovery uses it as a retry budget: a scan that keeps killing the process

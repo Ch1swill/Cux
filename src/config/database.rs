@@ -5,138 +5,28 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use tokio::fs;
-use url::Url;
 use uuid::Uuid;
 
 use super::Config;
 
 const DATABASE_CONFIG_FILE: &str = "database.json";
 const DATABASE_SELECTION_MARKER_FILE: &str = ".database-selection-required";
-const POSTGRES_STATEMENT_CACHE_CAPACITY: usize = 512;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum DatabaseBackend {
     Sqlite,
-    Postgres,
 }
 
-#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "backend", rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum DatabaseConfiguration {
     Sqlite,
-    Postgres(PostgresConnection),
-}
-
-#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PostgresConnection {
-    pub host: String,
-    pub port: u16,
-    pub database: String,
-    pub username: String,
-    pub password: String,
-    pub ssl_mode: String,
-}
-
-impl fmt::Debug for DatabaseConfiguration {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Sqlite => formatter.write_str("DatabaseConfiguration::Sqlite"),
-            Self::Postgres(connection) => formatter
-                .debug_tuple("DatabaseConfiguration::Postgres")
-                .field(&connection.redacted())
-                .finish(),
-        }
-    }
-}
-
-impl fmt::Debug for PostgresConnection {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.redacted().fmt(formatter)
-    }
-}
-
-impl PostgresConnection {
-    fn redacted(&self) -> RedactedPostgresConnection<'_> {
-        RedactedPostgresConnection { connection: self }
-    }
-}
-
-struct RedactedPostgresConnection<'a> {
-    connection: &'a PostgresConnection,
-}
-
-impl fmt::Debug for RedactedPostgresConnection<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("PostgresConnection")
-            .field("host", &self.connection.host)
-            .field("port", &self.connection.port)
-            .field("database", &self.connection.database)
-            .field("username", &self.connection.username)
-            .field("password", &"[REDACTED]")
-            .field("ssl_mode", &self.connection.ssl_mode)
-            .finish()
-    }
 }
 
 impl DatabaseConfiguration {
     pub fn backend(&self) -> DatabaseBackend {
-        match self {
-            Self::Sqlite => DatabaseBackend::Sqlite,
-            Self::Postgres(_) => DatabaseBackend::Postgres,
-        }
-    }
-
-    pub fn validate(&self) -> Result<(), DatabaseConfigurationError> {
-        let Self::Postgres(connection) = self else {
-            return Ok(());
-        };
-
-        validate_text("PostgreSQL host", &connection.host, 255)?;
-        validate_identifier("PostgreSQL database", &connection.database)?;
-        validate_identifier("PostgreSQL username", &connection.username)?;
-        if connection.port == 0 {
-            return Err(DatabaseConfigurationError::Invalid(
-                "PostgreSQL 端口无效".to_owned(),
-            ));
-        }
-        if !matches!(
-            connection.ssl_mode.as_str(),
-            "disable" | "prefer" | "require" | "verify-ca" | "verify-full"
-        ) {
-            return Err(DatabaseConfigurationError::Invalid(
-                "PostgreSQL SSL 模式无效".to_owned(),
-            ));
-        }
-        Ok(())
-    }
-
-    pub fn postgres_url(&self) -> Result<Option<String>, DatabaseConfigurationError> {
-        let Self::Postgres(connection) = self else {
-            return Ok(None);
-        };
-        self.validate()?;
-
-        let mut url = Url::parse("postgresql://localhost/lux").map_err(|_| {
-            DatabaseConfigurationError::Invalid("无法构造 PostgreSQL 连接地址".to_owned())
-        })?;
-        url.set_host(Some(&connection.host)).map_err(|_| {
-            DatabaseConfigurationError::Invalid("PostgreSQL 主机地址无效".to_owned())
-        })?;
-        url.set_port(Some(connection.port))
-            .map_err(|_| DatabaseConfigurationError::Invalid("PostgreSQL 端口无效".to_owned()))?;
-        url.set_username(&connection.username)
-            .map_err(|_| DatabaseConfigurationError::Invalid("PostgreSQL 用户名无效".to_owned()))?;
-        url.set_password(Some(&connection.password))
-            .map_err(|_| DatabaseConfigurationError::Invalid("PostgreSQL 密码无效".to_owned()))?;
-        url.set_path(&format!("/{}", connection.database));
-        url.set_query(Some(&format!(
-            "sslmode={}&statement-cache-capacity={POSTGRES_STATEMENT_CACHE_CAPACITY}",
-            connection.ssl_mode
-        )));
-        Ok(Some(url.to_string()))
+        DatabaseBackend::Sqlite
     }
 }
 
@@ -166,10 +56,10 @@ impl Config {
             Err(source) => return Err(DatabaseConfigurationError::Io { path, source }),
         };
         let configuration: DatabaseConfiguration =
-            serde_json::from_slice(&contents).map_err(|source| {
-                DatabaseConfigurationError::Invalid(format!("数据库配置文件格式无效: {source}"))
+            serde_json::from_slice(&contents).map_err(|_| {
+                DatabaseConfigurationError::Invalid("数据库配置无效，CUX 仅支持 SQLite".to_owned())
             })?;
-        configuration.validate()?;
+
         Ok(Some(configuration))
     }
 
@@ -200,7 +90,6 @@ impl Config {
         &self,
         configuration: &DatabaseConfiguration,
     ) -> Result<(), DatabaseConfigurationError> {
-        configuration.validate()?;
         let bytes = serde_json::to_vec_pretty(configuration).map_err(|source| {
             DatabaseConfigurationError::Invalid(format!("数据库配置无法序列化: {source}"))
         })?;
@@ -416,31 +305,6 @@ fn maybe_fail_at(point: InjectedFailure) -> io::Result<()> {
     Ok(())
 }
 
-fn validate_text(
-    field: &str,
-    value: &str,
-    max_chars: usize,
-) -> Result<(), DatabaseConfigurationError> {
-    if value.trim().is_empty()
-        || value.chars().count() > max_chars
-        || value.chars().any(char::is_control)
-    {
-        return Err(DatabaseConfigurationError::Invalid(format!("{field} 无效")));
-    }
-    Ok(())
-}
-
-fn validate_identifier(field: &str, value: &str) -> Result<(), DatabaseConfigurationError> {
-    validate_text(field, value, 63)?;
-    if !value
-        .chars()
-        .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.'))
-    {
-        return Err(DatabaseConfigurationError::Invalid(format!("{field} 无效")));
-    }
-    Ok(())
-}
-
 #[derive(Debug)]
 pub enum DatabaseConfigurationError {
     Io { path: PathBuf, source: io::Error },
@@ -475,14 +339,10 @@ impl std::error::Error for DatabaseConfigurationError {
 mod tests {
     #[cfg(unix)]
     use std::path::Path;
-    use std::str::FromStr;
-
-    use sqlx::ConnectOptions;
     use tempfile::tempdir;
 
     use super::{
-        DatabaseConfiguration, INJECTED_FAILURE, InjectedFailure,
-        POSTGRES_STATEMENT_CACHE_CAPACITY, PostgresConnection, prepare_private_config_directory,
+        INJECTED_FAILURE, InjectedFailure, prepare_private_config_directory,
         write_private_file_atomically,
     };
 
@@ -633,58 +493,6 @@ mod tests {
         prepare_private_config_directory(&config_dir)?;
 
         assert_eq!(permissions(&config_dir)?, 0o755);
-        Ok(())
-    }
-
-    #[test]
-    fn postgres_url_sets_ssl_mode_and_statement_cache_capacity()
-    -> Result<(), Box<dyn std::error::Error>> {
-        assert_eq!(DatabaseConfiguration::Sqlite.postgres_url()?, None);
-
-        let configuration = DatabaseConfiguration::Postgres(PostgresConnection {
-            host: "db.internal".to_owned(),
-            port: 5432,
-            database: "lux".to_owned(),
-            username: "lux_user".to_owned(),
-            password: "secret".to_owned(),
-            ssl_mode: "require".to_owned(),
-        });
-        let raw_url = configuration
-            .postgres_url()?
-            .ok_or("expected PostgreSQL URL")?;
-        let parsed_url = url::Url::parse(&raw_url)?;
-        let query_pairs = parsed_url
-            .query_pairs()
-            .map(|(k, v)| (k.into_owned(), v.into_owned()))
-            .collect::<Vec<_>>();
-        assert_eq!(
-            query_pairs,
-            vec![
-                ("sslmode".to_owned(), "require".to_owned()),
-                (
-                    "statement-cache-capacity".to_owned(),
-                    POSTGRES_STATEMENT_CACHE_CAPACITY.to_string(),
-                ),
-            ]
-        );
-
-        let pg_options = sqlx::postgres::PgConnectOptions::from_str(&raw_url)?;
-        let normalized_url = pg_options.to_url_lossy();
-        let parsed_pairs = normalized_url
-            .query_pairs()
-            .map(|(k, v)| (k.into_owned(), v.into_owned()))
-            .collect::<Vec<_>>();
-        assert!(
-            parsed_pairs.contains(&(
-                "statement-cache-capacity".to_owned(),
-                POSTGRES_STATEMENT_CACHE_CAPACITY.to_string(),
-            )),
-            "sqlx PgConnectOptions must retain statement-cache-capacity=512: {parsed_pairs:?}"
-        );
-        assert!(
-            parsed_pairs.contains(&("sslmode".to_owned(), "require".to_owned())),
-            "sqlx PgConnectOptions must retain sslmode: {parsed_pairs:?}"
-        );
         Ok(())
     }
 

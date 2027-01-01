@@ -1,5 +1,7 @@
 # Database 按领域拆分：notifications 域试点（分析项 B1）
 
+> CUX 仅支持 SQLite，详见 [ADR-060](decisions/060-sqlite-only.md)。本文中的双后端设计、验证命令及测量结果仅供历史参考。
+
 状态：试点完成，2026-10-30。分支 `tspace/database-split-notifications`，基线 `test@5c1b1a6b`（合并 test 时为 fast-forward，无冲突）。
 范围只有 notifications 一个域，行为、SQL 与方法签名（除接收者外）不变。
 

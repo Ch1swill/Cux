@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { mediaStyles, stylesheet as allStyles } from "./style-source.mjs";
+import { baseRule, mediaStyles, stylesheet as allStyles } from "./style-source.mjs";
 
 const stylesheet = allStyles;
 const identifierStyles = readFileSync(new URL("../src/features/media/MediaIdentifier.css", import.meta.url), "utf8");
@@ -20,7 +20,7 @@ test("main pages use the available width beside the sidebar", () => {
     ".lux-app .lux-home", ".lux-app .lux-discover", ".lux-home-content", ".lux-page", ".lux-detail-content",
     ".lux-person-detail-page", ".lux-admin-layout", ".lux-account-page",
   ]) {
-    const styles = rule(selector);
+    const styles = baseRule(selector);
     assert.ok(styles, selector);
     assert.doesNotMatch(styles, /max-width:\s*\d/, selector);
   }

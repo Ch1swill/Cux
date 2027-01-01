@@ -1,10 +1,17 @@
-# Keep the built-in rules. Exempt only the reviewed dummy values in their
-# own test files and the WebSocket handshake example from RFC 6455.
+# Keep built-in rules and scope exceptions to reviewed fixtures, the RFC 6455
+# example and the checksums verified by scripts/check-migrations.py.
 [extend]
 useDefault = true
 
 [[rules]]
 id = "generic-api-key"
+
+# Filenames such as 0004_access_tokens.sql trigger the key detector.
+[[rules.allowlists]]
+condition = 'AND'
+paths = ['^docs/migration-map\.json$']
+regexTarget = 'match'
+regexes = ['^[0-9]{4,}_[A-Za-z0-9_]+\.sql": "[0-9a-f]{96}",?$']
 
 [[rules.allowlists]]
 condition = 'AND'

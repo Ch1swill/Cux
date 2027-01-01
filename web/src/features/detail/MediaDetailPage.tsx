@@ -163,17 +163,16 @@ function MediaDetailContent({ media }: { media: MediaItem }) {
           </div>
         </div>
         <div className="lux-detail-sections">
-          <MediaEpisodesSection item={media}>
+          <MediaEpisodesSection item={media} />
           <div className="lux-detail-cast">
             <MediaCastSection actors={media.actors} />
           </div>
-          </MediaEpisodesSection>
           <MediaSpecStrip item={media} source={source} />
-          <MediaSimilarSection item={media} />
-          {showStills ? <MediaStillsSection itemId={media.id} title={mediaTitle(media)} /> : null}
           <div className="lux-detail-nfo">
             <MediaNfoSection item={media} source={source} collectionId={collectionId} />
           </div>
+          {showStills ? <MediaStillsSection itemId={media.id} title={mediaTitle(media)} /> : null}
+          <MediaSimilarSection item={media} />
         </div>
       </div>
     </article>

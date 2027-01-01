@@ -1056,7 +1056,7 @@ async fn full_manifest_scan_refreshes_home_once_before_postprocessing()
             setup::SetupService,
             webhooks::WebhookService,
         },
-        config::{Config, DatabaseConfiguration, PostgresConnection},
+        config::Config,
         library::LibraryKind,
         storage::Database,
     };
@@ -1066,35 +1066,7 @@ async fn full_manifest_scan_refreshes_home_once_before_postprocessing()
         http_addr: "127.0.0.1:8097".parse()?,
         config_dir: temp_dir.path().join("config"),
     };
-    let postgres_backend =
-        std::env::var("LUX_SCAN_TEST_BACKEND").is_ok_and(|backend| backend == "postgres");
-    let database = if postgres_backend {
-        let database_name = std::env::var("POSTGRES_TEST_DATABASE")?;
-        if matches!(
-            database_name.as_str(),
-            "postgres" | "template0" | "template1"
-        ) {
-            return Err("POSTGRES_TEST_DATABASE must name a disposable empty database".into());
-        }
-        Database::connect_with_configuration(
-            &config,
-            &DatabaseConfiguration::Postgres(PostgresConnection {
-                host: std::env::var("POSTGRES_TEST_HOST")
-                    .unwrap_or_else(|_| "127.0.0.1".to_owned()),
-                port: std::env::var("POSTGRES_TEST_PORT")
-                    .unwrap_or_else(|_| "55432".to_owned())
-                    .parse()?,
-                database: database_name,
-                username: std::env::var("POSTGRES_TEST_USER").unwrap_or_else(|_| "lux".to_owned()),
-                password: std::env::var("POSTGRES_TEST_PASSWORD")
-                    .unwrap_or_else(|_| "lux-test-password".to_owned()),
-                ssl_mode: "disable".to_owned(),
-            }),
-        )
-        .await?
-    } else {
-        Database::connect(&config).await?
-    };
+    let database = Database::connect(&config).await?;
     let admin = SetupService::new(database.clone())?
         .complete("Admin", "Admin", "correct password")
         .await?;
@@ -1157,7 +1129,7 @@ async fn full_manifest_scan_refreshes_home_once_before_postprocessing()
         receiver.try_recv(),
         Err(tokio::sync::broadcast::error::TryRecvError::Empty)
     ));
-    let dedupe_placeholder = if postgres_backend { "$1" } else { "?" };
+    let dedupe_placeholder = "?";
     let scan_completed_query = format!(
         "SELECT COUNT(*) FROM notification_events
              WHERE event_type = 'SCAN_COMPLETED' AND dedupe_key = {dedupe_placeholder}"
@@ -2165,38 +2137,20 @@ async fn stage23_online_fill_missing_benchmark() -> Result<(), Box<dyn std::erro
             libraries::LibraryService, nfo::LocalNfoMetadataStore,
             reidentify::MetadataReidentifyService,
         },
-        config::{Config, DatabaseConfiguration, PostgresConnection},
+        config::Config,
         library::LibraryKind,
         storage::Database,
     };
     use std::time::{Duration, Instant};
     let count: usize = std::env::var("LUX_PERF_FILE_COUNT")?.parse()?;
     let root = std::path::PathBuf::from(std::env::var("LUX_PERF_MEDIA_ROOT")?);
-    let backend = std::env::var("LUX_PERF_BACKEND").unwrap_or_else(|_| "sqlite".into());
-    let configuration = match backend.as_str() {
-        "sqlite" => DatabaseConfiguration::Sqlite,
-        "postgres" => {
-            let name = std::env::var("POSTGRES_TEST_DATABASE")?;
-            if !name.starts_with("s23_") {
-                return Err("benchmark requires an s23_ disposable database".into());
-            }
-            DatabaseConfiguration::Postgres(PostgresConnection {
-                host: "127.0.0.1".into(),
-                port: std::env::var("POSTGRES_TEST_PORT")?.parse()?,
-                database: name,
-                username: std::env::var("POSTGRES_TEST_USER")?,
-                password: std::env::var("POSTGRES_TEST_PASSWORD")?,
-                ssl_mode: "disable".into(),
-            })
-        }
-        _ => return Err("unsupported benchmark database backend".into()),
-    };
+
     let temp = tempfile::tempdir()?;
     let config = Config {
         http_addr: "127.0.0.1:0".parse()?,
         config_dir: temp.path().join("config"),
     };
-    let database = Database::connect_with_configuration(&config, &configuration).await?;
+    let database = Database::connect(&config).await?;
     let libraries = LibraryService::new(database.clone());
     let library = libraries
         .create_library("Online fixture", LibraryKind::Movie, false)
@@ -2238,7 +2192,7 @@ async fn stage23_online_fill_missing_benchmark() -> Result<(), Box<dyn std::erro
     tokio::time::timeout(Duration::from_secs(600), provider.search_started.notified()).await?;
     let first_provider_request_ns = started.elapsed().as_nanos();
     let scan_complete_ns = tokio::time::timeout(Duration::from_secs(600), scan).await???;
-    let bind = if backend == "postgres" { "$1" } else { "?" };
+    let bind = "?";
     let local_query = format!(
         "SELECT COUNT(*), COALESCE(SUM(CASE WHEN status <> 'COMPLETED' OR images_completed_at IS NULL THEN 1 ELSE 0 END), 0) FROM scan_local_metadata_batches WHERE job_id = {bind}"
     );
@@ -2309,7 +2263,7 @@ async fn stage23_online_fill_missing_benchmark() -> Result<(), Box<dyn std::erro
         "STAGE23 ONLINE RESULT {}",
         serde_json::json!({
             "commit": crate::COMMIT, "architecture": std::env::consts::ARCH,
-            "databaseBackend": backend, "fileCount": count,
+            "databaseBackend": "sqlite", "fileCount": count,
             "firstProviderRequestMs": first_provider_request_ns / 1_000_000,
             "scanJobCompletionMs": scan_complete_ns / 1_000_000,
             "localQueueCompleteMs": local_complete_ns / 1_000_000,
@@ -2981,8 +2935,8 @@ async fn manifest_strm_read_rejects_same_inode_replaced_by_symlink()
     target_os = "ios"
 ))]
 #[tokio::test]
-async fn manifest_strm_read_allows_in_root_symlink_target()
--> Result<(), Box<dyn std::error::Error>> {
+async fn manifest_strm_read_allows_in_root_symlink_target() -> Result<(), Box<dyn std::error::Error>>
+{
     let temp_dir = tempfile::tempdir()?;
     let library_path = temp_dir.path().join("Library");
     let targets_dir = library_path.join("Targets");
@@ -3011,7 +2965,10 @@ async fn manifest_strm_read_allows_in_root_symlink_target()
         observation,
     )
     .await?;
-    assert_eq!(target.kind, crate::application::strm_target::StrmTargetKind::Url);
+    assert_eq!(
+        target.kind,
+        crate::application::strm_target::StrmTargetKind::Url
+    );
     assert_eq!(target.value.as_deref(), Some("lux://115/pickcode-in-root"));
     Ok(())
 }

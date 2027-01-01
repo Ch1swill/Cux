@@ -27,7 +27,6 @@ impl Database {
         let mut deferred_by_snapshot = HashMap::with_capacity(requests.len());
         let mut deferred_snapshots_by_item =
             HashMap::<String, Vec<FillMissingRequestSnapshot>>::new();
-        let lock_clause = self.for_update_of_clause("jobs, job_items");
         for batch in requests.chunks(100) {
             if batch.is_empty() {
                 continue;
@@ -117,7 +116,7 @@ impl Database {
                  )
                  ORDER BY CASE WHEN jobs.status IN ('QUEUED', 'RUNNING') THEN 0 ELSE 1 END,
                           CASE WHEN job_items.status = 'RUNNING' THEN 0 ELSE 1 END,
-                          jobs.created_at, jobs.id{lock_clause}"
+                          jobs.created_at, jobs.id"
             );
             let mut statement = self.query_dynamic(sqlx::AssertSqlSafe(query));
             for request in batch {

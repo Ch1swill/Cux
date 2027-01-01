@@ -113,14 +113,8 @@ async fn admin_health_reports_safe_runtime_diagnostics_and_enforces_access()
         .await?;
     assert_eq!(health.status(), reqwest::StatusCode::OK);
     let body: Value = health.json().await?;
-    assert_eq!(
-        body["status"],
-        if body["ffprobe"]["available"] == true {
-            "ok"
-        } else {
-            "degraded"
-        }
-    );
+    assert_eq!(body["status"], "ok");
+    assert_eq!(body["ffprobe"]["available"], false);
     assert_eq!(body["schemaVersion"], latest_migration_version()?);
     assert_eq!(body["jobs"]["scanRunning"], 2);
     assert_eq!(body["jobs"]["scanFailed"], 1);
@@ -141,7 +135,6 @@ async fn admin_health_reports_safe_runtime_diagnostics_and_enforces_access()
     assert!(in_use <= max_connections);
     assert_eq!(body["config"]["available"], true);
     assert_eq!(body["config"]["writable"], true);
-    assert!(body["ffprobe"]["available"].is_boolean());
     assert!(body.get("tmdb").is_none());
     assert!(body["runtime"]["seconds"].is_number());
     assert_eq!(body["resources"]["cpu"]["source"], "cgroup");

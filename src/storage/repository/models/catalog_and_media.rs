@@ -344,8 +344,8 @@ pub(crate) struct StoredRecentLibraryAddedItem {
 
 /// Row of every [`StoredDanmakuMatchJob`] projection.
 ///
-/// `overwrite` and `cancel_requested` stay `i64` because both backends store the flags as
-/// `BIGINT` 0/1 and the conversion to `bool` happens in [`stored_danmaku_match_job`].
+/// `overwrite` and `cancel_requested` stay `i64` because SQLite stores the flags as
+/// integer 0/1 and the conversion to `bool` happens in [`stored_danmaku_match_job`].
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct StoredDanmakuMatchJobRow {
     pub(crate) id: String,
@@ -572,7 +572,7 @@ pub(crate) struct StoredLibraryCoverJob {
 
 /// Row of every [`StoredLibraryCoverJob`] projection.
 ///
-/// `is_manual` stays `i64` because both backends store the flag as `BIGINT` 0/1 and the conversion
+/// `is_manual` stays `i64` because SQLite stores the flag as integer 0/1 and the conversion
 /// to `bool` happens in [`stored_library_cover_job`].
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct StoredLibraryCoverJobRow {

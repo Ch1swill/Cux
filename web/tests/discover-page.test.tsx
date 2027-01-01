@@ -290,7 +290,7 @@ describe("DiscoverPage", () => {
     const cnCard = [...container.querySelectorAll("button.lux-discover-card")].find((btn) =>
       btn.textContent?.includes("山花烂漫时"),
     ) as HTMLButtonElement | undefined;
-    expect(cnCard).toBeDefined();
+    expect(cnCard?.closest(".lux-poster-grid")).toBeTruthy();
 
     await act(async () => {
       cnCard!.click();

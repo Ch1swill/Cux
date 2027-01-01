@@ -1,5 +1,7 @@
 # ADR-051：双后端迁移一致性
 
+> CUX 仅支持 SQLite，详见 [ADR-060](060-sqlite-only.md)。本文中的双后端设计、验证命令及测量结果仅供历史参考。
+
 ## 状态
 
 已接受（2026-10-28）。落实 `docs/LUX-DATA-PATH-PLAN.md` 的 W6。

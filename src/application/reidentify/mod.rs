@@ -52,7 +52,7 @@ const METADATA_FILL_MISSING_AUTO_DISPATCH_RETRY_DELAY: Duration = Duration::from
 const METADATA_AUTOMATIC_RETRY_PAGE_SIZE: i64 = 100;
 const METADATA_SHUTDOWN_RECOVERY_PAGE_SIZE: i64 = 100;
 const SQLITE_METADATA_DEFAULT_CONCURRENCY: usize = 4;
-const POSTGRES_METADATA_DEFAULT_CONCURRENCY: usize = 4;
+
 const METADATA_JOB_ITEM_PAGE_SIZE: i64 = 100;
 const METADATA_PROGRESS_EVENT_INTERVAL: Duration = Duration::from_secs(1);
 const AUTO_MATCH_MIN_SCORE: f64 = 85.0;
@@ -1203,23 +1203,14 @@ fn try_acquire_metadata_worker_permit(
     })
 }
 
-fn metadata_worker_default_concurrency(supports_concurrent_writers: bool) -> usize {
-    if supports_concurrent_writers {
-        POSTGRES_METADATA_DEFAULT_CONCURRENCY
-    } else {
-        SQLITE_METADATA_DEFAULT_CONCURRENCY
-    }
-}
-
 fn metadata_worker_configured_concurrency(
-    supports_concurrent_writers: bool,
     mode: MetadataRefreshMode,
     fill_missing_limit: usize,
 ) -> usize {
     if matches!(mode, MetadataRefreshMode::FillMissing) {
         fill_missing_limit
     } else {
-        metadata_worker_default_concurrency(supports_concurrent_writers)
+        SQLITE_METADATA_DEFAULT_CONCURRENCY
     }
 }
 

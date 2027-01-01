@@ -9,7 +9,7 @@ use hexgate_organizer::is_video_file;
 use sha2::{Digest, Sha256};
 use url::Url;
 
-use crate::identity::{parse_candidate, CandidateIdentityInput};
+use crate::identity::{CandidateIdentityInput, parse_candidate};
 
 /// One concrete offline submission unit produced by splitting a single-line or multi-line
 /// cloud offline candidate payload and matching lines against pending wanted episodes.
@@ -142,11 +142,7 @@ fn batch_from_rows(
     mut matched: Vec<SubscriptionWantedItemRow>,
 ) -> OfflineSubmissionBatch {
     sort_wanted_rows(&mut matched);
-    let wanted_ids = matched
-        .iter()
-        .filter(|w| w.id > 0)
-        .map(|w| w.id)
-        .collect();
+    let wanted_ids = matched.iter().filter(|w| w.id > 0).map(|w| w.id).collect();
     let units = matched
         .iter()
         .map(|w| (w.season_number, w.episode_number))
@@ -232,7 +228,11 @@ pub fn build_cloud_offline_batches(
             if is_ed2k && (name.is_empty() || !is_video_file(&name)) {
                 continue;
             }
-            if !is_ed2k && !name.is_empty() && has_non_empty_extension(&name) && !is_video_file(&name) {
+            if !is_ed2k
+                && !name.is_empty()
+                && has_non_empty_extension(&name)
+                && !is_video_file(&name)
+            {
                 continue;
             }
             if best_idx.is_none() || size > best_size {
@@ -247,7 +247,12 @@ pub fn build_cloud_offline_batches(
         let best_line = lines[idx].clone();
         let best_fp = offline_line_fingerprint(base_fp, &best_line);
         return (
-            vec![batch_from_rows(best_line, best_name, best_fp, units.to_vec())],
+            vec![batch_from_rows(
+                best_line,
+                best_name,
+                best_fp,
+                units.to_vec(),
+            )],
             true,
             lines.len().saturating_sub(1),
         );
@@ -296,11 +301,7 @@ pub fn build_cloud_offline_batches(
             ..Default::default()
         });
         let sn = if !parsed.season_explicit && parsed.season <= 0 {
-            if single_season > 0 {
-                single_season
-            } else {
-                1
-            }
+            if single_season > 0 { single_season } else { 1 }
         } else {
             i64::from(parsed.season)
         };
@@ -428,9 +429,11 @@ ed2k://|file|紫色大丽花 (2026).-.S01E06.-.4K.WEB-DL.HEVC.AAC2.0.HDR10.10BIT
             extract_ed2k_info_hash(&batches[0].url).as_deref(),
             Some("37a4d75b13f5c700682153e133742381")
         );
-        assert!(batches[0]
-            .fingerprint
-            .starts_with("7be144757df8981dc3df85ca4c7f6f9f#line:"));
+        assert!(
+            batches[0]
+                .fingerprint
+                .starts_with("7be144757df8981dc3df85ca4c7f6f9f#line:")
+        );
     }
 
     #[test]
@@ -463,7 +466,8 @@ ed2k://|file|紫色大丽花 (2026).-.S01E06.-.4K.WEB-DL.HEVC.AAC2.0.HDR10.10BIT
         assert!(batches.is_empty());
         assert_eq!(skipped, 1);
 
-        let sub_only = "ed2k://|file|紫色大丽花.S01E06.chs.srt|12345|37A4D75B13F5C700682153E133742381|/";
+        let sub_only =
+            "ed2k://|file|紫色大丽花.S01E06.chs.srt|12345|37A4D75B13F5C700682153E133742381|/";
         let (batches2, _, skipped2) =
             build_cloud_offline_batches("tv", "fp2", sub_only, &units, &HashSet::new());
         assert!(batches2.is_empty());

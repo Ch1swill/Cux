@@ -110,7 +110,7 @@ use crate::{
         emby::{EmbyAuthService, EmbyDeviceInfo},
         sessions::WebAuthService,
     },
-    config::{Config, DatabaseConfiguration, PostgresConnection},
+    config::{Config, DatabaseConfiguration},
     library::{LibraryKind, LibraryRecord, LibraryRootRecord, LibraryScraper, LibraryScraperRole},
     network::RemoteAccessPolicy,
     observability::{

@@ -197,6 +197,7 @@ impl HlsManager {
             runtime: Arc::new(std::sync::RwLock::new(runtime)),
             hardware_status: Arc::new(std::sync::RwLock::new(HardwareEncoderStatus::default())),
             ffmpeg_executable,
+            executable_injected: false,
         }
     }
 
@@ -356,8 +357,13 @@ impl HlsManager {
         Ok(Some(ServerTier::SoftwareTranscode))
     }
 
+    pub(crate) fn has_injected_executable(&self) -> bool {
+        self.executable_injected
+    }
+
     pub(crate) fn with_executable(mut self, executable: String) -> Self {
         self.ffmpeg_executable = executable;
+        self.executable_injected = true;
         self
     }
 

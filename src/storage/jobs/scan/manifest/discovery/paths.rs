@@ -34,7 +34,7 @@ impl Database {
     > {
         let mut baselines = HashMap::with_capacity(relative_paths.len());
         let mut seen_in_generation = HashSet::new();
-        let max_chunk_size = super::manifest_path_query_chunk_size(self.backend());
+        let max_chunk_size = super::manifest_path_query_chunk_size();
         for paths in relative_paths.chunks(max_chunk_size) {
             if paths.is_empty() {
                 continue;
@@ -153,14 +153,13 @@ impl Database {
             });
         }
         let mut known_file_paths = std::collections::HashSet::new();
-        let path_chunk_size = super::manifest_path_query_chunk_size(self.backend());
+        let path_chunk_size = super::manifest_path_query_chunk_size();
         for paths in file_paths.chunks(path_chunk_size) {
             if paths.is_empty() {
                 continue;
             }
             let template = manifest_discovery_known_paths_template(
                 &self.filesystem_path_templates,
-                self.backend(),
                 discovery_format_version,
                 paths.len(),
             );

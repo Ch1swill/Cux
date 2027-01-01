@@ -31,16 +31,12 @@ async fn maintenance_round_runs_on_sqlite_and_reports_outcome()
         "unexpected failures: {:?}",
         report.failed
     );
-    assert!(
-        report.parameters_applied.is_empty(),
-        "sqlite must never record autovacuum overrides"
-    );
+    assert!(report.vacuumed.is_empty());
     Ok(())
 }
 
 #[tokio::test]
-async fn maintenance_never_reports_parameter_overrides_for_sqlite()
--> Result<(), Box<dyn std::error::Error>> {
+async fn maintenance_reclaims_sqlite_freelist_pages() -> Result<(), Box<dyn std::error::Error>> {
     let _serial_guard = MAINTENANCE_TEST_LOCK.lock().await;
     let temp_dir = tempfile::tempdir()?;
     let database = test_database(&temp_dir).await?;
@@ -65,13 +61,7 @@ async fn maintenance_never_reports_parameter_overrides_for_sqlite()
         "unexpected failures: {:?}",
         report.failed
     );
-    // SQLite has no autovacuum. The round must say so by leaving the list empty
-    // rather than silently pretending an override was applied.
-    assert!(
-        report.parameters_applied.is_empty(),
-        "sqlite has no autovacuum; overrides must stay empty, got {:?}",
-        report.parameters_applied
-    );
+    assert_eq!(report.vacuumed, ["sqlite-main"]);
     Ok(())
 }
 

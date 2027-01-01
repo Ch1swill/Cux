@@ -40,7 +40,7 @@ export class AuthApiClient extends LuxApiTransport {
   testDatabase(input: DatabaseSetupInput) {
     return this.request<{ ok: boolean; backend: SetupDatabaseBackend }>(
       "/api/v1/setup/database/test",
-      { method: "POST", body: JSON.stringify(serializeDatabaseSetupInput(input)) },
+      { method: "POST", body: JSON.stringify({ backend: input.backend }) },
     );
   }
 
@@ -51,13 +51,7 @@ export class AuthApiClient extends LuxApiTransport {
       restartRequired: boolean;
     }>("/api/v1/setup/database/select", {
       method: "POST",
-      body: JSON.stringify(serializeDatabaseSetupInput(input)),
-    });
-  }
-
-  restartSetupDatabase() {
-    return this.request<{ restarting: boolean }>("/api/v1/setup/database/restart", {
-      method: "POST",
+      body: JSON.stringify({ backend: input.backend }),
     });
   }
 
@@ -240,15 +234,4 @@ export class AuthApiClient extends LuxApiTransport {
       body: file,
     });
   }
-}
-
-function serializeDatabaseSetupInput(input: DatabaseSetupInput) {
-  if (input.backend === "SQLITE") {
-    return { backend: "SQLITE" as const };
-  }
-  const { sslMode, ...rest } = input;
-  return {
-    ...rest,
-    ssl_mode: sslMode,
-  };
 }

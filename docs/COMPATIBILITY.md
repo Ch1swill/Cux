@@ -1,5 +1,7 @@
 # Lux 客户端兼容性矩阵
 
+> CUX 仅支持 SQLite，详见 [ADR-060](decisions/060-sqlite-only.md)。本文中的双后端设计、验证命令及测量结果仅供历史参考。
+
 ## LUX-916/LUX-917 Emby 管理员端点（2026-11-18）
 
 分级：**请求形态来自静态反编译 + 服务端合同由自动化测试固定；未在 Yamby/Hills 真机复测**。请求形态来自
@@ -1530,6 +1532,7 @@ Emby 风格 `Item.ProviderIds` 统一输出 Emby 约定大小写（`Tmdb`、`Imd
 - 2026-08-12 网易爆米花媒体库列表 DTO 对齐：针对其实际请求的 `SortBy=DateCreated,SortName`、`Fields=BasicSyncInfo,ChildCount,RunTimeTicks,CommunityRating,PremiereDate,ProductionYear,CanDownload`，列表响应现在省略未请求字段和空值，返回 `SupportsSync`、UTC ISO `PremiereDate`、无播放位置时不返回 `PlayedPercentage`，并批量返回 `Logo`、`Thumb`、`Banner`、`Disc` 与全部背景图标签；电影 `ParentId` 由扫描建立的物理目录条目提供。脱敏协议回归已覆盖，网易爆米花真实设备刷新复测仍待完成，不据此宣称完全兼容。
 - 2026-08-14 Filmly 2.12.3 剧集详情集列表 DTO 对齐：针对真实请求 `Fields=BasicSyncInfo,Overview,ProviderIds,Path,Size,People,RuntimeTicks,Chapters,MediaSources,CanDownload`，剧集单集在没有独立海报时将本地 `-thumb` 映射为 `ImageTags.Primary`，补齐 `SupportsSync`、Overview、ProviderIds、SeasonName、ParentThumbItemId、Size/Container/Bitrate、People 空集合，并在 `MediaSources` 内返回 `MediaStreams`。`tests/series_api.rs` 已覆盖脱敏请求和关键字段；真实安卓设备复测仍待完成，不据此宣称完全兼容。
 - 2026-08-14 Filmly Episode 媒体流 shape 进一步对齐参考 Emby：集列表在请求媒体源时保留 `PremiereDate`，媒体源补齐 `SupportsProbing`，媒体流补齐 `AttachmentSize`、`IsAnamorphic`、`Protocol` 和 `SupportsExternalStream`，并由剧集协议回归锁定；远端设备仍需重新部署后复测。
+- 小幻分集封面兼容（服务端回归，待真机验证）：已入库单集的 `ImageTags.Primary` 依次选用本集海报、缩略图、按索引排序的第一张剧照（`FANART`）。完整详情的 `PrimaryImageItemId` 指向单集本身。`/Items/{id}/Images/Primary` 和 `Primary/0` 采用相同的回退顺序，保留原有鉴权和图片标签校验。剧照仍可通过 `Backdrop` 读取，剧集和季的背景图不参与回退。
 - 2026-08-14 Filmly 图片兼容修复：实测 Android/Filmly 图片加载不携带 Emby token，且部分集只有 `THUMB` 图片却在 DTO 中作为 `ImageTags.Primary` 使用，导致 `/Items/{id}/Images/Primary` 返回 401/404。Emby 图片端点现在在 Primary 无 Poster 时回退到 Thumb，覆盖带 tag、无 tag 和已认证请求；`tests/series_api.rs` 已加入三种路径回归，真实设备需部署后复测。
 - STRM 兜底图片兼容修复：没有刮削器、刮削器无候选或候选没有主图时，启用 STRM 截图会生成同一文件并同时登记为 `POSTER` 与 `THUMB`，因此 Emby `ImageTags.Primary`、`Thumb` 和 Lux Web 海报入口都能读取；相关数据库迁移、无刮削器集成回归和共享文件删除保护已覆盖，目标第三方客户端需部署后复测。
 - 2026-08-14 Filmly 详情状态请求补齐：`Shows/NextUp` 现在按请求的 `SeriesId` 过滤，并遵守 `EnableTotalRecordCount=false` 的分页 shape；季度列表请求 `Genres` 时补齐 `Genres`/`GenreItems` 空集合，避免客户端收到错误剧集状态或不完整季度 DTO。

@@ -17,29 +17,9 @@ mod tests;
 const PERSON_MANIFEST_IDENTITY_BATCH_SIZE: usize = 100;
 const PERSON_MANIFEST_STATE_QUERY_BATCH_SIZE: usize = 100;
 const PERSON_CREDIT_REPLACEMENT_BATCH_SIZE: usize = 16;
-const MAX_SEQUENCE_ALLOCATION_ATTEMPTS: usize = 32;
-const PERSON_ID_SEQUENCE_LOCK_POSTGRES_SQL: &str =
-    "SELECT pg_advisory_xact_lock(7815284569254167667)";
-const ADVANCE_PERSON_ID_SEQUENCE_POSTGRES_SQL: &str = "WITH seq AS (
-    SELECT pg_get_serial_sequence('person_id_sequence', 'id') AS name,
-           GREATEST(?, COALESCE((SELECT MAX(id) FROM person_id_sequence), 1)) AS target
-),
-state AS (
-    SELECT name,
-           target,
-           pg_sequence_last_value(name::regclass) AS last_value
-    FROM seq
-)
-SELECT CASE
-    WHEN state.last_value IS NULL OR state.last_value < state.target
-    THEN setval(state.name::regclass, state.target, true)
-    ELSE state.last_value
-END
-FROM state";
+
 const ALLOCATE_PERSON_ID_SQLITE_SQL: &str =
     "INSERT INTO person_id_sequence DEFAULT VALUES RETURNING id";
-const ALLOCATE_PERSON_ID_POSTGRES_SQL: &str =
-    "INSERT INTO person_id_sequence DEFAULT VALUES ON CONFLICT(id) DO NOTHING RETURNING id";
 
 /// The identity a new canonical person is resolved for.
 ///
@@ -222,54 +202,16 @@ impl Database {
         }
     }
 
-    async fn advance_person_id_sequence_postgres(
-        &self,
-        transaction: &mut sqlx::Transaction<'_, Any>,
-        min_target: Option<i64>,
-    ) -> Result<(), StorageError> {
-        let target = min_target.unwrap_or(1).max(1);
-        self.query(PERSON_ID_SEQUENCE_LOCK_POSTGRES_SQL)
-            .execute(&mut **transaction)
-            .await
-            .map_err(self.sqlx_err())?;
-        self.query(ADVANCE_PERSON_ID_SEQUENCE_POSTGRES_SQL)
-            .bind(target)
-            .execute(&mut **transaction)
-            .await
-            .map_err(self.sqlx_err())?;
-        Ok(())
-    }
-
     async fn allocate_next_person_id_in_transaction(
         &self,
         transaction: &mut sqlx::Transaction<'_, Any>,
     ) -> Result<String, StorageError> {
-        let mut conflict_attempts = 0;
         loop {
-            let sequence: Option<i64> = if self.is_postgres() {
-                self.query_scalar(ALLOCATE_PERSON_ID_POSTGRES_SQL)
-                    .fetch_optional(&mut **transaction)
-                    .await
-                    .map_err(self.sqlx_err())?
-            } else {
-                Some(
-                    self.query_scalar(ALLOCATE_PERSON_ID_SQLITE_SQL)
-                        .fetch_one(&mut **transaction)
-                        .await
-                        .map_err(self.sqlx_err())?,
-                )
-            };
-            let Some(sequence) = sequence else {
-                conflict_attempts += 1;
-                if conflict_attempts >= MAX_SEQUENCE_ALLOCATION_ATTEMPTS {
-                    return Err(StorageError::Conflict(format!(
-                        "failed to allocate canonical person id after {MAX_SEQUENCE_ALLOCATION_ATTEMPTS} attempts"
-                    )));
-                }
-                self.advance_person_id_sequence_postgres(transaction, None)
-                    .await?;
-                continue;
-            };
+            let sequence: i64 = self
+                .query_scalar(ALLOCATE_PERSON_ID_SQLITE_SQL)
+                .fetch_one(&mut **transaction)
+                .await
+                .map_err(self.sqlx_err())?;
             let candidate = format!("lux-{sequence:06}");
             let exists: Option<i64> = self
                 .query_scalar("SELECT 1 FROM people WHERE id = ?")
@@ -615,12 +557,7 @@ impl CanonicalPersonBatch<'_> {
         self.finish_savepoint(&savepoint, result).await
     }
 
-    /// Reads the name candidates inside the batch transaction.
-    ///
-    /// The actor page may have created a person moments ago, so this must see the transaction's
-    /// own writes - a pooled read would see the pre-batch snapshot. The read sits in its own
-    /// savepoint like the writes: a failing statement then leaves the page transaction usable, so
-    /// PostgreSQL can still commit the actors resolved before the failure.
+    /// Read name candidates inside the transaction to include actors created earlier in the batch.
     pub(crate) async fn list_people_by_normalized_name(
         &mut self,
         normalized_name: &str,

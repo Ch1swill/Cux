@@ -20,7 +20,7 @@ exist in that file. A missing anchor fails the run, so the corpus cannot silentl
 the code no longer issues.
 
 Only the Python standard library is used. The query plans are SQLite plans from a scratch database
-on this machine; they are not NAS/x86_64 timings, and PostgreSQL plans are not covered here.
+on this machine; they are not NAS/x86_64 timings.
 
     python3 scripts/audit-media-items-indexes.py
     python3 scripts/audit-media-items-indexes.py --simulate-drop idx_media_items_parent_available

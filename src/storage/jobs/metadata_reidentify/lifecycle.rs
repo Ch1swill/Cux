@@ -113,8 +113,7 @@ impl Database {
             .acquire_metadata_write_lock_without_outbox_signal("metadata_reidentify_job_create")
             .await;
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        self.lock_media_items_for_update(&mut transaction, item_ids)
-            .await?;
+
         self.query(
             "INSERT INTO metadata_reidentify_jobs (
                 id, status, total_count, mode, library_id, job_scope

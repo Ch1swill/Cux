@@ -239,7 +239,6 @@ impl Database {
             return Ok(false);
         }
         self.query_scalar::<i64>(
-            // A bare EXISTS returns BOOLEAN on PostgreSQL, but INTEGER on SQLite.
             "SELECT CAST(CASE WHEN EXISTS (
                  SELECT 1
                  FROM user_access_blacklist_rules

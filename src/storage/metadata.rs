@@ -142,12 +142,7 @@ impl Database {
             .acquire_metadata_write_lock_without_outbox_signal("metadata_completeness_claim")
             .await;
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        let item_ids = checks
-            .iter()
-            .map(|check| check.item_id.to_owned())
-            .collect::<Vec<_>>();
-        self.lock_media_items_for_update(&mut transaction, &item_ids)
-            .await?;
+
         let claimed_indices = self
             .claim_local_metadata_completeness_checks_in_transaction(&mut transaction, checks)
             .await?;
@@ -473,13 +468,6 @@ impl Database {
             .await;
         let mut transaction = self.begin_metadata_write_transaction().await?;
         self.ensure_metadata_completeness_library_locked(&mut transaction, library_id)
-            .await?;
-        let lock_ids = checks
-            .iter()
-            .map(|check| check.item_id.to_owned())
-            .chain(candidate_ids.iter().cloned())
-            .collect::<Vec<_>>();
-        self.lock_media_items_for_update(&mut transaction, &lock_ids)
             .await?;
 
         let candidate_set = candidate_ids
@@ -831,14 +819,6 @@ impl Database {
         self.ensure_metadata_completeness_library_locked(&mut transaction, library_id)
             .await?;
 
-        let lock_ids = results
-            .iter()
-            .map(|result| result.item_id.to_owned())
-            .chain(eligible_ids.iter().cloned())
-            .collect::<Vec<_>>();
-        self.lock_media_items_for_update(&mut transaction, &lock_ids)
-            .await?;
-
         let commit = self
             .complete_local_metadata_results_in_transaction(
                 &mut transaction,
@@ -858,10 +838,7 @@ impl Database {
         transaction: &mut sqlx::Transaction<'_, Any>,
         library_id: &str,
     ) -> Result<(), StorageError> {
-        let query = self.select_sql(
-            "SELECT id FROM libraries WHERE id = ?",
-            "SELECT id FROM libraries WHERE id = ? FOR UPDATE",
-        );
+        let query = "SELECT id FROM libraries WHERE id = ?";
         let library_exists = self
             .query_scalar::<String>(query)
             .bind(library_id)
@@ -1010,9 +987,7 @@ impl Database {
             .acquire_metadata_write_lock_without_outbox_signal("metadata_completeness_prepare")
             .await;
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        let item_ids = vec![item_id.to_owned()];
-        self.lock_media_items_for_update(&mut transaction, &item_ids)
-            .await?;
+
         let trimmed_capability = capability.trim();
         if let Some(bit) = completeness_capability_bit(trimmed_capability) {
             let existing_snapshot: Option<(Vec<u8>, i64, i64)> = self
@@ -1479,9 +1454,7 @@ impl Database {
             return Ok(());
         }
 
-        // A multi-row upsert cannot target the same pending identity more than once in
-        // PostgreSQL. Preserve the old sequential-upsert behavior by keeping the first ID
-        // while selecting the highest-scoring payload (later payload wins ties).
+        // Keep the first ID and use the last update for a repeated identity.
         let mut unique_candidates = Vec::with_capacity(candidates.len());
         let mut candidate_indices = HashMap::with_capacity(candidates.len());
         for candidate in candidates {

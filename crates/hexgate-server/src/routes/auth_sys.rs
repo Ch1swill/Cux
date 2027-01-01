@@ -9666,12 +9666,8 @@ mod tests {
 
         let yaml_on_disk = std::fs::read_to_string(dir.path().join("config.yaml")).unwrap();
         let reloaded: HexgateConfig = serde_yaml_ng::from_str(&yaml_on_disk).unwrap();
-        let reloaded_order: Vec<String> = reloaded
-            .tv
-            .rules()
-            .iter()
-            .map(|r| r.name.clone())
-            .collect();
+        let reloaded_order: Vec<String> =
+            reloaded.tv.rules().iter().map(|r| r.name.clone()).collect();
         assert_eq!(reloaded_order, expected_tv_order);
     }
 }

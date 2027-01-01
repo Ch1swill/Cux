@@ -11079,14 +11079,14 @@ UnixServer(sock, Handler).serve_forever()
         let state = AppState::initialize(dir.path().join("config.yaml"), db)
             .await
             .unwrap();
-        {
-            let mut cfg = state.config.write();
-            cfg.strm.output_dir = allowed_root.to_string_lossy().into_owned();
-            cfg.emby.hexgate_strm_path = allowed_root.to_string_lossy().into_owned();
-        }
-        let cfg_snap = state.config.read().clone();
+        // Keep the host's default /media and /strm directories out of this fixture.
+        let mut cfg_snap = state.config.read().clone();
+        cfg_snap.strm.output_dir = allowed_root.to_string_lossy().into_owned();
+        cfg_snap.emby.hexgate_strm_path = cfg_snap.strm.output_dir.clone();
+        cfg_snap.file_manager.local_roots.clear();
+        state.services.filemanager.set_local_roots(&[]).unwrap();
         let roots = collect_allowed_local_deletion_roots(&state, &cfg_snap);
-        assert_eq!(roots.len(), 1);
+        assert_eq!(roots, std::slice::from_ref(&allowed_root));
 
         // 3. Regular file strictly inside allowed root passes
         let resolved = resolve_safe_local_deletion_path(&valid_file, &roots)

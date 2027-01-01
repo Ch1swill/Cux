@@ -25,6 +25,17 @@ use tokio::{
     sync::mpsc,
 };
 
+// This only takes effect with the fake HLS executable supplied by the test.
+async fn enable_fixture_transcoding(database: &Database) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO server_settings (key, value) VALUES ('transcoding', '{\"enabled\":true}')
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
+    .execute(database.pool())
+    .await?;
+    Ok(())
+}
+
 async fn active_admission_count(
     database: &Database,
     user_id: &str,
@@ -193,6 +204,7 @@ async fn web_playback_uses_signed_direct_urls_and_monotonic_events()
     };
     let audit_logs = LogStore::new(&config.config_dir);
     let database = Database::connect(&config).await?;
+    enable_fixture_transcoding(&database).await?;
     let setup = SetupService::new(database.clone())?;
     setup.complete("Admin", "Admin", "correct password").await?;
     let libraries = LibraryService::new(database.clone());
@@ -1869,6 +1881,7 @@ async fn web_playback_stats_report_the_plan_and_live_transcode_progress()
         config_dir: config_dir.clone(),
     };
     let database = Database::connect(&config).await?;
+    enable_fixture_transcoding(&database).await?;
     let setup = SetupService::new(database.clone())?;
     setup.complete("Admin", "Admin", "correct password").await?;
     let libraries = LibraryService::new(database.clone());
@@ -2213,7 +2226,7 @@ async fn broken_hardware_encoder_falls_back_to_software_transcoding()
         .await?;
     sqlx::query(
         "INSERT INTO server_settings (key, value)
-         VALUES ('transcoding', '{\"hardwareEncoder\":\"h264_videotoolbox\"}')
+         VALUES ('transcoding', '{\"enabled\":true,\"hardwareEncoder\":\"h264_videotoolbox\"}')
          ON CONFLICT(key) DO UPDATE SET value = excluded.value",
     )
     .execute(database.pool())
@@ -2395,6 +2408,7 @@ impl MaxBitrateFixture {
             config_dir: config_dir.clone(),
         };
         let database = Database::connect(&config).await?;
+        enable_fixture_transcoding(&database).await?;
         let setup = SetupService::new(database.clone())?;
         setup.complete("Admin", "Admin", "correct password").await?;
         let libraries = LibraryService::new(database.clone());
@@ -2531,14 +2545,14 @@ impl MaxBitrateFixture {
         &self,
         kbps: i64,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        self.set_transcoding_settings(json!({ "maxVideoBitrateKbps": kbps }))
+        self.set_transcoding_settings(json!({ "enabled": true, "maxVideoBitrateKbps": kbps }))
             .await
     }
 
     /// Stores the administrator's global output height cap, which every encode is scaled to at
     /// most.
     async fn set_max_output_height(&self, height: i64) -> Result<(), Box<dyn std::error::Error>> {
-        self.set_transcoding_settings(json!({ "maxOutputHeight": height }))
+        self.set_transcoding_settings(json!({ "enabled": true, "maxOutputHeight": height }))
             .await
     }
 

@@ -2,7 +2,7 @@ export type SetupStatus = {
   initialized: boolean;
 };
 
-export type SetupDatabaseBackend = "SQLITE" | "POSTGRES" | "POSTGRESQL";
+export type SetupDatabaseBackend = "SQLITE";
 
 export type SetupDatabaseStatus = {
   configured: boolean;
@@ -11,18 +11,7 @@ export type SetupDatabaseStatus = {
   restartRequired: boolean;
 };
 
-export type DatabaseSetupInput =
-  | { backend: "SQLITE" }
-  | {
-      backend: "POSTGRESQL";
-      host: string;
-      port: number;
-      database: string;
-      username: string;
-      password: string;
-      sslMode: "disable" | "prefer" | "require" | "verify-ca" | "verify-full";
-    };
-
+export type DatabaseSetupInput = { backend: SetupDatabaseBackend };
 
 export type LuxUser = {
   id: string;

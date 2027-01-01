@@ -150,7 +150,6 @@ impl Database {
         // statement-level values), so a chunk sized for path lookups can exceed SQLite's variable
         // limit on large directories. Cap the row count by the backend's bind budget.
         let observation_batch_size = observation_batch_size.min(observation_batch_row_cap(
-            self.backend(),
             observation_sequence_start.is_some(),
         ));
         let mut observation_offset = 0_i64;
@@ -256,12 +255,9 @@ impl Database {
 }
 
 /// Rows one observation insert may bind without exceeding the backend's variable limit.
-pub(super) fn observation_batch_row_cap(
-    backend: crate::config::DatabaseBackend,
-    has_sequence: bool,
-) -> usize {
+pub(super) fn observation_batch_row_cap(has_sequence: bool) -> usize {
     let binds_per_row = if has_sequence { 10 } else { 14 };
-    super::super::max_sql_bind_parameters(backend)
+    super::super::max_sql_bind_parameters()
         .saturating_sub(2)
         .checked_div(binds_per_row)
         .unwrap_or(1)
@@ -271,18 +267,12 @@ pub(super) fn observation_batch_row_cap(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::DatabaseBackend;
 
     #[test]
     fn observation_rows_are_capped_by_the_statement_bind_budget() {
-        let sqlite = DatabaseBackend::Sqlite;
-        let postgres = DatabaseBackend::Postgres;
         // SQLite accepts 32,766 variables: 14 binds per row (link provenance adds two)
         // leaves room for 2,340 rows; the sequence shape uses 10 binds per row.
-        assert_eq!(observation_batch_row_cap(sqlite, false), 2_340);
-        assert_eq!(observation_batch_row_cap(sqlite, true), 3_276);
-        // PostgreSQL's 65,535 budget: 4,680 rows without a sequence, 6,553 with one.
-        assert_eq!(observation_batch_row_cap(postgres, false), 4_680);
-        assert_eq!(observation_batch_row_cap(postgres, true), 6_553);
+        assert_eq!(observation_batch_row_cap(false), 2_340);
+        assert_eq!(observation_batch_row_cap(true), 3_276);
     }
 }

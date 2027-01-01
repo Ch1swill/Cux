@@ -125,10 +125,6 @@ impl Database {
             .execute(&mut **transaction)
             .await
             .map_err(self.sqlx_err())?;
-            if self.is_postgres() {
-                self.advance_person_id_sequence_postgres(transaction, Some(sequence))
-                    .await?;
-            }
         }
         for chunk in identities.chunks(PERSON_MANIFEST_IDENTITY_BATCH_SIZE) {
             let placeholders =

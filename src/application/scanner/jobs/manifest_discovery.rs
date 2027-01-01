@@ -890,23 +890,22 @@ impl ScanJobService {
                                 (seen_entry, is_media || is_sidecar, target)
                             });
                             if let Some(completed) = seen_strm_tasks.wait_for_slot().await {
-                                let (mut seen_entry, record_unchanged, target) =
-                                    completed.map_err(|error| ScannerError::Io {
+                                let (mut seen_entry, record_unchanged, target) = completed
+                                    .map_err(|error| ScannerError::Io {
                                         path: root_path.clone(),
                                         source: std::io::Error::other(error.to_string()),
                                     })?;
                                 match target {
                                     Ok(target) => {
-                                        seen_entry.strm_target = Some(
-                                            crate::storage::NewScanManifestSeenStrmTarget {
+                                        seen_entry.strm_target =
+                                            Some(crate::storage::NewScanManifestSeenStrmTarget {
                                                 strm_target_kind:
                                                     super::super::library::strm_target_kind_name(
                                                         &target,
                                                     )
                                                     .to_owned(),
                                                 external_url: target.value,
-                                            },
-                                        );
+                                            });
                                         if record_unchanged {
                                             unchanged_paths.push(seen_entry.relative_path.clone());
                                         }
@@ -1047,12 +1046,11 @@ impl ScanJobService {
                 })?;
             match target {
                 Ok(target) => {
-                    seen_entry.strm_target =
-                        Some(crate::storage::NewScanManifestSeenStrmTarget {
-                            strm_target_kind: super::super::library::strm_target_kind_name(&target)
-                                .to_owned(),
-                            external_url: target.value,
-                        });
+                    seen_entry.strm_target = Some(crate::storage::NewScanManifestSeenStrmTarget {
+                        strm_target_kind: super::super::library::strm_target_kind_name(&target)
+                            .to_owned(),
+                        external_url: target.value,
+                    });
                     if record_unchanged {
                         unchanged_paths.push(seen_entry.relative_path.clone());
                     }
@@ -1585,7 +1583,7 @@ impl ScanJobService {
         classification_cache: &mut MixedClassificationCache,
         failed_directories: &mut Vec<(String, ScannerError)>,
     ) -> Result<Option<ManifestDiscoveryCommitResult>, ScannerError> {
-        let batches = if !self.database.supports_concurrent_writers() {
+        let batches = {
             let budget = ManifestDiscoveryTransactionBudget::sqlite(
                 self.manifest_discovery_transaction_file_limit(),
                 MANIFEST_STREAMED_ENTRY_BATCH_SIZE
@@ -1594,10 +1592,6 @@ impl ScanJobService {
                 MANIFEST_DISCOVERY_BATCH_SIZE,
             );
             split_pending_manifest_directory_chunks(chunks, budget)
-        } else if chunks.is_empty() {
-            Vec::new()
-        } else {
-            vec![chunks]
         };
 
         let mut committed_result = ManifestDiscoveryCommitResult::default();

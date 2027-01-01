@@ -222,13 +222,8 @@ const GLOBAL_COLLECTION_REFERENCE_RECONCILIATION_BATCH_SIZE: usize = 32;
 /// How long a failed pass waits before retrying. Failures are local (a locked table, a scraper
 /// deadline) and usually clear quickly, so this stays short.
 const GLOBAL_COLLECTION_SYNC_RETRY_DELAY: Duration = Duration::from_secs(1);
-/// How long an idle worker sleeps before checking the outbox on its own.
-///
-/// Completing a write signals the worker (see `storage::OutboxSignals`), so this is not the
-/// freshness path: SQLite single-process deployments use a 5-minute safety net while PostgreSQL
-/// keeps a 10-second fallback for cross-process writes.
+/// Write signals wake the worker immediately. The timer is a fallback.
 const GLOBAL_COLLECTION_SYNC_IDLE_FALLBACK_SQLITE: Duration = Duration::from_secs(300);
-const GLOBAL_COLLECTION_SYNC_IDLE_FALLBACK_POSTGRES: Duration = Duration::from_secs(10);
 
 #[derive(Clone)]
 pub struct GlobalCollectionSyncWorker {
@@ -239,11 +234,7 @@ const GLOBAL_COLLECTION_SYNC_COALESCE_DELAY: Duration = Duration::from_secs(1);
 
 impl GlobalCollectionSyncWorker {
     pub fn start(database: Database) -> Self {
-        let idle_fallback = if database.is_postgres() {
-            GLOBAL_COLLECTION_SYNC_IDLE_FALLBACK_POSTGRES
-        } else {
-            GLOBAL_COLLECTION_SYNC_IDLE_FALLBACK_SQLITE
-        };
+        let idle_fallback = GLOBAL_COLLECTION_SYNC_IDLE_FALLBACK_SQLITE;
         Self::start_with_coalesce(
             database,
             GLOBAL_COLLECTION_SYNC_RETRY_DELAY,

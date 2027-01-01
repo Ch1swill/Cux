@@ -22,7 +22,6 @@ impl Database {
             }
             let template = manifest_directory_frontier_insert_template(
                 &self.filesystem_path_templates,
-                self.backend(),
                 paths.len(),
             );
             let is_full_batch = paths.len() == SCAN_DML_CHUNK_SIZE;
@@ -77,7 +76,6 @@ impl Database {
         for directories in completed_directories.chunks(SCAN_DML_CHUNK_SIZE) {
             let template = manifest_directory_frontier_complete_template(
                 &self.filesystem_path_templates,
-                self.backend(),
                 directories.len(),
             );
             let is_full_batch = directories.len() == SCAN_DML_CHUNK_SIZE;

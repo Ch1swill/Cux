@@ -32,7 +32,7 @@ function useEpisodeData() {
   return episodes;
 }
 
-export const MediaEpisodesSection = memo(function MediaEpisodesSection({ item: media, children }: { item: MediaItem; children: ReactNode }) {
+export const MediaEpisodesSection = memo(function MediaEpisodesSection({ item: media }: { item: MediaItem }) {
   const { seasonItems, activeSeason, selectedSeasonId, selectSeason, singleSeason, episodes, episodeItems, nextPlayableEpisode } = useEpisodeData();
   const episodeTotal = Array.isArray(episodes.data?.pages) ? episodes.data.pages[0]?.total : undefined;
   const resumeEpisodeId = nextPlayableEpisode?.id;
@@ -74,7 +74,6 @@ export const MediaEpisodesSection = memo(function MediaEpisodesSection({ item: m
         {isEpisode ? <EpisodeRail episodes={episodeItems} currentEpisodeId={media.id} seasonNumber={media.parentIndexNumber} episodesPending={episodes.isPending} /> : null}
       </div>
     ) : null}
-    {children}
     {isSeries && !singleSeason ? (
       <div className="lux-detail-series-seasons">
         <SeriesChildren

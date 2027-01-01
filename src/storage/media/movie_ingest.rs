@@ -655,7 +655,7 @@ impl Database {
             &files,
             FileIndexWriteOptions {
                 insert_filesystem_entries: false,
-                batch_size: super::manifest_positive_index_insert_chunk_size(self.backend()),
+                batch_size: super::manifest_positive_index_insert_chunk_size(),
             },
         )
         .await
@@ -679,7 +679,7 @@ impl Database {
             files,
             FileIndexWriteOptions {
                 insert_filesystem_entries: false,
-                batch_size: super::manifest_positive_index_insert_chunk_size(self.backend()),
+                batch_size: super::manifest_positive_index_insert_chunk_size(),
             },
         )
         .await
@@ -915,7 +915,7 @@ impl Database {
         );
 
         let movie_source_insert_started = Instant::now();
-        let source_batch_size = super::media_source_insert_chunk_size(self.backend(), batch_size);
+        let source_batch_size = super::media_source_insert_chunk_size(batch_size);
         for chunk in source_rows.chunks(source_batch_size) {
             let values =
                 std::iter::repeat_n(
@@ -982,7 +982,7 @@ impl Database {
         self.execute_by_chunked_ids_in_transaction(
             transaction,
             &strm_item_ids,
-            super::manifest_path_query_chunk_size(self.backend()),
+            super::manifest_path_query_chunk_size(),
             &[],
             &[],
             |placeholders| {

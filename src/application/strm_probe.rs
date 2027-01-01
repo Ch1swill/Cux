@@ -167,6 +167,8 @@ struct ProbeJobTarget<'a> {
     user_agent: Option<&'a str>,
 }
 
+type RecentProbes = HashMap<[u8; 32], (Instant, crate::application::probe::MediaProbeResult)>;
+
 #[derive(Clone)]
 pub struct StrmProbeService {
     pub(super) database: Database,
@@ -186,8 +188,7 @@ pub struct StrmProbeService {
     /// process to whatever bulk job is running.
     playback_probe_slot: Arc<Semaphore>,
     // Short-lived, bounded cache. Never store the original target or an image.
-    recent_probes:
-        Arc<Mutex<HashMap<[u8; 32], (Instant, crate::application::probe::MediaProbeResult)>>>,
+    recent_probes: Arc<Mutex<RecentProbes>>,
     cancellations: CancelRegistry,
     resources: ResourceMetrics,
 }

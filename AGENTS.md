@@ -44,8 +44,7 @@
 - **Workspace**: Cargo workspace containing `luxd` (root crate), `crates/lux-plugin-protocol`, and
   `crates/lux-plugin-cli`. The Web client is React + TypeScript + Vite (`web/`, ADR-006).
 - **Runtime & storage**: Modular Rust monolith with bounded background workers, external supervised
-  plugin subprocesses (ADR-055 Plugin Platform v2), and dual database backends — embedded SQLite
-  (WAL, default) and external PostgreSQL (ADR-013).
+  plugin subprocesses (ADR-055 Plugin Platform v2), and embedded SQLite in WAL mode (ADR-060).
 - **Layering** (enforced by `scripts/check-arch-boundaries.py`):
   - HTTP handlers (`src/api/`) parse and validate protocol input, call `src/application/` services,
     and map DTOs. Do not import `sqlx` in `src/api/`, do not trigger full-library scans, and never
@@ -55,10 +54,9 @@
   - Emby routes and DTOs stay separate from Lux `/api/v1` routes, DTOs, and domain types.
   - Web code respects `web/src/lib/`, `web/src/components/ui/`, and feature boundaries with zero
     import cycles.
-- **Dual-backend migrations** (enforced by `scripts/check-migration-parity.py` and
-  `scripts/check-backend-branches.py`): schema changes must update both `migrations/` and
-  `migrations-postgres/`, register in `docs/migration-map.json`, run cleanly from an empty
-  database, and keep backend branching inside `src/storage/` (within `docs/backend-branches.json`).
+- **SQLite migrations** (ADR-060) must be appended to `migrations/`, registered with
+  `python3 scripts/check-migrations.py --write` and run cleanly from an empty database.
+  Keep published migration filenames and contents unchanged.
 - **API type sync** (enforced by `scripts/check-api-types.sh`): changes to `#[ts(export)]` Rust
   DTOs must regenerate `web/src/lib/api/generated/` via `scripts/generate-api-types.sh`.
 - **Pagination**: all list endpoints are paginated with a server-side upper bound, except Emby
@@ -141,8 +139,8 @@ Run checks relevant to the changed surface, or `./scripts/check-all.sh` for the 
   `cargo clippy --workspace --locked --all-targets --all-features -- -D warnings`.
 - Shell & contracts: `bash -n scripts/*.sh scripts/lib/*.sh`, `scripts/check-api-types.sh`,
   `scripts/check-proxy-config.sh`.
-- Architecture & dual-backend invariants: `scripts/check-migration-parity.py`,
-  `scripts/check-backend-branches.py`, `scripts/check-arch-boundaries.py`, and the Python tool unit
+- Architecture and SQLite history checks include `scripts/check-migrations.py`,
+  `scripts/check-arch-boundaries.py`, and the Python tool unit
   test suites under `tools/`.
 - Web: `pnpm --dir web install --frozen-lockfile`, `pnpm --dir web test`, `pnpm --dir web build`.
 

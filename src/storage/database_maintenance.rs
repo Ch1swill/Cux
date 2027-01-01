@@ -1,63 +1,16 @@
 use super::*;
 use std::time::{Duration, Instant};
+static MAINTENANCE_RUNNING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// Maximum number of tables one maintenance round may touch. Keeps the daily
 /// pass bounded even on libraries with many large tables.
 const MAX_MAINTENANCE_TABLES: usize = 12;
-/// Maximum number of bloated PostgreSQL indexes reindexed online per maintenance round.
-const MAX_REINDEX_INDEXES: usize = 6;
-/// Maximum number of severely bloated PostgreSQL tables compacted per maintenance round.
-const MAX_COMPACT_TABLES: usize = 4;
-/// Per-table upper bound. PostgreSQL `VACUUM` has no statement timeout of its
-/// own, so the round abandons a table that overruns this budget.
-const PER_TABLE_TIMEOUT: Duration = Duration::from_secs(120);
-/// Per-index budget for online `REINDEX INDEX CONCURRENTLY`.
-const PER_INDEX_REINDEX_TIMEOUT: Duration = Duration::from_secs(180);
-/// Minimum index size (32 MiB) before considering online bloat reindexing.
-const PG_REINDEX_MIN_INDEX_BYTES: i64 = 32 * 1024 * 1024;
-/// Heap size ceiling (1 MiB) below which a >=32 MiB index is physically guaranteed to be bloated
-/// even if `pg_stat` has never analyzed the table (e.g. drained scratch tables).
-const PG_REINDEX_TINY_TABLE_BYTES: i64 = 1024 * 1024;
-/// Live tuple ceiling for small/queue tables whose index grew past 2x the heap.
-const PG_REINDEX_SMALL_TABLE_LIVE_TUPLES: i64 = 50_000;
-/// Average bytes per live tuple above which a >=32 MiB B-tree index is severely bloated.
-const PG_REINDEX_BYTES_PER_LIVE_TUPLE: i64 = 512;
-/// Minimum heap size (32 MiB) to compact a near-empty table (`<= 5,000` live tuples).
-const PG_COMPACT_EMPTY_TABLE_MIN_BYTES: i64 = 32 * 1024 * 1024;
-const PG_COMPACT_EMPTY_TABLE_MAX_LIVE_TUPLES: i64 = 5_000;
-/// Minimum heap size (64 MiB) and bloat ratio (1.7x live payload with >= 48 MiB wasted) to
-/// compact a populated table that accumulated dead-page holes (for example after bulk pruning,
-/// payload compaction, or heavy historical non-HOT updates).
-const PG_COMPACT_BLOATED_TABLE_MIN_BYTES: i64 = 64 * 1024 * 1024;
-const PG_COMPACT_MIN_WASTED_BYTES: i64 = 48 * 1024 * 1024;
-const PG_COMPACT_BLOAT_RATIO_NUMERATOR: i64 = 17;
-const PG_COMPACT_BLOAT_RATIO_DENOMINATOR: i64 = 10;
-/// Fallback per-row bloat ceiling (4 KiB) used when `pg_stats` width is unavailable.
-const PG_COMPACT_BYTES_PER_LIVE_TUPLE: i64 = 4_096;
-/// Approximate per-tuple overhead in PostgreSQL heap pages (24B HeapTupleHeader + 4B line pointer).
-const PG_TUPLE_HEADER_BYTES: i64 = 28;
-/// Short lock timeout for `VACUUM (FULL, ANALYZE)` so compaction immediately yields to any
-/// concurrent reader/writer instead of queuing requests.
-const PG_COMPACT_LOCK_TIMEOUT: &str = "SET lock_timeout = '2s'";
-const PG_RESET_LOCK_TIMEOUT: &str = "RESET lock_timeout";
 /// Default daily period, in seconds.
 pub const DEFAULT_MAINTENANCE_INTERVAL_SECONDS: u64 = 86_400;
-/// Catch-up period when a maintenance round hits its per-round compaction or reindex budget,
-/// so a backlog of drained tables/indexes is reclaimed promptly instead of waiting 24 hours.
-pub const DEFAULT_MAINTENANCE_CATCHUP_INTERVAL_SECONDS: u64 = 600;
 /// Default delay before the first round, so startup work owns the first minutes.
 pub const DEFAULT_MAINTENANCE_INITIAL_DELAY_SECONDS: u64 = 600;
 
-/// Dead tuples must exceed this floor before a table is considered at all.
-const DEAD_TUPLE_FLOOR: i64 = 5_000;
-/// Default autovacuum trigger is `threshold + scale_factor * live`; only act once
-/// dead tuples reach this fraction of that trigger. `0.7` leaves headroom so the
-/// pass targets tables that are genuinely stuck rather than merely close.
-const TRIGGER_FRACTION_NUMERATOR: i64 = 7;
-const TRIGGER_FRACTION_DENOMINATOR: i64 = 10;
-const DEFAULT_VACUUM_THRESHOLD: i64 = 50;
-const DEFAULT_VACUUM_SCALE_PERCENT: i64 = 20;
-const MIN_LIVE_TUPLES_FOR_OVERRIDE: i64 = 10_000;
 /// SQLite never reclaims free pages on its own. A full `VACUUM` rewrites the
 /// whole database, so only run it when the freelist is both large in absolute
 /// terms and a meaningful share of the file.
@@ -73,26 +26,11 @@ const SQLITE_INCREMENTAL_VACUUM_PAGES_PER_STEP: i64 = 2_048;
 const MAINTENANCE_ENV: &str = "LUX_DATABASE_MAINTENANCE";
 const MAINTENANCE_INTERVAL_ENV: &str = "LUX_DATABASE_MAINTENANCE_INTERVAL_SECONDS";
 const MAINTENANCE_INITIAL_DELAY_ENV: &str = "LUX_DATABASE_MAINTENANCE_INITIAL_DELAY_SECONDS";
-const QUERY_STATISTICS_EXTENSION_ENV: &str = "LUX_POSTGRES_QUERY_STATISTICS_EXTENSION";
-const QUERY_STATISTICS_EXTENSION_TIMEOUT: Duration = Duration::from_secs(10);
 /// A full SQLite `VACUUM` rewrites the entire file and holds the write lock for the
 /// whole rewrite, so the default budget stays short. Operators who accept the lock
 /// for an offline compaction can raise it.
 const SQLITE_VACUUM_TIMEOUT_ENV: &str = "LUX_SQLITE_VACUUM_TIMEOUT_SECONDS";
 const DEFAULT_SQLITE_VACUUM_TIMEOUT_SECONDS: u64 = 120;
-
-const POSTGRES_MAINTENANCE_CANDIDATES_SQL: &str = "SELECT relname::TEXT AS table_name,
-                        n_live_tup::BIGINT AS live_tuples,
-                        n_dead_tup::BIGINT AS dead_tuples,
-                        (autoanalyze_count + analyze_count)::BIGINT AS analyze_count,
-                        (autovacuum_count + vacuum_count)::BIGINT AS vacuum_count
-                 FROM pg_stat_user_tables
-                 WHERE n_dead_tup > 0
-                 ORDER BY n_dead_tup DESC
-                 LIMIT 100";
-
-static MAINTENANCE_RUNNING: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
 
 /// One table selected for maintenance.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -100,9 +38,6 @@ pub struct MaintenanceCandidate {
     pub table: String,
     pub dead_tuples: i64,
     pub live_tuples: i64,
-    /// Whether the row-count source is trustworthy. `pg_stat` reports `0` for
-    /// tables that never ran autovacuum or autoanalyze, which can hide hundreds
-    /// of thousands of real rows.
     pub statistics_trusted: bool,
 }
 
@@ -110,138 +45,14 @@ pub struct MaintenanceCandidate {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MaintenanceReport {
     pub vacuumed: Vec<String>,
-    pub reindexed: Vec<String>,
-    pub compacted: Vec<String>,
-    pub parameters_applied: Vec<String>,
     pub skipped_untrusted: Vec<String>,
     pub skipped_below_threshold: Vec<String>,
     pub failed: Vec<String>,
 }
 
-impl MaintenanceReport {
-    /// True when the round filled its compaction or reindex budget, indicating more bloated
-    /// relations may still be waiting for reclamation.
-    pub fn hit_budget(&self) -> bool {
-        self.compacted.len() >= MAX_COMPACT_TABLES || self.reindexed.len() >= MAX_REINDEX_INDEXES
-    }
-}
-
-pub(crate) fn next_maintenance_delay(
-    interval_seconds: u64,
-    report: &MaintenanceReport,
-) -> Duration {
-    let seconds = if report.hit_budget() {
-        interval_seconds.min(DEFAULT_MAINTENANCE_CATCHUP_INTERVAL_SECONDS)
-    } else {
-        interval_seconds
-    };
-    Duration::from_secs(seconds)
-}
-
-/// One PostgreSQL index evaluated for online `REINDEX INDEX CONCURRENTLY`.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct IndexBloatCandidate {
-    pub table: String,
-    pub index: String,
-    pub index_bytes: i64,
-    pub table_bytes: i64,
-    pub live_tuples: i64,
-    pub statistics_trusted: bool,
-}
-
-impl IndexBloatCandidate {
-    /// True when the index is large enough to matter and physically far larger than the live rows
-    /// it indexes (for example a drained outbox/queue table carrying hundreds of MiB of empty
-    /// B-tree pages that ordinary `VACUUM` never returns to the OS).
-    pub fn should_reindex(&self) -> bool {
-        if self.index_bytes < PG_REINDEX_MIN_INDEX_BYTES {
-            return false;
-        }
-        if self.table_bytes <= PG_REINDEX_TINY_TABLE_BYTES {
-            return true;
-        }
-        if !self.statistics_trusted {
-            return false;
-        }
-        if self.live_tuples <= PG_REINDEX_SMALL_TABLE_LIVE_TUPLES
-            && self.index_bytes >= self.table_bytes.saturating_mul(2)
-        {
-            return true;
-        }
-        self.live_tuples > 0
-            && self.index_bytes / self.live_tuples >= PG_REINDEX_BYTES_PER_LIVE_TUPLE
-    }
-}
-
-/// One PostgreSQL table evaluated for lock-bounded `VACUUM (FULL, ANALYZE)`.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct TableCompactionCandidate {
-    pub table: String,
-    pub table_bytes: i64,
-    pub live_tuples: i64,
-    /// Estimated average payload width of one live row from `pg_stats` (0 when unavailable).
-    pub estimated_row_bytes: i64,
-    pub statistics_trusted: bool,
-}
-
-impl TableCompactionCandidate {
-    /// True when the heap is almost empty relative to its allocated pages, or holds >= 1.7x
-    /// its live payload size with at least 48 MiB of reclaimable dead-page holes.
-    pub fn should_compact(&self) -> bool {
-        if !self.statistics_trusted {
-            return false;
-        }
-        if self.live_tuples <= PG_COMPACT_EMPTY_TABLE_MAX_LIVE_TUPLES
-            && self.table_bytes >= PG_COMPACT_EMPTY_TABLE_MIN_BYTES
-        {
-            return true;
-        }
-        if self.table_bytes < PG_COMPACT_BLOATED_TABLE_MIN_BYTES || self.live_tuples <= 0 {
-            return false;
-        }
-        if self.estimated_row_bytes > 0 {
-            let expected_bytes = self.live_tuples.saturating_mul(
-                self.estimated_row_bytes
-                    .saturating_add(PG_TUPLE_HEADER_BYTES),
-            );
-            let wasted_bytes = self.table_bytes.saturating_sub(expected_bytes);
-            return wasted_bytes >= PG_COMPACT_MIN_WASTED_BYTES
-                && self
-                    .table_bytes
-                    .saturating_mul(PG_COMPACT_BLOAT_RATIO_DENOMINATOR)
-                    >= expected_bytes.saturating_mul(PG_COMPACT_BLOAT_RATIO_NUMERATOR);
-        }
-        self.table_bytes / self.live_tuples >= PG_COMPACT_BYTES_PER_LIVE_TUPLE
-    }
-}
-
 impl MaintenanceCandidate {
-    /// True when live/dead counts came from a source that actually sampled the
-    /// table. Empty or barely-used tables must never be judged from the `pg_stat`
-    /// placeholder value.
     pub fn can_be_evaluated(&self) -> bool {
         self.statistics_trusted
-    }
-
-    /// Whether dead tuples have reached the configured fraction of the default
-    /// autovacuum trigger for this table size.
-    pub fn exceeds_vacuum_trigger(&self) -> bool {
-        if self.dead_tuples < DEAD_TUPLE_FLOOR {
-            return false;
-        }
-        let trigger = DEFAULT_VACUUM_THRESHOLD
-            + DEFAULT_VACUUM_SCALE_PERCENT.saturating_mul(self.live_tuples) / 100;
-        let scaled =
-            trigger.saturating_mul(TRIGGER_FRACTION_NUMERATOR) / TRIGGER_FRACTION_DENOMINATOR;
-        self.dead_tuples > scaled
-    }
-
-    /// Table-level autovacuum overrides only make sense for tables large enough
-    /// that the default 20% threshold can never be reached in practice.
-    pub fn deserves_parameter_override(&self) -> bool {
-        self.statistics_trusted
-            && self.live_tuples >= MIN_LIVE_TUPLES_FOR_OVERRIDE
-            && self.exceeds_vacuum_trigger()
     }
 
     /// SQLite candidate: `dead_tuples` stores freelist pages and
@@ -302,11 +113,7 @@ pub fn maintenance_initial_delay_seconds() -> u64 {
 }
 
 impl Database {
-    /// Collects maintenance candidates for the active backend.
-    ///
-    /// PostgreSQL reads `pg_stat_user_tables`; SQLite has no dead-tuple concept
-    /// and instead reports what its freelist says about reclaimable pages.
-    /// True when a scan or metadata job currently holds the database.
+    /// Skip maintenance while a scan or metadata job is active.
     async fn maintenance_scan_in_progress(&self) -> Result<bool, StorageError> {
         let active: i64 = self
             .query_scalar(
@@ -349,41 +156,7 @@ impl Database {
     }
 
     async fn maintenance_candidates(&self) -> Result<Vec<MaintenanceCandidate>, StorageError> {
-        if self.is_sqlite() {
-            self.sqlite_maintenance_candidates().await
-        } else {
-            self.postgres_maintenance_candidates().await
-        }
-    }
-
-    async fn postgres_maintenance_candidates(
-        &self,
-    ) -> Result<Vec<MaintenanceCandidate>, StorageError> {
-        let rows = self
-            .query(POSTGRES_MAINTENANCE_CANDIDATES_SQL)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(self.sqlx_err())?;
-        let mut candidates = Vec::with_capacity(rows.len());
-        for row in rows {
-            let table: String = row.try_get("table_name").unwrap_or_default();
-            let live: i64 = row.try_get("live_tuples").unwrap_or_default();
-            let dead: i64 = row.try_get("dead_tuples").unwrap_or_default();
-            let analyze_count: i64 = row.try_get("analyze_count").unwrap_or_default();
-            let vacuum_count: i64 = row.try_get("vacuum_count").unwrap_or_default();
-            // A table that never ran analyze, autoanalyze or vacuum carries the
-            // pg_stat placeholder `0` for its live tuple count. Real deployments
-            // have shown that value hiding hundreds of thousands of rows.
-            let statistics_trusted = analyze_count > 0 || vacuum_count > 0;
-            candidates.push(MaintenanceCandidate {
-                table,
-                dead_tuples: dead,
-                live_tuples: live,
-                statistics_trusted,
-            });
-        }
-        candidates.sort_by_key(|candidate| std::cmp::Reverse(candidate.dead_tuples));
-        Ok(candidates)
+        self.sqlite_maintenance_candidates().await
     }
 
     async fn sqlite_maintenance_candidates(
@@ -482,7 +255,7 @@ impl Database {
     }
 
     async fn run_maintenance_vacuum(&self, table: &str, report: &mut MaintenanceReport) -> bool {
-        if self.is_sqlite() {
+        {
             if self.sqlite_auto_vacuum_mode().await.unwrap_or_default()
                 == SQLITE_AUTO_VACUUM_INCREMENTAL
             {
@@ -512,266 +285,6 @@ impl Database {
                     false
                 }
             }
-        } else {
-            // Parallel index vacuum needs shared memory beyond Docker's 64 MB
-            // default /dev/shm. Keep maintenance single-process so it cannot
-            // fail with "could not resize shared memory segment".
-            let statement = format!("VACUUM (ANALYZE, PARALLEL 0) {}", quote_identifier(table));
-            match tokio::time::timeout(
-                PER_TABLE_TIMEOUT,
-                self.query_dynamic(sqlx::AssertSqlSafe(statement))
-                    .execute(&self.pool),
-            )
-            .await
-            {
-                Ok(Ok(_)) => {
-                    report.vacuumed.push(table.to_owned());
-                    true
-                }
-                Ok(Err(error)) => {
-                    tracing::warn!(%error, table, "postgres vacuum failed");
-                    report.failed.push(table.to_owned());
-                    false
-                }
-                Err(_) => {
-                    tracing::warn!(table, "postgres vacuum timed out");
-                    report.failed.push(table.to_owned());
-                    false
-                }
-            }
-        }
-    }
-
-    /// Applies table-level autovacuum overrides. SQLite has no autovacuum, so the
-    /// caller-facing report keeps it out of `parameters_applied`.
-    async fn apply_maintenance_parameters(&self, table: &str) -> Result<(), StorageError> {
-        if self.is_sqlite() {
-            return Ok(());
-        }
-        let statement = format!(
-            "ALTER TABLE {} SET (autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_threshold = 5000, autovacuum_analyze_scale_factor = 0.02, autovacuum_analyze_threshold = 5000)",
-            quote_identifier(table)
-        );
-        self.query_dynamic(sqlx::AssertSqlSafe(statement))
-            .execute(&self.pool)
-            .await
-            .map(|_| ())
-            .map_err(self.sqlx_err())
-    }
-
-    async fn postgres_index_bloat_candidates(
-        &self,
-    ) -> Result<Vec<IndexBloatCandidate>, StorageError> {
-        let rows = self
-            .query(
-                "SELECT s.relname::TEXT AS table_name,
-                        s.indexrelname::TEXT AS index_name,
-                        pg_relation_size(s.indexrelid)::BIGINT AS index_bytes,
-                        pg_table_size(s.relid)::BIGINT AS table_bytes,
-                        t.n_live_tup::BIGINT AS live_tuples,
-                        (t.autoanalyze_count + t.analyze_count)::BIGINT AS analyze_count,
-                        (t.autovacuum_count + t.vacuum_count)::BIGINT AS vacuum_count
-                 FROM pg_stat_user_indexes s
-                 JOIN pg_stat_user_tables t ON t.relid = s.relid
-                 JOIN pg_index i ON i.indexrelid = s.indexrelid
-                 WHERE i.indisvalid
-                   AND pg_relation_size(s.indexrelid) >= ?
-                 ORDER BY pg_relation_size(s.indexrelid) DESC
-                 LIMIT 64",
-            )
-            .bind(PG_REINDEX_MIN_INDEX_BYTES)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(self.sqlx_err())?;
-        let mut candidates = Vec::with_capacity(rows.len());
-        for row in rows {
-            let analyze_count: i64 = row.try_get("analyze_count").unwrap_or_default();
-            let vacuum_count: i64 = row.try_get("vacuum_count").unwrap_or_default();
-            candidates.push(IndexBloatCandidate {
-                table: row.try_get("table_name").unwrap_or_default(),
-                index: row.try_get("index_name").unwrap_or_default(),
-                index_bytes: row.try_get("index_bytes").unwrap_or_default(),
-                table_bytes: row.try_get("table_bytes").unwrap_or_default(),
-                live_tuples: row.try_get("live_tuples").unwrap_or_default(),
-                statistics_trusted: analyze_count > 0 || vacuum_count > 0,
-            });
-        }
-        Ok(candidates)
-    }
-
-    async fn postgres_table_compaction_candidates(
-        &self,
-    ) -> Result<Vec<TableCompactionCandidate>, StorageError> {
-        let rows = self
-            .query(
-                "SELECT t.relname::TEXT AS table_name,
-                        pg_table_size(t.relid)::BIGINT AS table_bytes,
-                        t.n_live_tup::BIGINT AS live_tuples,
-                        COALESCE(w.avg_row_bytes, 0)::BIGINT AS estimated_row_bytes,
-                        (t.autoanalyze_count + t.analyze_count)::BIGINT AS analyze_count,
-                        (t.autovacuum_count + t.vacuum_count)::BIGINT AS vacuum_count
-                 FROM pg_stat_user_tables t
-                 LEFT JOIN (
-                     SELECT schemaname, tablename,
-                            SUM(
-                                GREATEST(avg_width, 0)::DOUBLE PRECISION
-                                * (1.0 - LEAST(GREATEST(COALESCE(null_frac, 0.0)::DOUBLE PRECISION, 0.0), 1.0))
-                            )::BIGINT AS avg_row_bytes
-                     FROM pg_stats
-                     GROUP BY schemaname, tablename
-                 ) w ON w.schemaname = t.schemaname AND w.tablename = t.relname
-                 WHERE pg_table_size(t.relid) >= ?
-                 ORDER BY pg_table_size(t.relid) DESC
-                 LIMIT 64",
-            )
-            .bind(PG_COMPACT_EMPTY_TABLE_MIN_BYTES)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(self.sqlx_err())?;
-        let mut candidates = Vec::with_capacity(rows.len());
-        for row in rows {
-            let analyze_count: i64 = row.try_get("analyze_count").unwrap_or_default();
-            let vacuum_count: i64 = row.try_get("vacuum_count").unwrap_or_default();
-            candidates.push(TableCompactionCandidate {
-                table: row.try_get("table_name").unwrap_or_default(),
-                table_bytes: row.try_get("table_bytes").unwrap_or_default(),
-                live_tuples: row.try_get("live_tuples").unwrap_or_default(),
-                estimated_row_bytes: row.try_get("estimated_row_bytes").unwrap_or_default(),
-                statistics_trusted: analyze_count > 0 || vacuum_count > 0,
-            });
-        }
-        Ok(candidates)
-    }
-
-    async fn reclaim_postgres_bloat(&self, report: &mut MaintenanceReport) {
-        let compacted_tables = match self.postgres_table_compaction_candidates().await {
-            Ok(candidates) => {
-                let mut compacted = std::collections::HashSet::new();
-                for candidate in candidates
-                    .into_iter()
-                    .filter(TableCompactionCandidate::should_compact)
-                    .take(MAX_COMPACT_TABLES)
-                {
-                    if self
-                        .run_postgres_table_compaction(&candidate.table, report)
-                        .await
-                    {
-                        compacted.insert(candidate.table);
-                    }
-                }
-                compacted
-            }
-            Err(error) => {
-                tracing::warn!(%error, "postgres table compaction candidate query failed");
-                std::collections::HashSet::new()
-            }
-        };
-
-        let index_candidates = match self.postgres_index_bloat_candidates().await {
-            Ok(candidates) => candidates,
-            Err(error) => {
-                tracing::warn!(%error, "postgres index bloat candidate query failed");
-                return;
-            }
-        };
-        for candidate in index_candidates
-            .into_iter()
-            .filter(|candidate| {
-                !compacted_tables.contains(&candidate.table) && candidate.should_reindex()
-            })
-            .take(MAX_REINDEX_INDEXES)
-        {
-            let statement = format!(
-                "REINDEX INDEX CONCURRENTLY {}",
-                quote_identifier(&candidate.index)
-            );
-            match tokio::time::timeout(
-                PER_INDEX_REINDEX_TIMEOUT,
-                self.query_dynamic(sqlx::AssertSqlSafe(statement))
-                    .execute(&self.pool),
-            )
-            .await
-            {
-                Ok(Ok(_)) => {
-                    tracing::info!(
-                        table = %candidate.table,
-                        index = %candidate.index,
-                        index_bytes = candidate.index_bytes,
-                        live_tuples = candidate.live_tuples,
-                        "reindexed bloated postgres index concurrently"
-                    );
-                    report.reindexed.push(candidate.index);
-                }
-                Ok(Err(error)) => {
-                    tracing::warn!(
-                        %error,
-                        table = %candidate.table,
-                        index = %candidate.index,
-                        "postgres concurrent reindex failed"
-                    );
-                    report.failed.push(candidate.index);
-                }
-                Err(_) => {
-                    tracing::warn!(
-                        table = %candidate.table,
-                        index = %candidate.index,
-                        "postgres concurrent reindex timed out"
-                    );
-                    report.failed.push(candidate.index);
-                }
-            }
-        }
-    }
-
-    async fn run_postgres_table_compaction(
-        &self,
-        table: &str,
-        report: &mut MaintenanceReport,
-    ) -> bool {
-        let mut connection = match self.pool.acquire().await {
-            Ok(connection) => connection,
-            Err(error) => {
-                tracing::warn!(%error, table, "postgres table compaction could not acquire connection");
-                report.failed.push(table.to_owned());
-                return false;
-            }
-        };
-        if let Err(error) = self
-            .query(PG_COMPACT_LOCK_TIMEOUT)
-            .execute(&mut *connection)
-            .await
-        {
-            tracing::warn!(%error, table, "postgres table compaction could not set lock_timeout");
-            report.failed.push(table.to_owned());
-            return false;
-        }
-        let statement = format!("VACUUM (FULL, ANALYZE) {}", quote_identifier(table));
-        let outcome = tokio::time::timeout(
-            PER_TABLE_TIMEOUT,
-            self.query_dynamic(sqlx::AssertSqlSafe(statement))
-                .execute(&mut *connection),
-        )
-        .await;
-        let _ = self
-            .query(PG_RESET_LOCK_TIMEOUT)
-            .execute(&mut *connection)
-            .await;
-        match outcome {
-            Ok(Ok(_)) => {
-                tracing::info!(table, "compacted severely bloated postgres table");
-                report.compacted.push(table.to_owned());
-                true
-            }
-            Ok(Err(error)) => {
-                tracing::warn!(%error, table, "postgres table compaction skipped or failed");
-                report.failed.push(table.to_owned());
-                false
-            }
-            Err(_) => {
-                tracing::warn!(table, "postgres table compaction timed out");
-                report.failed.push(table.to_owned());
-                false
-            }
         }
     }
 }
@@ -789,9 +302,6 @@ pub enum SqliteStatisticsRefresh {
     /// A scan or metadata job owns the database; describing it mid-flight would sample a shape
     /// that is about to change.
     SkippedBusy,
-    /// PostgreSQL maintains its own statistics through autovacuum and the per-table
-    /// `VACUUM (ANALYZE)` this module already issues.
-    SkippedBackend,
 }
 
 /// `ANALYZE` reads every indexed row. A library that needs much longer than this is better served
@@ -817,9 +327,6 @@ impl Database {
     /// enough to be worth re-sampling. The `analysis_limit` is read, updated, used for `ANALYZE`,
     /// and restored on the same pooled connection so it never leaks across connections.
     pub async fn refresh_query_statistics(&self) -> Result<SqliteStatisticsRefresh, StorageError> {
-        if !self.is_sqlite() {
-            return Ok(SqliteStatisticsRefresh::SkippedBackend);
-        }
         let _refresh_guard = acquire_write_lock_without_outbox_signal(
             &self.statistics_refresh_lock,
             "sqlite_statistics",
@@ -881,9 +388,6 @@ impl Database {
     pub async fn refresh_query_statistics_after_bulk_change(
         &self,
     ) -> Result<SqliteStatisticsRefresh, StorageError> {
-        if !self.is_sqlite() {
-            return Ok(SqliteStatisticsRefresh::SkippedBackend);
-        }
         let _refresh_guard = acquire_write_lock_without_outbox_signal(
             &self.statistics_refresh_lock,
             "sqlite_statistics",
@@ -990,140 +494,6 @@ impl Database {
     }
 }
 
-/// `LUX_POSTGRES_QUERY_STATISTICS_EXTENSION` defaults to on; `0`, `false`, `off` and `no` opt out.
-pub(crate) fn resolve_query_statistics_extension_enabled(configured: Option<&str>) -> bool {
-    !matches!(
-        configured
-            .map(|value| value.trim().to_ascii_lowercase())
-            .as_deref(),
-        Some("0" | "false" | "off" | "no")
-    )
-}
-
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
-pub(crate) enum QueryStatisticsExtensionPlan {
-    Disabled,
-    /// Creating the extension without the preload would only make every query fail.
-    NotPreloaded,
-    AlreadyInstalled,
-    Create,
-}
-
-pub(crate) fn plan_query_statistics_extension(
-    enabled: bool,
-    preload_libraries: &str,
-    installed: bool,
-) -> QueryStatisticsExtensionPlan {
-    if !enabled {
-        QueryStatisticsExtensionPlan::Disabled
-    } else if installed {
-        QueryStatisticsExtensionPlan::AlreadyInstalled
-    } else if !super::database_diagnostics::shared_preload_contains_pg_stat_statements(
-        preload_libraries,
-    ) {
-        QueryStatisticsExtensionPlan::NotPreloaded
-    } else {
-        QueryStatisticsExtensionPlan::Create
-    }
-}
-
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
-pub(crate) enum QueryStatisticsExtensionOutcome {
-    NotApplicable,
-    Disabled,
-    NotPreloaded,
-    AlreadyInstalled,
-    Created,
-    Failed,
-}
-
-impl Database {
-    /// Installs `pg_stat_statements` in the business database when the server already preloads
-    /// it, so the administrator diagnostics can report query statistics without a manual step.
-    ///
-    /// Best effort: the extension needs a superuser on most servers, so a managed or external
-    /// PostgreSQL may refuse. A refusal is logged once and never affects startup.
-    pub(crate) async fn ensure_postgres_query_statistics_extension(
-        &self,
-    ) -> QueryStatisticsExtensionOutcome {
-        if !self.is_postgres() {
-            return QueryStatisticsExtensionOutcome::NotApplicable;
-        }
-        let enabled = resolve_query_statistics_extension_enabled(
-            std::env::var(QUERY_STATISTICS_EXTENSION_ENV)
-                .ok()
-                .as_deref(),
-        );
-        let state = match self
-            .query_as::<(String, bool)>(
-                "SELECT current_setting('shared_preload_libraries')::TEXT,
-                        EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')",
-            )
-            .fetch_one(&self.pool)
-            .await
-        {
-            Ok(state) => state,
-            Err(error) => {
-                tracing::warn!(%error, "could not inspect the pg_stat_statements configuration");
-                return QueryStatisticsExtensionOutcome::Failed;
-            }
-        };
-        match plan_query_statistics_extension(enabled, &state.0, state.1) {
-            QueryStatisticsExtensionPlan::Disabled => QueryStatisticsExtensionOutcome::Disabled,
-            QueryStatisticsExtensionPlan::NotPreloaded => {
-                tracing::info!(
-                    "pg_stat_statements is not in shared_preload_libraries; query statistics stay unavailable"
-                );
-                QueryStatisticsExtensionOutcome::NotPreloaded
-            }
-            QueryStatisticsExtensionPlan::AlreadyInstalled => {
-                QueryStatisticsExtensionOutcome::AlreadyInstalled
-            }
-            QueryStatisticsExtensionPlan::Create => {
-                match tokio::time::timeout(
-                    QUERY_STATISTICS_EXTENSION_TIMEOUT,
-                    self.query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
-                        .execute(&self.pool),
-                )
-                .await
-                {
-                    Ok(Ok(_)) => {
-                        tracing::info!("created the pg_stat_statements extension");
-                        QueryStatisticsExtensionOutcome::Created
-                    }
-                    Ok(Err(error)) => {
-                        tracing::warn!(
-                            %error,
-                            "could not create pg_stat_statements; ask a database superuser to run CREATE EXTENSION pg_stat_statements"
-                        );
-                        QueryStatisticsExtensionOutcome::Failed
-                    }
-                    Err(_) => {
-                        tracing::warn!("creating pg_stat_statements timed out");
-                        QueryStatisticsExtensionOutcome::Failed
-                    }
-                }
-            }
-        }
-    }
-
-    /// Runs [`Self::ensure_postgres_query_statistics_extension`] once in the background, independent
-    /// of the periodic maintenance schedule.
-    pub fn spawn_postgres_query_statistics_extension(&self) {
-        let database = self.clone();
-        tokio::spawn(async move {
-            database.ensure_postgres_query_statistics_extension().await;
-        });
-    }
-}
-
-/// Quotes a table name for interpolation into DDL that cannot take bind
-/// parameters. Names come from system catalogs, never user input.
-fn quote_identifier(name: &str) -> String {
-    let escaped = name.replace('"', "\"\"");
-    format!("\"{escaped}\"")
-}
-
 impl Database {
     /// Starts the delayed, daily maintenance loop. No-op when disabled so
     /// operators can turn it off without a restart of dependent services.
@@ -1143,58 +513,33 @@ impl Database {
             tokio::time::sleep(initial_delay).await;
             loop {
                 let report = database.run_database_maintenance_round().await;
-                let hit_budget = report.hit_budget();
-                if !report.vacuumed.is_empty()
-                    || !report.reindexed.is_empty()
-                    || !report.compacted.is_empty()
-                    || !report.parameters_applied.is_empty()
-                    || !report.failed.is_empty()
-                {
+                if !report.vacuumed.is_empty() || !report.failed.is_empty() {
                     tracing::info!(
                         vacuumed = report.vacuumed.len(),
-                        reindexed = report.reindexed.len(),
-                        compacted = report.compacted.len(),
-                        parameters_applied = report.parameters_applied.len(),
                         skipped_untrusted = report.skipped_untrusted.len(),
                         skipped_below_threshold = report.skipped_below_threshold.len(),
-                        hit_budget,
                         failed = report.failed.len(),
                         "database maintenance round finished"
                     );
                 }
-                tokio::time::sleep(next_maintenance_delay(interval_seconds, &report)).await;
+                tokio::time::sleep(Duration::from_secs(interval_seconds)).await;
             }
         });
     }
 
-    /// Runs up to `max_rounds` bounded maintenance rounds immediately after a bulk retention
-    /// drain finishes, stopping as soon as a round no longer hits its budget or makes no progress.
-    pub(crate) async fn run_post_retention_maintenance(&self, max_rounds: usize) {
+    pub(crate) async fn run_post_retention_maintenance(&self) {
         if !maintenance_enabled() || maintenance_interval_seconds() == 0 {
             return;
         }
-        for _ in 0..max_rounds {
-            let report = self.run_database_maintenance_round().await;
-            let hit_budget = report.hit_budget();
-            let progressed = !report.vacuumed.is_empty()
-                || !report.reindexed.is_empty()
-                || !report.compacted.is_empty();
-            if progressed || !report.failed.is_empty() {
-                tracing::info!(
-                    vacuumed = report.vacuumed.len(),
-                    reindexed = report.reindexed.len(),
-                    compacted = report.compacted.len(),
-                    parameters_applied = report.parameters_applied.len(),
-                    skipped_untrusted = report.skipped_untrusted.len(),
-                    skipped_below_threshold = report.skipped_below_threshold.len(),
-                    hit_budget,
-                    failed = report.failed.len(),
-                    "post-retention database maintenance round finished"
-                );
-            }
-            if !hit_budget || !progressed {
-                break;
-            }
+        let report = self.run_database_maintenance_round().await;
+        if !report.vacuumed.is_empty() || !report.failed.is_empty() {
+            tracing::info!(
+                vacuumed = report.vacuumed.len(),
+                skipped_untrusted = report.skipped_untrusted.len(),
+                skipped_below_threshold = report.skipped_below_threshold.len(),
+                failed = report.failed.len(),
+                "post-retention database maintenance round finished"
+            );
         }
     }
 
@@ -1239,24 +584,7 @@ impl Database {
                 return report;
             }
         }
-        if self.is_postgres() {
-            // media_search is populated by triggers and can remain "untrusted"
-            // forever because autovacuum has never analyzed it. Refresh its
-            // statistics before selecting maintenance candidates.
-            match tokio::time::timeout(
-                Duration::from_secs(30),
-                self.query("ANALYZE media_search").execute(&self.pool),
-            )
-            .await
-            {
-                Ok(Ok(_)) => {}
-                Ok(Err(error)) => {
-                    tracing::warn!(%error, "media_search analyze failed");
-                }
-                Err(_) => tracing::warn!("media_search analyze timed out"),
-            }
-            self.reclaim_postgres_bloat(&mut report).await;
-        }
+
         let candidates = match self.maintenance_candidates().await {
             Ok(candidates) => candidates,
             Err(error) => {
@@ -1269,11 +597,7 @@ impl Database {
                 report.skipped_untrusted.push(candidate.table.clone());
                 continue;
             }
-            let worth_vacuum = if self.is_sqlite() {
-                candidate.sqlite_freelist_worth_vacuum()
-            } else {
-                candidate.exceeds_vacuum_trigger()
-            };
+            let worth_vacuum = candidate.sqlite_freelist_worth_vacuum();
             if !worth_vacuum {
                 report.skipped_below_threshold.push(candidate.table.clone());
                 continue;
@@ -1283,13 +607,6 @@ impl Database {
                 .await
             {
                 continue;
-            }
-            if candidate.deserves_parameter_override() {
-                if let Err(error) = self.apply_maintenance_parameters(&candidate.table).await {
-                    tracing::warn!(%error, table = %candidate.table, "database maintenance parameters failed");
-                } else {
-                    report.parameters_applied.push(candidate.table.clone());
-                }
             }
         }
         report
@@ -1307,40 +624,6 @@ mod tests {
             live_tuples: live,
             statistics_trusted: trusted,
         }
-    }
-
-    #[test]
-    fn untrusted_statistics_are_never_evaluated() {
-        // A table whose autovacuum never ran reports live=0 exactly like a truly
-        // empty table; the guard must keep both out of the action path.
-        let report = candidate(0, 0, false);
-        assert!(!report.can_be_evaluated());
-        assert!(!report.exceeds_vacuum_trigger());
-        assert!(!report.deserves_parameter_override());
-    }
-
-    #[test]
-    fn dead_tuple_floor_blocks_small_tables() {
-        let small = candidate(1_000, 4_999, true);
-        assert!(!small.exceeds_vacuum_trigger());
-    }
-
-    #[test]
-    fn trigger_scales_with_live_tuples() {
-        // 0.2 * 1_000_000 + 50 = 200_050 trigger; 70% of it is 140_035.
-        let below = candidate(1_000_000, 140_000, true);
-        assert!(!below.exceeds_vacuum_trigger());
-        let above = candidate(1_000_000, 140_100, true);
-        assert!(above.exceeds_vacuum_trigger());
-    }
-
-    #[test]
-    fn parameter_override_requires_large_table() {
-        let small = candidate(500, 10_000, true);
-        assert!(small.exceeds_vacuum_trigger());
-        assert!(!small.deserves_parameter_override());
-        let large = candidate(50_000, 10_000, true);
-        assert!(large.deserves_parameter_override());
     }
 
     #[test]
@@ -1369,249 +652,6 @@ mod tests {
             delay < interval,
             "first round must precede the daily cadence"
         );
-    }
-
-    #[test]
-    fn query_statistics_extension_is_created_only_when_preloaded_and_missing() {
-        use super::{QueryStatisticsExtensionPlan as Plan, plan_query_statistics_extension};
-        assert_eq!(
-            plan_query_statistics_extension(true, "pg_stat_statements", false),
-            Plan::Create
-        );
-        assert_eq!(
-            plan_query_statistics_extension(true, "auto_explain, \"pg_stat_statements\"", false),
-            Plan::Create
-        );
-        assert_eq!(
-            plan_query_statistics_extension(true, "pg_stat_statements", true),
-            Plan::AlreadyInstalled
-        );
-        // Without the preload the extension would exist but every query would fail.
-        assert_eq!(
-            plan_query_statistics_extension(true, "", false),
-            Plan::NotPreloaded
-        );
-        assert_eq!(
-            plan_query_statistics_extension(true, "auto_explain", false),
-            Plan::NotPreloaded
-        );
-        assert_eq!(
-            plan_query_statistics_extension(false, "pg_stat_statements", false),
-            Plan::Disabled
-        );
-    }
-
-    #[test]
-    fn query_statistics_extension_switch_defaults_on() {
-        use super::resolve_query_statistics_extension_enabled as resolve;
-        assert!(resolve(None));
-        assert!(resolve(Some("1")));
-        assert!(resolve(Some("yes please")));
-        for off in ["0", "false", "OFF", " no "] {
-            assert!(!resolve(Some(off)), "{off:?} must disable the extension");
-        }
-    }
-
-    #[test]
-    fn index_bloat_detection_flags_drained_queues_and_overblown_btrees() {
-        let mib = 1024 * 1024;
-        // Drained table whose pg_stat was never analyzed (e.g. reconciliation_scan_entries: 24 KB
-        // heap with 171 MB index) is still physically guaranteed to be bloated.
-        let drained_untrusted = IndexBloatCandidate {
-            table: "reconciliation_scan_entries".into(),
-            index: "reconciliation_scan_entries_pkey".into(),
-            index_bytes: 171 * mib,
-            table_bytes: 24 * 1024,
-            live_tuples: 0,
-            statistics_trusted: false,
-        };
-        assert!(drained_untrusted.should_reindex());
-
-        // Small queue/target table (scan_job_targets: 6 MB heap, 11k rows, 175 MB index).
-        let bloated_queue = IndexBloatCandidate {
-            table: "scan_job_targets".into(),
-            index: "scan_job_targets_pkey".into(),
-            index_bytes: 175 * mib,
-            table_bytes: 6 * mib,
-            live_tuples: 11_000,
-            statistics_trusted: true,
-        };
-        assert!(bloated_queue.should_reindex());
-
-        // Large populated table with severe per-row bloat (metadata_candidates: 258 MB for 95k rows).
-        let bloated_large = IndexBloatCandidate {
-            table: "metadata_candidates".into(),
-            index: "idx_metadata_candidates_item".into(),
-            index_bytes: 258 * mib,
-            table_bytes: 1596 * mib,
-            live_tuples: 95_000,
-            statistics_trusted: true,
-        };
-        assert!(bloated_large.should_reindex());
-
-        // Healthy large index (~150 bytes/row on 1.24M rows) must not churn needlessly.
-        let healthy_large = IndexBloatCandidate {
-            table: "person_credits".into(),
-            index: "person_credits_pkey".into(),
-            index_bytes: 185 * mib,
-            table_bytes: 223 * mib,
-            live_tuples: 1_240_000,
-            statistics_trusted: true,
-        };
-        assert!(!healthy_large.should_reindex());
-
-        // Small index below 32 MiB floor is skipped.
-        let small = IndexBloatCandidate {
-            table: "catalog_outbox".into(),
-            index: "catalog_outbox_pkey".into(),
-            index_bytes: 4 * mib,
-            table_bytes: 32 * 1024,
-            live_tuples: 6,
-            statistics_trusted: true,
-        };
-        assert!(!small.should_reindex());
-    }
-
-    #[test]
-    fn table_compaction_targets_drained_and_severely_bloated_heaps_only() {
-        let mib = 1024 * 1024;
-        // Drained job item table still holding 280 MB of empty pages.
-        let drained = TableCompactionCandidate {
-            table: "danmaku_match_job_items".into(),
-            table_bytes: 280 * mib,
-            live_tuples: 100,
-            estimated_row_bytes: 180,
-            statistics_trusted: true,
-        };
-        assert!(drained.should_compact());
-
-        // Compacted metadata_candidates holding 1,596 MB for 95k rows (~150B live payload/row).
-        let severely_bloated = TableCompactionCandidate {
-            table: "metadata_candidates".into(),
-            table_bytes: 1596 * mib,
-            live_tuples: 95_000,
-            estimated_row_bytes: 150,
-            statistics_trusted: true,
-        };
-        assert!(severely_bloated.should_compact());
-
-        // Bloated filesystem_entries (737 MB heap vs ~162 MB live payload across 539k rows: 4.5x).
-        let bloated_filesystem = TableCompactionCandidate {
-            table: "filesystem_entries".into(),
-            table_bytes: 737 * mib,
-            live_tuples: 539_000,
-            estimated_row_bytes: 280,
-            statistics_trusted: true,
-        };
-        assert!(bloated_filesystem.should_compact());
-
-        // Healthy core catalog table with fillfactor=80 (~1.4x live payload) must not compact.
-        let healthy_core = TableCompactionCandidate {
-            table: "media_items".into(),
-            table_bytes: 140 * mib,
-            live_tuples: 97_000,
-            estimated_row_bytes: 1_000,
-            statistics_trusted: true,
-        };
-        assert!(!healthy_core.should_compact());
-
-        // Compacted metadata_candidates (125 MiB heap vs ~12 MiB live payload after payload
-        // compaction) and compacted media_item_nfo_cache (81 MiB heap vs ~17 MiB live payload)
-        // must both qualify once the medium-table floor is lowered to 64 MiB.
-        let compacted_candidates = TableCompactionCandidate {
-            table: "metadata_candidates".into(),
-            table_bytes: 125 * mib,
-            live_tuples: 79_204,
-            estimated_row_bytes: 130,
-            statistics_trusted: true,
-        };
-        assert!(compacted_candidates.should_compact());
-
-        let compacted_nfo_cache = TableCompactionCandidate {
-            table: "media_item_nfo_cache".into(),
-            table_bytes: 81 * mib,
-            live_tuples: 76_023,
-            estimated_row_bytes: 200,
-            statistics_trusted: true,
-        };
-        assert!(compacted_nfo_cache.should_compact());
-
-        // Populated tables that accumulated ~1.8x-2.3x dead-page holes (catalog_items: 100 MiB
-        // heap vs ~40 MiB live payload; media_streams: 150 MiB heap vs ~83 MiB live payload after
-        // details_json compaction) must qualify once the bloat ratio is 1.7x.
-        let bloated_catalog_items = TableCompactionCandidate {
-            table: "catalog_items".into(),
-            table_bytes: 100 * mib,
-            live_tuples: 99_883,
-            estimated_row_bytes: 390,
-            statistics_trusted: true,
-        };
-        assert!(bloated_catalog_items.should_compact());
-
-        let bloated_media_streams = TableCompactionCandidate {
-            table: "media_streams".into(),
-            table_bytes: 150 * mib,
-            live_tuples: 292_995,
-            estimated_row_bytes: 270,
-            statistics_trusted: true,
-        };
-        assert!(bloated_media_streams.should_compact());
-
-        // Healthy fillfactor=80 table (~1.32x live payload, even with >48 MiB headroom) must not
-        // compact needlessly.
-        let healthy_filesystem = TableCompactionCandidate {
-            table: "filesystem_entries".into(),
-            table_bytes: 215 * mib,
-            live_tuples: 536_843,
-            estimated_row_bytes: 290,
-            statistics_trusted: true,
-        };
-        assert!(!healthy_filesystem.should_compact());
-
-        // Untrusted statistics must never trigger VACUUM FULL.
-        let untrusted = TableCompactionCandidate {
-            table: "some_table".into(),
-            table_bytes: 200 * mib,
-            live_tuples: 0,
-            estimated_row_bytes: 100,
-            statistics_trusted: false,
-        };
-        assert!(!untrusted.should_compact());
-    }
-
-    #[test]
-    fn maintenance_schedules_catchup_when_round_hits_budget() {
-        let idle = MaintenanceReport::default();
-        assert!(!idle.hit_budget());
-        assert_eq!(
-            next_maintenance_delay(DEFAULT_MAINTENANCE_INTERVAL_SECONDS, &idle),
-            Duration::from_secs(DEFAULT_MAINTENANCE_INTERVAL_SECONDS)
-        );
-
-        let full_reindexed = MaintenanceReport {
-            reindexed: (0..MAX_REINDEX_INDEXES)
-                .map(|idx| format!("idx_{idx}"))
-                .collect(),
-            ..Default::default()
-        };
-        assert!(full_reindexed.hit_budget());
-        assert_eq!(
-            next_maintenance_delay(DEFAULT_MAINTENANCE_INTERVAL_SECONDS, &full_reindexed),
-            Duration::from_secs(DEFAULT_MAINTENANCE_CATCHUP_INTERVAL_SECONDS)
-        );
-        // Never lengthen a shorter operator-configured interval.
-        assert_eq!(
-            next_maintenance_delay(300, &full_reindexed),
-            Duration::from_secs(300)
-        );
-
-        let full_compacted = MaintenanceReport {
-            compacted: (0..MAX_COMPACT_TABLES)
-                .map(|idx| format!("tbl_{idx}"))
-                .collect(),
-            ..Default::default()
-        };
-        assert!(full_compacted.hit_budget());
     }
 
     #[tokio::test]
@@ -1681,20 +721,6 @@ mod tests {
             "analyze_catalog must restore the acquired connection's analysis_limit without leaking 0 or 1000"
         );
         Ok(())
-    }
-
-    #[test]
-    fn postgres_maintenance_candidates_sql_counts_manual_and_auto_analyze_and_vacuum() {
-        assert!(
-            POSTGRES_MAINTENANCE_CANDIDATES_SQL
-                .contains("(autoanalyze_count + analyze_count)::BIGINT AS analyze_count"),
-            "candidate query must include manual analyze_count: {POSTGRES_MAINTENANCE_CANDIDATES_SQL}"
-        );
-        assert!(
-            POSTGRES_MAINTENANCE_CANDIDATES_SQL
-                .contains("(autovacuum_count + vacuum_count)::BIGINT AS vacuum_count"),
-            "candidate query must include manual vacuum_count: {POSTGRES_MAINTENANCE_CANDIDATES_SQL}"
-        );
     }
 
     #[tokio::test]

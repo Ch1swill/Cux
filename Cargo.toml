@@ -121,7 +121,7 @@ hexgate-server = { path = "crates/hexgate-server" }
 
 [package]
 name = "luxd"
-version = "1.0.4"
+version = "1.0.5"
 edition = "2024"
 rust-version = "1.94"
 description = "Lux personal media server"
@@ -170,7 +170,7 @@ serde = { version = "1", features = ["derive"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 sha2 = "0.10"
-sqlx = { version = "0.9", default-features = false, features = ["any", "macros", "migrate", "postgres", "runtime-tokio", "sqlite"] }
+sqlx = { version = "0.9", default-features = false, features = ["any", "macros", "migrate", "runtime-tokio", "sqlite"] }
 subtle = "2"
 tokio = { version = "1", features = ["io-std", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["io"] }
@@ -245,7 +245,7 @@ codegen-units = 16
 strip = true
 
 # Rust 1.94 enables these style-only suggestions across existing code. Keep
-# them explicit until they can be handled outside the PostgreSQL bug fix.
+# them explicit until they can be handled separately.
 [lints.clippy]
 collapsible_if = "allow"
 manual_is_multiple_of = "allow"

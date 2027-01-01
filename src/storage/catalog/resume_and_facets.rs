@@ -732,8 +732,8 @@ impl Database {
     ///
     /// A name key can be projected with more than one spelling (`Sci-Fi` and `sci-fi`), so the
     /// display name is the byte-order smallest spelling of the group: `MIN(name COLLATE BINARY)`
-    /// on SQLite and `MIN(name COLLATE "C")` on PostgreSQL. The rule is the same on both backends
-    /// and does not depend on insertion order, so a re-projected item or a backend migration never
+    /// on SQLite. This rule is stable
+    /// and does not depend on insertion order, so a re-projected item never
     /// renames a tag. The page order uses the same explicit collation so it is byte order too.
     pub(crate) async fn list_catalog_tags(
         &self,
@@ -753,8 +753,8 @@ impl Database {
              {where_clause}",
             MediaFacetKind::Tag.as_str()
         );
-        // Both backends run the same query text; only the explicit byte-order collation differs.
-        let collation = self.select_sql("BINARY", "\"C\"");
+        // Use byte order to pick a stable display spelling for each facet.
+        let collation = "BINARY";
         let rows = if limit <= 0 {
             Vec::new()
         } else {

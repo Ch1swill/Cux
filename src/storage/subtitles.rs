@@ -32,7 +32,7 @@ impl Database {
         } else {
             let lower_bound = format!("{directory}/");
             let upper_bound = format!("{directory}0");
-            let collation = self.select_sql("BINARY", "\"C\"");
+            let collation = "BINARY";
             let sql = format!(
                 "SELECT ms.id AS source_id, ms.item_id, ms.probe_status,
                         lr.canonical_path AS root_path, fe.relative_path

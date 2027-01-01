@@ -11,12 +11,7 @@ struct TmdbLibraryItemRow {
 }
 
 impl Database {
-    /// Batch-resolves active Lux library item IDs (`MOVIE` / `SERIES`) keyed by
-    /// `(item_type, tmdb_id)` restricted to `accessible_library_ids`.
-    ///
-    /// Returns a deterministic match (lowest `media_item_id`) when multiple accessible libraries
-    /// hold the same work. Uses `media_item_provider_ids` so it works identically on SQLite and
-    /// PostgreSQL without extra schema migrations.
+    /// Resolve active movie and series IDs by TMDB ID in one batch.
     pub(crate) async fn find_active_library_items_by_tmdb_ids(
         &self,
         tmdb_ids: &[i64],

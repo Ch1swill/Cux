@@ -15,8 +15,8 @@ Lux 自有 API 使用 `/api/v1`，响应字段使用 camelCase。错误统一为
 ## 初始化
 
 - `GET /api/v1/setup/status`：返回 `initialized`。
-- `GET /api/v1/setup/database`：返回数据库选择状态；首次选择 PostgreSQL 后，`restartRequired` 为 `true`。
-- `POST /api/v1/setup/database/restart`：仅在首次初始化、数据库配置已保存且当前进程仍使用其他后端时可用。返回 202 后，Lux 优雅关闭并在同一容器进程内重新启动；页面应等待服务恢复。该接口不接受数据库凭据，也不用于已初始化实例的在线切换。
+- `GET /api/v1/setup/database` 返回初始化状态。当前后端固定为 `SQLITE`，`restartRequired` 为 `false`。
+- `POST /api/v1/setup/database/test` 和 `POST /api/v1/setup/database/select` 仅接受 `{"backend":"SQLITE"}`。前者检查数据库是否可写，后者检查后保存初始化配置。
 - `POST /api/v1/setup/complete`：仅在没有用户时创建首个管理员；成功返回 201，重复或并发失败返回 `SETUP_ALREADY_COMPLETED`。201 响应体带可选布尔字段 `restarting`：`true` 表示管理员落库后已经排期重启进程（延迟约 250 ms 发出重启请求，HTTP 层先优雅排空在途请求再重新执行自身），`false` 表示当前进程没有重启句柄（嵌入式或测试构造的状态），此时 setup 本身仍然成功、需要由部署方重启；旧客户端可以忽略该字段。错误响应（含 4xx/5xx）不携带该字段。
 
 请求体至少包含 `username` 和 `password`，可选 `displayName` 和首个媒体库信息。初始化接口不接收 TMDb 配置；TMDb API Key 在插件详情页配置。密码只以 Argon2id PHC 哈希形式写入数据库。首个媒体库的第一轮 `RECONCILE_LIBRARY` 扫描会被上述重启取消（`CANCELLED` + `SERVER_SHUTDOWN`），`201` 里的 `scanJob` 因此指向一个已被取消的任务，管理页能看到“取消 → 新任务”的链路。
@@ -70,7 +70,7 @@ Emby token 后上述 Lux 请求立即失效。显式携带用户令牌的请求�
 附带这些请求头。当该用户拥有 `canManageServer == true`（标准管理员账号同时满足 `isAdmin && canManageServer`）时，同一用户级客户端令牌也可调用 `/api/v1/admin/*` 管理接口（以及 `/api/v1/items/{itemId}/images/search`、`.../images/select`、`PATCH /api/v1/items/{itemId}/metadata`），无需 Web Cookie 或 CSRF；非管理员用户携带客户端令牌调用管理接口返回 `403 PERMISSION_DENIED`，无效或缺失令牌返回 `401 AUTHENTICATION_REQUIRED`。仅 `GET|POST|DELETE /api/v1/admin/api-key*` 与 `POST /api/v1/admin/user-registrations/{requestId}/approve|reject` 等高敏端点仍限管理员 Web session 使用，不接受客户端令牌或共享 API Key。`X-Lux-Api-Key` 和 `api_key` 查询参数仍只表示 LUX-182 的共享管理员 API Key，不能
 用来冒充普通用户。
 
-数据库连接池的 `maxConnections` 默认值为 SQLite 8、PostgreSQL 8；可通过进程环境变量
+数据库连接池的 `maxConnections` 默认值为 8；可通过进程环境变量
 `LUX_DB_MAX_CONNECTIONS` 在 1-100 范围内覆盖，未设置或为空时使用默认值。管理员健康接口的
 `database.pool.maxConnections` 返回当前生效值。
 
@@ -152,12 +152,11 @@ Emby token 后上述 Lux 请求立即失效。显式携带用户令牌的请求�
 - `PUT/DELETE /api/v1/admin/settings/mail/credentials`：以 `{ "username": "...", "password": "..." }` 一起写入或删除 SMTP 凭据。凭据不回显；Unix 文件权限为 `0600`。写操作需要管理员 Web session 和 CSRF。
 - `POST /api/v1/admin/settings/mail/test`：以已保存设置建立 TLS SMTP 连接并发送 `NOOP`，不发送测试邮件。请求需要管理员 Web session 和 CSRF；成功返回 `{ "reachable": true }`，连接失败返回通用 `502 SMTP 连接失败`，不包含邮件服务器错误详情或凭据。SMTP 网络检查有 8 秒总超时。
 - `GET /api/v1/admin/health`：返回管理员可见的运行诊断，包括 schema、SQLite WAL 与实际写探针结果（`database.status`、`database.writable`）、连接池当前快照（`database.pool.maxConnections`、`size`、`idle`、`inUse`、`saturated`）、配置目录实际写入能力、ffprobe、媒体库根路径和后台任务计数；同时返回 `runtime.seconds`、`resources.cpu`、`resources.memory` 和 `resources.mediaStorage`。具体 metadata provider 不在主程序健康响应中探测，插件状态请通过插件管理接口查看。CPU/内存只读取 Lux 容器 cgroup，`mediaStorage` 只读取容器内 `/media` 挂载点的文件系统容量；不回退到宿主机整体资源，不返回本地配置路径或密钥。CPU 返回 `usageCores`、`capacityCores` 和按该容量归一化到 0-100 的 `usagePercent`；有 cgroup 配额时容量为配额核数，没有配额时容量为进程可见的 CPU 核数。`limitCores` 保留为实际 cgroup 配额字段，没有配额时为 `null`。指标不可用时 `available` 为 `false`，数值字段为 `null`。写入能力失败时整体 `status` 为 `degraded`，但仍返回可诊断的安全状态。
-- `GET /api/v1/admin/database-diagnostics`：读取临时数据库体检状态；`WAITING`、`RUNNING`、`READY`、`FAILED` 表示状态。已有数据库配置的 Lux 启动约 5 分钟后开始只读检查，目标在启动 10 分钟内完成；仍在运行时继续采集，单次最长 15 分钟后超时。报告只存进程内存，服务重启后重新生成。PostgreSQL 返回数据库及表/索引大小、估算行数、dead tuple 和 vacuum/analyze 统计；SQLite 返回文件/WAL/page/freelist 以及 `dbstat` 可用时的表/索引页大小。PostgreSQL 另包含 `queryStatistics`：`AVAILABLE` 时列出当前数据库累计执行时间最高的 20 条 statement 的 `queryId`、调用数、总/均值/最大执行时间、行数及 shared block hit/read；报告不含 SQL 文本或参数。未预加载、未安装 extension、权限不足或查询超时会返回明确状态和空列表；SQLite 为 `NOT_APPLICABLE`。
+- `GET /api/v1/admin/database-diagnostics`：读取临时数据库体检状态；`WAITING`、`RUNNING`、`READY`、`FAILED` 表示状态。已有数据库配置的 Lux 启动约 5 分钟后开始只读检查，目标在启动 10 分钟内完成；仍在运行时继续采集，单次最长 15 分钟后超时。报告只存进程内存，服务重启后重新生成。SQLite 报告包含文件大小、页数、空闲页数和可用时的 `dbstat` 表与索引统计。
 - `POST /api/v1/admin/database-diagnostics/run`：立即开始首次体检或重新采集；采集中重复请求返回 409。重新采集时上一份报告保持可下载，直至新报告成功替换。手动启动先于启动延迟任务时，延迟任务会跳过。
 - `GET /api/v1/admin/database-diagnostics/export`：下载最新可用 JSON 报告；首次体检未就绪时返回 409。状态、启动和导出接口接受共享管理员 `X-Lux-Api-Key` 请求头或管理员 session；使用 session 发起 POST 时还需 CSRF。该临时功能通过终端/API 调用，不在 Web 设置页展示。报告不含行数据、媒体路径或数据库连接信息。
 - `GET /api/v1/admin/performance-metrics`：返回按路由模板聚合的进程内请求指标，含每个模板的请求数、5xx 数、p50/p90/p95/p99、平均/最大耗时与最后出现时间，以及 `totalRequests`、`trackedRoutes` 和 `startedAt`/`generatedAt`（Unix 秒）。最多跟踪 256 条路由，超出与超长模板归入 `OTHER/other`；每路由只保留最近 512 个耗时样本，因此分位为近似值且服务重启后清零。响应不含实际路径参数、查询串、请求 ID、用户信息或凭据，使用 `Cache-Control: no-store, max-age=0`；只接受管理员 session 或共享 `X-Lux-Api-Key`。
 
-PostgreSQL 管理员如需启用 SQL 聚合统计，应在服务端 `shared_preload_libraries` 中加入 `pg_stat_statements` 并重启 PostgreSQL，再在 Lux 使用的数据库执行 `CREATE EXTENSION IF NOT EXISTS pg_stat_statements;`。Lux 只读取已启用的统计，不会修改 PostgreSQL 配置或创建 extension。统计累计值受 `pg_stat_statements_reset()` 影响，报告不返回原始 SQL。
 - `GET /api/v1/admin/dashboard`：返回仪表盘聚合数据，包括 `server`（名称、Lux 版本、commit 和 schema）、`stats`（已启用媒体库中未移除的 `movieCount`、`seriesCount`，以及未禁用用户的 `userCount`）、`health`、最多 24 个 `nowPlaying` 会话和最多 24 条 `activity`。近期登录/播放活动来自用户活动索引（`user_activity_events`），只包含最近 30 天内的记录，受活动保留期（默认 7 天）约束；用户名称与媒体标题只从当前数据库记录补全，已删除目标显示为空。剧集目标额外返回可空的 `targetSeriesTitle`、`targetSeasonNumber` 和 `targetSeriesSeasonCount`，供管理台按剧名、（多季时）季号、集名展示。正在播放数据只返回安全的媒体/轨道摘要、可空的 `remoteIp` 客户端来源 IP，以及可空的 `remoteIpLocation`（`location`、`district`、`street`、`isp`）。归属地只读取进程内缓存；首次遇到公网 IP 时由后台异步查询 Hiofd，失败或未完成时为 `null`，不返回服务器路径、外部播放 URL 或认证信息；接口要求管理员认证（管理员 Web session、管理员用户级客户端令牌或共享管理员 API Key）。
 - `GET /api/v1/ws`：Lux Web 的实时失效通道，WebSocket 协议（ADR-054）。它是唯一的实时失效通道：历史上的两条服务器推送端点已在同一发布版本中随 LUX-897 删除，不存在并存版本，旧客户端继续请求会得到 `404`。
   - **握手**：只接受 `GET` 加合法 `Upgrade: websocket` / `Connection: upgrade`；普通 GET 由 handler 显式返回 `426 Upgrade Required`（响应带 `Upgrade: websocket`），不返回 200 空响应，也不依赖框架提取器的 400。查询串不参与协议：服务端忽略全部查询参数，**不**从 `?token=`、`?api_key=` 读取任何凭据。
@@ -231,8 +230,8 @@ PostgreSQL 管理员如需启用 SQL 聚合统计，应在服务端 `shared_prel
 - `POST /api/v1/admin/metadata/reidentify/{jobId}/cancel`：管理员请求取消 `QUEUED` 或 `RUNNING` 的元数据任务，需要 `X-CSRF-Token`，返回 202；worker 在当前批次完成后停止领取新条目并将任务标记为 `CANCELLED`。
 - `POST /api/v1/admin/metadata/reidentify/{jobId}`：管理员对 `FAILED` 或 `CANCELLED` 任务重新排队未完成条目，保留已经成功的条目，需要 `X-CSRF-Token`；其他状态返回冲突。
 - `POST /api/v1/admin/items/{itemId}/metadata/refresh`：管理员发送 `{ "mode": "FILL_MISSING" | "FULL_REFRESH" }` 刷新一个条目的元数据；创建一个持久化后台任务并立即返回。Web 端按条目所在媒体库生效的“元数据刮削模式”（媒体库自己的策略优先，其次全局策略，默认 `FILL_MISSING`）提交：菜单显示“补全缺失元数据”时发送 `FILL_MISSING`，显示“全量刷新元数据”时发送 `FULL_REFRESH`；模式尚未解析出来时显示“刷新元数据”并按 `FILL_MISSING` 提交。电影或单集刷新自身，季刷新该季及其单集，剧集刷新该剧、所有季和所有单集；`FILL_MISSING` 会补写缺失的季海报和单集横向剧照，同时保留已有本地字段和图片，`FULL_REFRESH` 则刷新未锁定的字段并替换已有图片。
-- `POST /api/v1/admin/libraries/{libraryId}/reidentify`：管理员从媒体库入口发起整库元数据匹配；服务端创建一个持久化后台任务并立即返回 `{ "totalCount": 125, "job": { ... } }`。任务使用条目所属媒体库的刮削器，以 `FILL_MISSING` 自动选择高置信度最佳候选；SQLite 默认最多 4 路、PostgreSQL 默认最多 8 路，进程硬上限为 16 路并按前台/CPU/内存压力降档；按媒体库图像策略下载图片并写回 NFO/图片，低置信度条目保留 pending 候选供后台处理。
-- `POST /api/v1/admin/libraries/{libraryId}/metadata/refresh`：管理员发送 `{ "mode": "FILL_MISSING" }` 或 `{ "mode": "FULL_REFRESH" }`，每次媒体库操作创建一个持久化后台任务并立即返回。前者只补缺失的未锁定 NFO 字段和图片，后者刷新未锁定 NFO 字段并替换已有图片；锁定的 NFO 字段始终保留。任务使用 SQLite 默认 4 路、PostgreSQL 默认 8 路、进程硬上限 16 路的有界并发策略，并按压力降档；未配置刮削器时不发起在线请求并保留本地元数据。
+- `POST /api/v1/admin/libraries/{libraryId}/reidentify`：管理员从媒体库入口发起整库元数据匹配；服务端创建一个持久化后台任务并立即返回 `{ "totalCount": 125, "job": { ... } }`。任务使用条目所属媒体库的刮削器，以 `FILL_MISSING` 自动选择高置信度最佳候选；SQLite 默认最多 4 路，进程硬上限为 16 路并按前台/CPU/内存压力降档；按媒体库图像策略下载图片并写回 NFO/图片，低置信度条目保留 pending 候选供后台处理。
+- `POST /api/v1/admin/libraries/{libraryId}/metadata/refresh`：管理员发送 `{ "mode": "FILL_MISSING" }` 或 `{ "mode": "FULL_REFRESH" }`，每次媒体库操作创建一个持久化后台任务并立即返回。前者只补缺失的未锁定 NFO 字段和图片，后者刷新未锁定 NFO 字段并替换已有图片；锁定的 NFO 字段始终保留。任务使用 SQLite 默认 4 路、进程硬上限 16 路的有界并发策略，并按压力降档；未配置刮削器时不发起在线请求并保留本地元数据。
 
 根路径会先 canonicalize，再检查目录存在且可读；`isWritable` 独立返回。只读目录可以保存，但返回 `LIBRARY_PATH_NOT_WRITABLE` 警告。同一库的重复/重叠路径分别返回冲突/不可处理实体错误，跨库重叠返回结构化警告。
 

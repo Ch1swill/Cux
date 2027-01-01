@@ -19,6 +19,7 @@ use crate::common::{TestScraper, TestScraperConfig};
 use luxd::application::{
     candidates::MetadataSelectionService,
     chapter_detector::{ChapterDetectionService, DEFAULT_CHAPTER_DETECTOR_PLUGIN_ID},
+    danmaku::{DanmakuService, DanmakuServiceError},
     images::ImageWriteService,
     libraries::{LibraryService, LibrarySettingsPatch},
     plugins::{MEDIA_INFO_PLUGIN_ID, PluginService},
@@ -1021,16 +1022,28 @@ async fn registered_danmaku_task_uses_the_danmaku_service() -> Result<(), Box<dy
     let scheduler = ScheduledTaskService::new(
         database.clone(),
         plugins.clone(),
-        StrmProbeService::new(database, plugins.clone()),
+        StrmProbeService::new(database.clone(), plugins),
         None,
     );
     let error = scheduler
         .run_task("GLOBAL", "global", DANMAKU_MATCH_TASK_TYPE)
         .await
-        .expect_err("danmaku task must be dispatched to its service");
+        .expect_err("a scheduler without the service must hide the task");
     assert!(matches!(
         error,
-        luxd::application::scheduled_tasks::ScheduledTaskError::ServiceUnavailable
+        luxd::application::scheduled_tasks::ScheduledTaskError::NotRegistered
+    ));
+
+    let error = scheduler
+        .with_danmaku(DanmakuService::new(database))
+        .run_task("GLOBAL", "global", DANMAKU_MATCH_TASK_TYPE)
+        .await
+        .expect_err("the service has no provider configured");
+    assert!(matches!(
+        error,
+        luxd::application::scheduled_tasks::ScheduledTaskError::Danmaku(
+            DanmakuServiceError::ProviderNotConfigured
+        )
     ));
     Ok(())
 }

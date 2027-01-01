@@ -198,17 +198,13 @@ impl Database {
             return Ok(());
         }
         for replacement_chunk in replacements.chunks(PERSON_CREDIT_REPLACEMENT_BATCH_SIZE) {
-            let _metadata_write_guard = if self.is_sqlite() {
-                Some(
-                    super::super::acquire_write_lock_without_outbox_signal(
-                        &self.metadata_write_lock,
-                        "person_credits_metadata_write",
-                    )
-                    .await,
+            let _metadata_write_guard = Some(
+                super::super::acquire_write_lock_without_outbox_signal(
+                    &self.metadata_write_lock,
+                    "person_credits_metadata_write",
                 )
-            } else {
-                None
-            };
+                .await,
+            );
             let _write_guard = super::super::acquire_write_lock_without_outbox_signal(
                 &self.person_credits_write_lock,
                 "person_credits",
@@ -998,17 +994,13 @@ impl Database {
     }
 
     pub(crate) async fn clear_person_credits(&self, item_id: &str) -> Result<u64, StorageError> {
-        let _metadata_write_guard = if self.is_sqlite() {
-            Some(
-                super::super::acquire_write_lock_without_outbox_signal(
-                    &self.metadata_write_lock,
-                    "person_credits_metadata_write",
-                )
-                .await,
+        let _metadata_write_guard = Some(
+            super::super::acquire_write_lock_without_outbox_signal(
+                &self.metadata_write_lock,
+                "person_credits_metadata_write",
             )
-        } else {
-            None
-        };
+            .await,
+        );
         let _write_guard = super::super::acquire_write_lock_without_outbox_signal(
             &self.person_credits_write_lock,
             "person_credits",

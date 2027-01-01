@@ -1,5 +1,7 @@
 # 运维手册：清理膨胀的 `catalog_outbox`
 
+> CUX 仅支持 SQLite，详见 [ADR-060](decisions/060-sqlite-only.md)。本文中的双后端设计、验证命令及测量结果仅供历史参考。
+
 适用：旧版本（含 `pdzhou/lux:test` 2026-10-30 之前的构建）因缺口误判把 `catalog_outbox` 写到数 GB 以上，磁盘紧张或
 PostgreSQL 因 `no space left on device` 退出。新版本修复了成因（见 `docs/CHANGELOG.md` Unreleased），但**升级本身不会
 回收已写出的空间**：`DELETE` 只把空间留给表自己复用，磁盘要靠 `TRUNCATE` 或 `VACUUM FULL` 才会归还。

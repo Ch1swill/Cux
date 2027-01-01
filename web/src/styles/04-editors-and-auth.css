@@ -464,25 +464,6 @@
 
 @keyframes lux-auth-card-in { from { opacity: 0; transform: translateY(14px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
-.lux-setup-database-options { display: grid; gap: 10px; border: 0; padding: 0; margin: 22px 0 0; }
-
-.lux-setup-database-options legend { font-size: .82rem; font-weight: 660; color: var(--lux-muted); margin-bottom: 6px; }
-
-.lux-setup-database-options label { display: flex; flex-wrap: wrap; gap: 4px 11px; align-items: center; padding: 14px 16px; border: 1px solid var(--lux-hairline); border-radius: 14px; background: var(--lux-surface-tint); cursor: pointer; transition: border-color .16s ease, background .16s ease; }
-
-.lux-setup-database-options label:hover { border-color: var(--lux-line); background: var(--lux-surface-tint-strong); }
-
-.lux-setup-database-options label:has(input:checked) { border-color: color-mix(in srgb, var(--lux-accent) 55%, var(--lux-line)); background: color-mix(in srgb, var(--lux-accent) 10%, var(--lux-surface-tint)); }
-
-.lux-setup-database-options .lux-choice-description,
-.lux-setup-database-options small { flex: 1 0 100%; padding-left: 29px; color: var(--lux-subtle); font-size: .76rem; line-height: 1.45; }
-
-.lux-setup-postgres-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-
-@media (max-width: 560px) {
-  .lux-setup-postgres-fields { grid-template-columns: 1fr; }
-}
-
 .lux-setup-database-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 
 .lux-success-copy { color: var(--lux-status-success); }

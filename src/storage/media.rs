@@ -566,7 +566,7 @@ impl Database {
         }
 
         let mut applied_ids = HashSet::with_capacity(updates.len());
-        let batch_size = super::manifest_existing_file_update_chunk_size(self.backend());
+        let batch_size = super::manifest_existing_file_update_chunk_size();
         for chunk in updates.chunks(batch_size) {
             let values = std::iter::repeat_n("(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", chunk.len())
                 .collect::<Vec<_>>()
@@ -666,12 +666,10 @@ impl Database {
         }
 
         for chunk in applied_updates.chunks(batch_size) {
-            let values = std::iter::repeat_n(
-                "(?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS BIGINT))",
-                chunk.len(),
-            )
-            .collect::<Vec<_>>()
-            .join(", ");
+            let values =
+                std::iter::repeat_n("(?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS BIGINT))", chunk.len())
+                    .collect::<Vec<_>>()
+                    .join(", ");
             let query = format!(
                 "WITH incoming(
                      filesystem_entry_id, source_kind, size, container, edition_name,
@@ -756,7 +754,7 @@ impl Database {
         }
 
         let mut applied_ids = HashSet::with_capacity(updates.len());
-        let batch_size = super::manifest_existing_file_update_chunk_size(self.backend());
+        let batch_size = super::manifest_existing_file_update_chunk_size();
         for chunk in updates.chunks(batch_size) {
             let values = std::iter::repeat_n("(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", chunk.len())
                 .collect::<Vec<_>>()
@@ -819,7 +817,7 @@ impl Database {
         }
 
         let mut applied_ids = HashSet::with_capacity(updates.len());
-        let batch_size = super::manifest_existing_file_update_chunk_size(self.backend());
+        let batch_size = super::manifest_existing_file_update_chunk_size();
         for chunk in updates.chunks(batch_size) {
             let values = std::iter::repeat_n("(?, ?, ?, ?)", chunk.len())
                 .collect::<Vec<_>>()
@@ -868,19 +866,8 @@ impl Database {
         if entries.is_empty() {
             return Ok(HashSet::new());
         }
-        let batch_size = super::manifest_positive_index_insert_chunk_size(self.backend());
+        let batch_size = super::manifest_positive_index_insert_chunk_size();
         // The no-RETURNING fast path only improved SQLite in the measured scan workload.
-        if self.is_postgres() {
-            return self
-                .claim_manifest_add_filesystem_entries_with_returning(
-                    transaction,
-                    library_root_id,
-                    generation,
-                    entries,
-                    batch_size,
-                )
-                .await;
-        }
 
         // Most full-scan ADD batches contain only new paths. Avoid decoding one RETURNING row
         // per file on that common path. If any path conflicts, roll back the speculative inserts
@@ -1108,8 +1095,6 @@ impl Database {
             .iter()
             .map(|file| &file.identity_key)
             .collect::<HashSet<_>>();
-        // PostgreSQL rejects an UPSERT that affects the same conflict target twice.
-        // Keep input-order updates for duplicate identities, matching the old per-file path.
         let item_batch_size = if unique_identities.len() == files.len() {
             BATCH_INSERT_CHUNK_SIZE
         } else {

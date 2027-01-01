@@ -758,9 +758,6 @@ impl Database {
     }
 }
 
-/// PostgreSQL rejects a multi-row `ON CONFLICT DO UPDATE` when two source
-/// records resolve to the same Lux state key. Collapse only the target state
-/// writes; source-specific reports and import records stay distinct.
 pub(super) fn deduplicate_emby_migration_user_item_states(
     states: &[EmbyMigrationUserItemStateBatch],
     merge_policy: &str,

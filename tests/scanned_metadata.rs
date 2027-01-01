@@ -770,12 +770,18 @@ async fn manifest_scan_indexes_poster_while_local_nfo_is_blocked()
         "failed to create the blocking NFO fixture"
     );
 
+    let mut nfo_guard = FifoReadReleaseGuard::new(
+        &nfo_path,
+        b"<movie><title>Slow NFO</title></movie>".to_vec(),
+    );
     let second_movie_dir = media_root.join("01 Fast NFO (2024)");
     tokio::fs::create_dir_all(&second_movie_dir).await?;
     tokio::fs::write(second_movie_dir.join("01.Fast.NFO.2024.mkv"), b"movie").await?;
     tokio::fs::write(second_movie_dir.join("poster.jpg"), b"poster").await?;
 
-    for index in 0..1_000 {
+    // One directory per batch keeps discovery active while the outbox worker starts.
+    // Keep the fixture bounded even when the filesystem visits the two posters last.
+    for index in 0..128 {
         let directory = media_root.join(format!("Later Movie {index:04} (2024)"));
         tokio::fs::create_dir_all(&directory).await?;
         tokio::fs::write(
@@ -890,7 +896,7 @@ async fn manifest_scan_indexes_poster_while_local_nfo_is_blocked()
     .await;
     // Release the FIFO before propagating any snapshot-query error so a blocking
     // NFO reader cannot hold Tokio runtime shutdown open.
-    let nfo_release = tokio::fs::write(&nfo_path, b"<movie><title>Slow NFO</title></movie>").await;
+    let nfo_release = nfo_guard.release();
     let scan_finished_before_nfo_unblocked = observations
         .as_ref()
         .map(|snapshot| snapshot.5)

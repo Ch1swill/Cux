@@ -585,6 +585,23 @@ impl Database {
         Ok(())
     }
 
+    /// Match the first backdrop in catalog order, including libraries with sparse indexes.
+    pub(crate) async fn first_episode_still_index(
+        &self,
+        item_id: &str,
+    ) -> Result<Option<i64>, StorageError> {
+        self.query_scalar::<i64>(
+            "SELECT ii.image_index FROM item_images ii
+             JOIN media_items mi ON mi.id = ii.item_id
+             WHERE ii.item_id = ? AND mi.item_type = 'EPISODE' AND ii.image_type = 'FANART'
+             ORDER BY ii.image_index LIMIT 1",
+        )
+        .bind(item_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(self.sqlx_err())
+    }
+
     pub(crate) async fn list_item_image_candidates(
         &self,
         item_id: &str,

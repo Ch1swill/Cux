@@ -266,16 +266,8 @@ impl MetadataReidentifyService {
         self
     }
 
-    pub(super) fn worker_concurrency_limit(
-        &self,
-        supports_concurrent_writers: bool,
-        mode: MetadataRefreshMode,
-    ) -> usize {
-        metadata_worker_configured_concurrency(
-            supports_concurrent_writers,
-            mode,
-            self.fill_missing_worker_limit,
-        )
+    pub(super) fn worker_concurrency_limit(&self, mode: MetadataRefreshMode) -> usize {
+        metadata_worker_configured_concurrency(mode, self.fill_missing_worker_limit)
     }
 
     pub fn with_webhooks(mut self, webhooks: WebhookService) -> Self {
@@ -865,8 +857,7 @@ impl MetadataReidentifyService {
         let mut last_concurrency = None;
         let mut claim_failed = false;
         loop {
-            let configured_concurrency =
-                self.worker_concurrency_limit(self.database.supports_concurrent_writers(), mode);
+            let configured_concurrency = self.worker_concurrency_limit(mode);
             let concurrency = metadata_worker_concurrency(
                 self.resources
                     .metadata_concurrency(configured_concurrency)

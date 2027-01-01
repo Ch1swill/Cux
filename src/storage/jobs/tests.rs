@@ -4,7 +4,7 @@ use super::{
     NewScanManifestSeenFilesystemEntry, prune_sidecar_directories, sidecar_target_query,
 };
 use crate::{
-    config::{Config, DatabaseConfiguration, PostgresConnection},
+    config::Config,
     storage::{ScanManifestRemovalCandidateQuery, StoredScanManifestDirectory},
 };
 use sqlx::Row;
@@ -87,175 +87,6 @@ async fn manifest_local_metadata_outbox_inserts_three_batches_with_one_query()
     })
     .await?;
     assert_manifest_local_metadata_outbox_batches(&database).await?;
-    database.close().await;
-    Ok(())
-}
-
-#[tokio::test]
-#[ignore = "requires a disposable local PostgreSQL database"]
-async fn manifest_local_metadata_outbox_conflicts_are_validated_on_postgres()
--> Result<(), Box<dyn std::error::Error>> {
-    let temp_dir = tempfile::tempdir()?;
-    let config = Config {
-        http_addr: "127.0.0.1:8097".parse()?,
-        config_dir: temp_dir.path().join("config"),
-    };
-    let connection = DatabaseConfiguration::Postgres(PostgresConnection {
-        host: std::env::var("POSTGRES_TEST_HOST").unwrap_or_else(|_| "127.0.0.1".into()),
-        port: std::env::var("POSTGRES_TEST_PORT")
-            .unwrap_or_else(|_| "55432".into())
-            .parse()?,
-        database: std::env::var("POSTGRES_TEST_DATABASE")?,
-        username: std::env::var("POSTGRES_TEST_USER").unwrap_or_else(|_| "lux".into()),
-        password: std::env::var("POSTGRES_TEST_PASSWORD")?,
-        ssl_mode: "disable".into(),
-    });
-    let database = Database::connect_with_configuration(&config, &connection).await?;
-    assert_manifest_local_metadata_outbox_batches(&database).await?;
-    database.close().await;
-    Ok(())
-}
-
-#[tokio::test]
-#[ignore = "requires a disposable local PostgreSQL database"]
-async fn scan_job_file_change_queue_is_revision_safe_on_postgres()
--> Result<(), Box<dyn std::error::Error>> {
-    let temp_dir = tempfile::tempdir()?;
-    let config = Config {
-        http_addr: "127.0.0.1:8097".parse()?,
-        config_dir: temp_dir.path().join("config"),
-    };
-    let connection = DatabaseConfiguration::Postgres(PostgresConnection {
-        host: std::env::var("POSTGRES_TEST_HOST").unwrap_or_else(|_| "127.0.0.1".into()),
-        port: std::env::var("POSTGRES_TEST_PORT")
-            .unwrap_or_else(|_| "55432".into())
-            .parse()?,
-        database: std::env::var("POSTGRES_TEST_DATABASE")?,
-        username: std::env::var("POSTGRES_TEST_USER").unwrap_or_else(|_| "lux".into()),
-        password: std::env::var("POSTGRES_TEST_PASSWORD")?,
-        ssl_mode: "disable".into(),
-    });
-    let database = Database::connect_with_configuration(&config, &connection).await?;
-    let suffix = uuid::Uuid::now_v7().simple().to_string();
-    let library_id = format!("file-change-library-{suffix}");
-    let root_id = format!("file-change-root-{suffix}");
-    let job_id = format!("file-change-job-{suffix}");
-    let relative_path = "Movie (2025)/Movie.en.srt";
-
-    database
-        .query("INSERT INTO libraries (id, name, kind) VALUES (?, ?, 'MOVIE')")
-        .bind(&library_id)
-        .bind(&library_id)
-        .execute(database.pool())
-        .await?;
-    database
-        .query(
-            "INSERT INTO library_roots (
-                 id, library_id, canonical_path, display_path, is_available, is_writable
-             ) VALUES (?, ?, '/media/file-change-test', '/media/file-change-test', 1, 0)",
-        )
-        .bind(&root_id)
-        .bind(&library_id)
-        .execute(database.pool())
-        .await?;
-    database
-        .query(
-            "INSERT INTO scan_jobs (id, library_id, job_type, status, generation)
-             VALUES (?, ?, 'INCREMENTAL_SCAN', 'RUNNING', 'file-change-test')",
-        )
-        .bind(&job_id)
-        .bind(&library_id)
-        .execute(database.pool())
-        .await?;
-
-    assert!(
-        database
-            .record_scan_job_file_change(&job_id, &root_id, relative_path, "ADD")
-            .await?
-    );
-    let first = database
-        .list_pending_scan_job_file_changes(&job_id, None, 10)
-        .await?
-        .into_iter()
-        .next()
-        .ok_or("initial file change was not queued")?;
-    let first_revision = first.file_change_revision.ok_or("missing revision")?;
-    assert!(
-        database
-            .set_scan_job_file_change_state(
-                &job_id,
-                &root_id,
-                relative_path,
-                first_revision,
-                "RUNNING",
-                None,
-            )
-            .await?
-    );
-    assert!(
-        database
-            .record_scan_job_file_change(&job_id, &root_id, relative_path, "CHANGE")
-            .await?
-    );
-    let updated = database
-        .list_pending_scan_job_file_changes(&job_id, None, 10)
-        .await?
-        .into_iter()
-        .next()
-        .ok_or("updated file change was not requeued")?;
-    let updated_revision = updated.file_change_revision.ok_or("missing revision")?;
-    assert!(updated_revision > first_revision);
-    assert!(
-        !database
-            .set_scan_job_file_change_state(
-                &job_id,
-                &root_id,
-                relative_path,
-                first_revision,
-                "DONE",
-                None,
-            )
-            .await?
-    );
-    assert!(
-        database
-            .set_scan_job_file_change_state(
-                &job_id,
-                &root_id,
-                relative_path,
-                updated_revision,
-                "RUNNING",
-                None,
-            )
-            .await?
-    );
-    database
-        .requeue_running_scan_job_file_changes(&job_id)
-        .await?;
-    let resumed = database
-        .list_pending_scan_job_file_changes(&job_id, None, 10)
-        .await?
-        .into_iter()
-        .next()
-        .ok_or("running file change was not recovered")?;
-    assert!(
-        database
-            .set_scan_job_file_change_state(
-                &job_id,
-                &root_id,
-                relative_path,
-                resumed.file_change_revision.ok_or("missing revision")?,
-                "DONE",
-                None,
-            )
-            .await?
-    );
-
-    database
-        .query("DELETE FROM libraries WHERE id = ?")
-        .bind(&library_id)
-        .execute(database.pool())
-        .await?;
     database.close().await;
     Ok(())
 }
@@ -2493,60 +2324,17 @@ async fn manifest_diff_antijoin_benchmark() -> Result<(), Box<dyn std::error::Er
     if !(1..=240_000).contains(&file_count) {
         return Err("LUX_ANTIJOIN_FILE_COUNT must be between 1 and 240000".into());
     }
-    let backend = std::env::var("LUX_ANTIJOIN_BACKEND").unwrap_or_else(|_| "sqlite".to_owned());
-    let database_configuration = match backend.as_str() {
-        "sqlite" => DatabaseConfiguration::Sqlite,
-        "postgres" => {
-            let database = std::env::var("POSTGRES_TEST_DATABASE")?;
-            if database.is_empty()
-                || matches!(database.as_str(), "postgres" | "template0" | "template1")
-            {
-                return Err(
-                    "POSTGRES_TEST_DATABASE must name a disposable non-system database".into(),
-                );
-            }
-            DatabaseConfiguration::Postgres(PostgresConnection {
-                host: std::env::var("POSTGRES_TEST_HOST")
-                    .unwrap_or_else(|_| "127.0.0.1".to_owned()),
-                port: std::env::var("POSTGRES_TEST_PORT")
-                    .unwrap_or_else(|_| "55432".to_owned())
-                    .parse()?,
-                database,
-                username: std::env::var("POSTGRES_TEST_USER").unwrap_or_else(|_| "lux".to_owned()),
-                password: std::env::var("POSTGRES_TEST_PASSWORD")
-                    .unwrap_or_else(|_| "lux-test-password".to_owned()),
-                ssl_mode: "disable".to_owned(),
-            })
-        }
-        unsupported => {
-            return Err(format!(
-                "unsupported LUX_ANTIJOIN_BACKEND {unsupported:?}; expected sqlite or postgres"
-            )
-            .into());
-        }
-    };
+
     let temp_dir = tempfile::tempdir()?;
     let config = Config {
         http_addr: "127.0.0.1:8097".parse()?,
         config_dir: temp_dir.path().join("config"),
     };
-    let database = Database::connect_with_configuration(&config, &database_configuration).await?;
-    let sqlite_version = if backend == "sqlite" {
-        database
-            .query_scalar("SELECT sqlite_version()")
-            .fetch_one(database.pool())
-            .await?
-    } else {
-        "not SQLite".to_owned()
-    };
-    let postgres_version: Option<String> = if backend == "postgres" {
-        database
-            .query_scalar("SELECT version()")
-            .fetch_optional(database.pool())
-            .await?
-    } else {
-        None
-    };
+    let database = Database::connect(&config).await?;
+    let sqlite_version: String = database
+        .query_scalar("SELECT sqlite_version()")
+        .fetch_one(database.pool())
+        .await?;
     database
         .query(
             "INSERT INTO libraries (id, name, kind) VALUES ('lib', 'Anti-join fixture', 'MOVIE')",
@@ -2608,8 +2396,7 @@ async fn manifest_diff_antijoin_benchmark() -> Result<(), Box<dyn std::error::Er
         .await?;
 
     for root_id in ["root-a", "root-b"] {
-        let query = if backend == "sqlite" {
-            "WITH RECURSIVE file_numbers(number) AS (
+        let query = "WITH RECURSIVE file_numbers(number) AS (
                  SELECT 0 UNION ALL SELECT number + 1 FROM file_numbers WHERE number + 1 < ?
              )
              INSERT INTO filesystem_entries (
@@ -2619,25 +2406,11 @@ async fn manifest_diff_antijoin_benchmark() -> Result<(), Box<dyn std::error::Er
              SELECT ? || '-' || printf('%06d', number), ?,
                     'big/file-' || printf('%06d', number) || '.mkv',
                     'FILE', 1, 1, NULL, 'generation-old'
-             FROM file_numbers"
-        } else {
-            "INSERT INTO filesystem_entries (
-                 id, library_root_id, relative_path, entry_kind, size, modified_at,
-                 fingerprint, last_seen_generation
-             )
-             SELECT ? || '-' || LPAD(number::TEXT, 6, '0'), ?,
-                    'big/file-' || LPAD(number::TEXT, 6, '0') || '.mkv',
-                    'FILE', 1, 1, NULL, 'generation-old'
-             FROM generate_series(0, ? - 1) AS numbers(number)"
-        };
+             FROM file_numbers";
         let mut statement = database.query(query);
-        if backend == "sqlite" {
-            statement = statement.bind(i64::try_from(file_count)?);
-        }
+        statement = statement.bind(i64::try_from(file_count)?);
         statement = statement.bind(root_id).bind(root_id);
-        if backend == "postgres" {
-            statement = statement.bind(i64::try_from(file_count)?);
-        }
+
         statement.execute(database.pool()).await?;
     }
     database.query("ANALYZE").execute(database.pool()).await?;
@@ -2743,10 +2516,9 @@ async fn manifest_diff_antijoin_benchmark() -> Result<(), Box<dyn std::error::Er
         .execute(database.pool())
         .await?;
 
-    let lite_plan = if backend == "sqlite" {
-        database
-            .query(
-                "EXPLAIN QUERY PLAN
+    let lite_plan = database
+        .query(
+            "EXPLAIN QUERY PLAN
                  SELECT fe.library_root_id, fe.relative_path, fe.id, fe.fingerprint
                  FROM filesystem_entries fe
                  JOIN scan_manifest_roots root
@@ -2770,23 +2542,19 @@ async fn manifest_diff_antijoin_benchmark() -> Result<(), Box<dyn std::error::Er
                          AND delta.relative_path = fe.relative_path
                    )
                  ORDER BY fe.library_root_id, fe.relative_path LIMIT ?",
-            )
-            .bind("manifest")
-            .bind("")
-            .bind("")
-            .bind(PAGE_SIZE)
-            .fetch_all(database.pool())
-            .await?
-            .into_iter()
-            .map(|row| row.get::<String, _>("detail"))
-            .collect::<Vec<_>>()
-    } else {
-        Vec::new()
-    };
-    let persisted_plan = if backend == "sqlite" {
-        database
-            .query(
-                r"EXPLAIN QUERY PLAN
+        )
+        .bind("manifest")
+        .bind("")
+        .bind("")
+        .bind(PAGE_SIZE)
+        .fetch_all(database.pool())
+        .await?
+        .into_iter()
+        .map(|row| row.get::<String, _>("detail"))
+        .collect::<Vec<_>>();
+    let persisted_plan = database
+        .query(
+            r"EXPLAIN QUERY PLAN
                   SELECT fe.library_root_id, fe.relative_path, fe.id, fe.fingerprint
                   FROM filesystem_entries fe
                   JOIN scan_manifest_roots root
@@ -2810,27 +2578,23 @@ async fn manifest_diff_antijoin_benchmark() -> Result<(), Box<dyn std::error::Er
                           AND delta.relative_path = fe.relative_path
                     )
                   ORDER BY fe.library_root_id, fe.relative_path LIMIT ?",
-            )
-            .bind("manifest")
-            .bind("root-a")
-            .bind("big/%")
-            .bind("big/%/%")
-            .bind("manifest")
-            .bind("manifest")
-            .bind(PAGE_SIZE)
-            .fetch_all(database.pool())
-            .await?
-            .into_iter()
-            .map(|row| row.get::<String, _>("detail"))
-            .collect::<Vec<_>>()
-    } else {
-        Vec::new()
-    };
+        )
+        .bind("manifest")
+        .bind("root-a")
+        .bind("big/%")
+        .bind("big/%/%")
+        .bind("manifest")
+        .bind("manifest")
+        .bind(PAGE_SIZE)
+        .fetch_all(database.pool())
+        .await?
+        .into_iter()
+        .map(|row| row.get::<String, _>("detail"))
+        .collect::<Vec<_>>();
 
-    let fixed_root_lite_plan = if backend == "sqlite" {
-        database
-            .query(
-                "EXPLAIN QUERY PLAN
+    let fixed_root_lite_plan = database
+        .query(
+            "EXPLAIN QUERY PLAN
                  SELECT fe.library_root_id, fe.relative_path, fe.id, fe.fingerprint
                  FROM filesystem_entries fe
                  WHERE fe.library_root_id = ? AND fe.relative_path > ?
@@ -2860,26 +2624,22 @@ async fn manifest_diff_antijoin_benchmark() -> Result<(), Box<dyn std::error::Er
                          AND delta.relative_path = fe.relative_path
                    )
                  ORDER BY fe.relative_path LIMIT ?",
-            )
-            .bind("root-a")
-            .bind("")
-            .bind("manifest")
-            .bind("manifest")
-            .bind("manifest")
-            .bind("manifest")
-            .bind(PAGE_SIZE)
-            .fetch_all(database.pool())
-            .await?
-            .into_iter()
-            .map(|row| row.get::<String, _>("detail"))
-            .collect::<Vec<_>>()
-    } else {
-        Vec::new()
-    };
-    let fixed_root_persisted_plan = if backend == "sqlite" {
-        database
-            .query(
-                r"EXPLAIN QUERY PLAN
+        )
+        .bind("root-a")
+        .bind("")
+        .bind("manifest")
+        .bind("manifest")
+        .bind("manifest")
+        .bind("manifest")
+        .bind(PAGE_SIZE)
+        .fetch_all(database.pool())
+        .await?
+        .into_iter()
+        .map(|row| row.get::<String, _>("detail"))
+        .collect::<Vec<_>>();
+    let fixed_root_persisted_plan = database
+        .query(
+            r"EXPLAIN QUERY PLAN
                   SELECT fe.library_root_id, fe.relative_path, fe.id, fe.fingerprint
                   FROM filesystem_entries fe
                   WHERE fe.library_root_id = ? AND fe.relative_path > ?
@@ -2911,24 +2671,21 @@ async fn manifest_diff_antijoin_benchmark() -> Result<(), Box<dyn std::error::Er
                           AND delta.relative_path = fe.relative_path
                     )
                   ORDER BY fe.relative_path LIMIT ?",
-            )
-            .bind("root-a")
-            .bind("")
-            .bind("manifest")
-            .bind("manifest")
-            .bind("big/%")
-            .bind("big/%/%")
-            .bind("manifest")
-            .bind("manifest")
-            .bind(PAGE_SIZE)
-            .fetch_all(database.pool())
-            .await?
-            .into_iter()
-            .map(|row| row.get::<String, _>("detail"))
-            .collect::<Vec<_>>()
-    } else {
-        Vec::new()
-    };
+        )
+        .bind("root-a")
+        .bind("")
+        .bind("manifest")
+        .bind("manifest")
+        .bind("big/%")
+        .bind("big/%/%")
+        .bind("manifest")
+        .bind("manifest")
+        .bind(PAGE_SIZE)
+        .fetch_all(database.pool())
+        .await?
+        .into_iter()
+        .map(|row| row.get::<String, _>("detail"))
+        .collect::<Vec<_>>();
 
     let directory = [StoredScanManifestDirectory {
         library_root_id: "root-a".to_owned(),
@@ -3027,8 +2784,8 @@ async fn manifest_diff_antijoin_benchmark() -> Result<(), Box<dyn std::error::Er
     }
 
     eprintln!(
-        "LUX-561 SQLx comparison: backend={backend}, sqlite_version={sqlite_version}, \
-         postgres_version={}, file_count_per_root={file_count}, page_size={PAGE_SIZE}, \
+        "LUX-561 SQLx comparison: backend=sqlite, sqlite_version={sqlite_version}, \
+         file_count_per_root={file_count}, page_size={PAGE_SIZE}, \
          completion_first_candidate_count_ms={first_candidate_count_ms:?}, \
          completion_first_candidate_exists_ms={first_candidate_exists_ms:?}, \
          completion_last_candidate_count_ms={last_candidate_count_ms:?}, \
@@ -3043,7 +2800,6 @@ async fn manifest_diff_antijoin_benchmark() -> Result<(), Box<dyn std::error::Er
          persisted_query_calls={persisted_query_counts:?}, \
          restarted_directory_plan={persisted_plan:?}, \
          fixed_root_persisted_plan={fixed_root_persisted_plan:?}",
-        postgres_version.unwrap_or_else(|| "not PostgreSQL".to_owned()),
     );
     database.close().await;
     Ok(())

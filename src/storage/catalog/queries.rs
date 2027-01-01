@@ -545,9 +545,6 @@ impl Database {
         if item_types.is_empty() {
             return Ok((Vec::new(), 0));
         }
-        if self.is_postgres() {
-            return self.search_catalog_item_ids_postgres(search).await;
-        }
 
         if let Some(library_ids) = library_ids
             && library_ids.is_empty()
@@ -657,77 +654,6 @@ impl Database {
             CatalogSearchPageBindings {
                 parent_item_id: search.parent_item_id,
                 fts_query: Some(query),
-                like_query: Some(like_query),
-                item_types,
-                library_ids,
-                content_restriction_binds: &content_restriction_binds,
-                offset,
-                limit,
-                include_total,
-            },
-        )
-        .await
-    }
-
-    async fn search_catalog_item_ids_postgres(
-        &self,
-        search: &CatalogSearchQuery<'_>,
-    ) -> Result<(Vec<String>, i64), StorageError> {
-        let like_query = search.like_query;
-        let item_types = search.item_types;
-        let library_ids = search.library_ids;
-        let offset = search.offset;
-        let limit = search.limit;
-        let include_total = search.include_total;
-        let total_projection = if include_total {
-            ", COUNT(*) OVER() AS total"
-        } else {
-            ""
-        };
-        if let Some(library_ids) = library_ids
-            && library_ids.is_empty()
-        {
-            return Ok((Vec::new(), 0));
-        }
-        let library_filter = library_ids
-            .map(|ids| format!(" AND mi.library_id IN ({})", sql_placeholders(ids.len())));
-        let parent_scope_cte = search.parent_item_id.map_or("", |_| SCOPED_SEARCH_CTE);
-        let parent_scope_filter = search
-            .parent_item_id
-            .map_or("", |_| SCOPED_SEARCH_PREDICATE);
-        let item_type_filter = format!(
-            " AND mi.item_type IN ({})",
-            sql_placeholders(item_types.len())
-        );
-        let mut content_restriction_predicate = String::new();
-        let mut content_restriction_binds = Vec::new();
-        append_content_restriction_predicate(
-            &mut content_restriction_predicate,
-            &mut content_restriction_binds,
-            search.content_restrictions,
-        );
-        // Same shape as the SQLite branch: order by the `sort_title` the match query already read
-        // instead of joining `media_items` a second time for it.
-        let like_query_sql = format!(
-            "SELECT mi.id, mi.sort_title AS sort_title FROM media_search ms
-             JOIN media_items mi ON mi.id = ms.item_id
-             JOIN libraries l ON l.id = mi.library_id
-                               AND l.is_enabled = 1 AND l.system_kind IS NULL
-             WHERE (ms.title ILIKE ? OR ms.original_title ILIKE ? OR ms.sort_title ILIKE ?
-                    OR ms.aliases ILIKE ?)
-               AND mi.removed_at IS NULL
-               {item_type_filter}{CATALOG_VISIBLE_PREDICATE}{}{parent_scope_filter}{content_restriction_predicate}",
-            library_filter.as_deref().unwrap_or_default(),
-        );
-        let page_query = format!(
-            "{parent_scope_cte}SELECT matches.id{total_projection} FROM ({like_query_sql}) matches
-             ORDER BY matches.sort_title, matches.id LIMIT ? OFFSET ?"
-        );
-        self.fetch_catalog_search_page(
-            &page_query,
-            CatalogSearchPageBindings {
-                parent_item_id: search.parent_item_id,
-                fts_query: None,
                 like_query: Some(like_query),
                 item_types,
                 library_ids,
@@ -944,20 +870,7 @@ impl Database {
         );
         let mut rows = Vec::new();
         for library_ids in library_ids.chunks(500) {
-            let (selection_query, binds) = if self.is_postgres() {
-                let mut binds =
-                    Vec::with_capacity(library_ids.len() + content_restriction_binds.len() + 1);
-                binds.extend(library_ids.iter().map(|id| CatalogBind::Text(id)));
-                binds.extend(content_restriction_binds.iter().copied());
-                binds.push(CatalogBind::Integer(limit));
-                (
-                    postgres_recent_catalog_rows_by_library_query(
-                        library_ids.len(),
-                        &content_restriction_predicate,
-                    ),
-                    binds,
-                )
-            } else {
+            let (selection_query, binds) = {
                 let query = sqlite_recent_catalog_rows_by_library_query(
                     library_ids.len(),
                     &content_restriction_predicate,
@@ -1342,7 +1255,7 @@ impl Database {
         );
         let placeholders = sql_placeholders(item_ids.len());
         // Split SERIES (`child.series_id = parent.id`) and SEASON (`child.parent_id = parent.id`)
-        // into disjoint `UNION ALL` branches so both SQLite and PostgreSQL probe
+        // into disjoint `UNION ALL` branches so SQLite probe
         // `idx_media_items_series_available` and `idx_media_items_parent_available` instead of
         // scanning `media_items` to evaluate an `OR` inside `LEFT JOIN ON`.
         let query = format!(

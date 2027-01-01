@@ -38,7 +38,7 @@ const WATCH_STATE_RECONCILE_INITIAL_DELAY: Duration = Duration::from_secs(60);
 
 /// The `ON CONFLICT` half of the archive write, kept apart because both scopes use it.
 ///
-/// SQLite and PostgreSQL share the syntax but not `max(a, b)`/`greatest(a, b)`, so every fold is
+/// SQLite share the syntax but not `max(a, b)`/`greatest(a, b)`, so every fold is
 /// written as a portable `CASE`. A later recording never lowers a value the user already earned.
 const ARCHIVE_UPSERT_CLAUSE: &str = "
 ON CONFLICT (user_id, item_type, provider, provider_id) DO UPDATE SET

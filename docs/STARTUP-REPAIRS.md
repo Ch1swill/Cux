@@ -201,7 +201,7 @@ LUX_STARTUP_REPAIR_FIXTURE_DIR=/tmp/lux-startup-measure/config \
 ```bash
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
-python3 scripts/check-backend-branches.py
+python3 scripts/check-migrations.py
 ```
 
 （`database_cleanup` 是 `storage::repository` 的子模块，测试全名是
@@ -209,8 +209,7 @@ python3 scripts/check-backend-branches.py
 
 ## 6. 未做与限制
 
-- **没有 PostgreSQL 数据**：本机只有 SQLite 夹具。语句数与写入数在两个后端上一致（同一段 SQL、
-  同一组占位符），绝对耗时未在 PostgreSQL 上复核。
+- 本次测量只使用本地 SQLite 夹具。
 - **耗时是上限参考**：测量窗口内有其他 `cargo` 构建并行运行；结论建立在语句数/写入数上。
 - **没有把步骤 5 的 2 条空转 `UPDATE` 优化掉**：如果要省掉它们，安全的做法是在
    `run_database_lifecycle_cleanup` 里先读一次 `database_lifecycle_cleanup_v1`，已 `COMPLETED`

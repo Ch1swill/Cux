@@ -171,7 +171,7 @@ pub(crate) struct StoredWebPlaybackSession {
 
 /// Row of every [`StoredWebPlaybackSession`] projection.
 ///
-/// `is_admin` stays `i64` because both backends store the flag as `BIGINT` 0/1 and the conversion
+/// `is_admin` stays `i64` because SQLite stores the flag as integer 0/1 and the conversion
 /// to `bool` happens in [`stored_web_playback_session`].
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct StoredWebPlaybackSessionRow {
@@ -262,7 +262,7 @@ pub(crate) struct StoredPlaybackDurations {
 
 /// Row of every [`StoredPlaybackSession`] projection.
 ///
-/// `is_paused` stays `i64` because both backends store the flag as `BIGINT` 0/1 and the conversion
+/// `is_paused` stays `i64` because SQLite stores the flag as integer 0/1 and the conversion
 /// to `bool` happens in [`stored_playback_session`].
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct StoredPlaybackSessionRow {

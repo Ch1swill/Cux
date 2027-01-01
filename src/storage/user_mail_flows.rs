@@ -91,11 +91,8 @@ impl Database {
         }
 
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        let lock_clause = self.for_update_clause();
-        let active_user_statement = format!(
-            "SELECT id FROM users WHERE id = ? AND is_disabled = 0
-             AND deleted_at IS NULL{lock_clause}"
-        );
+        let active_user_statement = "SELECT id FROM users WHERE id = ? AND is_disabled = 0
+             AND deleted_at IS NULL";
         let active_user_id: Option<String> = self
             .query_scalar(sqlx::AssertSqlSafe(active_user_statement))
             .bind(user_id)
@@ -213,11 +210,8 @@ impl Database {
         }
 
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        let lock_clause = self.for_update_clause();
-        let active_user_statement = format!(
-            "SELECT id FROM users WHERE id = ? AND is_disabled = 0
-             AND deleted_at IS NULL{lock_clause}"
-        );
+        let active_user_statement = "SELECT id FROM users WHERE id = ? AND is_disabled = 0
+             AND deleted_at IS NULL";
         let active_user_id: Option<String> = self
             .query_scalar(sqlx::AssertSqlSafe(active_user_statement))
             .bind(user_id)
@@ -454,11 +448,8 @@ impl Database {
         }
 
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        let lock_clause = self.for_update_clause();
-        let invitation_statement = format!(
-            "SELECT recipient_email, expires_at FROM user_invitations
-             WHERE id = ? AND status = 'PENDING' AND expires_at > ?{lock_clause}"
-        );
+        let invitation_statement = "SELECT recipient_email, expires_at FROM user_invitations
+             WHERE id = ? AND status = 'PENDING' AND expires_at > ?";
         let invitation: Option<(String, i64)> = self
             .query_as::<(String, i64)>(sqlx::AssertSqlSafe(invitation_statement))
             .bind(invitation_id)
@@ -471,13 +462,11 @@ impl Database {
             return Ok(UserInvitationResendResult::NotResendable);
         };
 
-        let challenge_statement = format!(
-            "SELECT id FROM mail_challenges
+        let challenge_statement = "SELECT id FROM mail_challenges
              WHERE challenge_kind = 'INVITATION' AND reference_id = ?
                AND recipient_email = ? AND expires_at = ? AND expires_at > ?
                AND created_at <= ? AND consumed_at IS NULL AND revoked_at IS NULL
-             ORDER BY created_at DESC, id DESC LIMIT 1{lock_clause}"
-        );
+             ORDER BY created_at DESC, id DESC LIMIT 1";
         let challenge_id: Option<String> = self
             .query_scalar(sqlx::AssertSqlSafe(challenge_statement))
             .bind(invitation_id)
@@ -675,8 +664,7 @@ impl Database {
         }
 
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        let lock_clause = self.for_update_clause();
-        let invitation_statement = format!(
+        let invitation_statement =
             "SELECT i.id, i.recipient_email, i.permission_snapshot_json FROM user_invitations i
              JOIN mail_challenges c ON c.reference_id = i.id
              WHERE c.id = ? AND c.challenge_kind = 'INVITATION' AND c.token_hash = ?
@@ -684,8 +672,7 @@ impl Database {
                AND c.consumed_at IS NULL AND c.revoked_at IS NULL
                AND i.status = 'PENDING' AND i.expires_at > ?
                AND i.recipient_email = c.recipient_email
-               AND i.expires_at = c.expires_at{lock_clause}"
-        );
+               AND i.expires_at = c.expires_at";
         let invitation: Option<(String, String, String)> = self
             .query_as(sqlx::AssertSqlSafe(invitation_statement))
             .bind(challenge_id)
@@ -1419,14 +1406,11 @@ impl Database {
         }
 
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        let lock_clause = self.for_update_clause();
-        let request_statement = format!(
-            "SELECT id, expires_at FROM user_registration_requests
+        let request_statement = "SELECT id, expires_at FROM user_registration_requests
              WHERE recipient_email = ? AND status = 'PENDING_EMAIL'
                AND email_verified_at IS NULL AND password_hash IS NOT NULL
                AND expires_at > ? AND created_at <= ?
-             ORDER BY created_at DESC, id DESC LIMIT 1{lock_clause}"
-        );
+             ORDER BY created_at DESC, id DESC LIMIT 1";
         let request: Option<(String, i64)> = self
             .query_as::<(String, i64)>(sqlx::AssertSqlSafe(request_statement))
             .bind(recipient_email)
@@ -1440,13 +1424,11 @@ impl Database {
             return Ok(UserRegistrationResendResult::NotResendable);
         };
 
-        let challenge_statement = format!(
-            "SELECT id FROM mail_challenges
+        let challenge_statement = "SELECT id FROM mail_challenges
              WHERE challenge_kind = 'EMAIL_VERIFICATION' AND reference_id = ?
                AND recipient_email = ? AND expires_at = ? AND expires_at > ?
                AND created_at <= ? AND consumed_at IS NULL AND revoked_at IS NULL
-             ORDER BY created_at DESC, id DESC LIMIT 1{lock_clause}"
-        );
+             ORDER BY created_at DESC, id DESC LIMIT 1";
         let challenge_id: Option<String> = self
             .query_scalar(sqlx::AssertSqlSafe(challenge_statement))
             .bind(&request_id)
@@ -1590,16 +1572,13 @@ impl Database {
         }
 
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        let lock_clause = self.for_update_of_clause("r, c");
-        let statement = format!(
-            "SELECT r.id FROM user_registration_requests r
+        let statement = "SELECT r.id FROM user_registration_requests r
              JOIN mail_challenges c ON c.reference_id = r.id
              WHERE c.id = ? AND c.challenge_kind = 'EMAIL_VERIFICATION'
                AND c.token_hash = ? AND c.expires_at > ? AND c.created_at <= ?
                AND c.consumed_at IS NULL AND c.revoked_at IS NULL
                AND r.status = 'PENDING_EMAIL' AND r.expires_at > ?
-               AND r.recipient_email = c.recipient_email AND r.expires_at = c.expires_at{lock_clause}"
-        );
+               AND r.recipient_email = c.recipient_email AND r.expires_at = c.expires_at";
         let request_id: Option<String> = self
             .query_scalar(sqlx::AssertSqlSafe(statement))
             .bind(challenge_id)
@@ -1679,11 +1658,8 @@ impl Database {
         }
 
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        let lock_clause = self.for_update_clause();
-        let user_statement = format!(
-            "SELECT id FROM users WHERE id = ? AND is_disabled = 0
-             AND deleted_at IS NULL{lock_clause}"
-        );
+        let user_statement = "SELECT id FROM users WHERE id = ? AND is_disabled = 0
+             AND deleted_at IS NULL";
         let active_user_id: Option<String> = self
             .query_scalar(sqlx::AssertSqlSafe(user_statement))
             .bind(user_id)
@@ -1695,13 +1671,11 @@ impl Database {
             return Ok(crate::storage::UserEmailChangeVerifyResult::NotAcceptable);
         }
 
-        let challenge_statement = format!(
-            "SELECT recipient_email FROM mail_challenges
+        let challenge_statement = "SELECT recipient_email FROM mail_challenges
              WHERE id = ? AND challenge_kind = 'EMAIL_VERIFICATION'
                AND reference_id = ? AND token_hash = ?
                AND expires_at > ? AND created_at <= ?
-               AND consumed_at IS NULL AND revoked_at IS NULL{lock_clause}"
-        );
+               AND consumed_at IS NULL AND revoked_at IS NULL";
         let recipient_email: Option<String> = self
             .query_scalar(sqlx::AssertSqlSafe(challenge_statement))
             .bind(challenge_id)
@@ -1938,14 +1912,12 @@ impl Database {
         }
 
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        let lock_clause = self.for_update_clause();
-        let request_statement = format!(
+        let request_statement =
             "SELECT recipient_email, username_normalized, display_name, password_hash,
                     email_verified_at
              FROM user_registration_requests
              WHERE id = ? AND status = 'PENDING_APPROVAL' AND email_verified_at IS NOT NULL
-               AND expires_at > ?{lock_clause}"
-        );
+               AND expires_at > ?";
         let request = self
             .query_as::<UserRegistrationRequestRecord>(sqlx::AssertSqlSafe(request_statement))
             .bind(request_id)
@@ -2174,12 +2146,9 @@ impl Database {
         }
 
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        let lock_clause = self.for_update_clause();
-        let statement = format!(
-            "SELECT id FROM user_registration_requests
+        let statement = "SELECT id FROM user_registration_requests
              WHERE id = ? AND status = 'PENDING_APPROVAL' AND email_verified_at IS NOT NULL
-               AND expires_at > ?{lock_clause}"
-        );
+               AND expires_at > ?";
         let reviewable: Option<String> = self
             .query_scalar(sqlx::AssertSqlSafe(statement))
             .bind(request_id)
@@ -2249,12 +2218,9 @@ impl Database {
         }
         let limit = limit.clamp(1, 100);
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        let lock_clause = self.for_update_skip_locked_clause();
-        let statement = format!(
-            "SELECT id FROM user_registration_requests
+        let statement = "SELECT id FROM user_registration_requests
              WHERE status IN ('PENDING_EMAIL', 'PENDING_APPROVAL') AND expires_at <= ?
-             ORDER BY expires_at, id LIMIT ?{lock_clause}"
-        );
+             ORDER BY expires_at, id LIMIT ?";
         let expired_ids: Vec<String> = self
             .query_scalar(sqlx::AssertSqlSafe(statement))
             .bind(now)

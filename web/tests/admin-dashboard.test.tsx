@@ -324,14 +324,14 @@ describe("AdminDashboardPage", () => {
   });
 
   it("does not expose database implementation details on the dashboard", async () => {
-    const postgresDashboard: AdminDashboard = {
+    const sqliteDashboard: AdminDashboard = {
       ...dashboard,
       health: {
         ...dashboard.health,
-        database: { status: "ok", backend: "POSTGRESQL", journalMode: "", writable: true },
+        database: { status: "ok", backend: "SQLITE", journalMode: "", writable: true },
       },
     };
-    vi.spyOn(api, "adminDashboard").mockResolvedValue(postgresDashboard);
+    vi.spyOn(api, "adminDashboard").mockResolvedValue(sqliteDashboard);
     vi.spyOn(api, "updateAdminSettings").mockResolvedValue(settings);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -349,7 +349,7 @@ describe("AdminDashboardPage", () => {
       await vi.waitFor(() => expect(container.querySelector(".lux-admin-overview-card")).not.toBeNull());
     });
     expect(container.querySelector(".lux-admin-meta-row")).toBeNull();
-    expect(container.textContent).not.toContain("POSTGRESQL");
+    expect(container.textContent).not.toContain("SQLITE");
     expect(container.textContent).not.toContain("SQLite");
   });
 

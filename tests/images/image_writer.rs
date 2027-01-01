@@ -1113,28 +1113,35 @@ async fn stops_chunked_image_download_at_the_configured_limit()
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let server = tokio::spawn(async move {
+        use tokio::io::{AsyncBufReadExt, BufReader};
         let (mut socket, _) = listener.accept().await?;
+        let mut request = BufReader::new(&mut socket).lines();
+        while let Some(line) = request.next_line().await? {
+            if line.is_empty() {
+                break;
+            }
+        }
         socket
             .write_all(
                 b"HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nTransfer-Encoding: chunked\r\n\r\n",
             )
             .await?;
         socket.write_all(b"9\r\n123456789\r\n").await?;
-        sleep(Duration::from_secs(1)).await;
-        Ok::<(), std::io::Error>(())
+        // Never send the terminating chunk. The client must stop on the size limit.
+        std::future::pending::<std::io::Result<()>>().await
     });
 
     let service = ImageWriteService::with_config(
         database,
         ImageDownloadConfig {
-            timeout: Duration::from_millis(100),
+            timeout: Duration::from_secs(10),
             max_bytes: 8,
             allow_loopback_http: true,
             direct_connection_only: true,
         },
     )?;
     let result = tokio::time::timeout(
-        Duration::from_millis(500),
+        Duration::from_secs(3),
         service.download_item_image(&item_id, "poster", &format!("http://{address}/image")),
     )
     .await

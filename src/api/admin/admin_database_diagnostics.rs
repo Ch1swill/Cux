@@ -83,7 +83,7 @@ mod database_diagnostics_export_tests {
 
     #[tokio::test]
     async fn report_export_is_a_no_store_json_attachment() {
-        let response = database_diagnostics_export_response(json!({ "backend": "POSTGRESQL" }));
+        let response = database_diagnostics_export_response(json!({ "backend": "SQLITE" }));
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()[CONTENT_TYPE], "application/json");
@@ -95,6 +95,6 @@ mod database_diagnostics_export_tests {
         let body = to_bytes(response.into_body(), 1024)
             .await
             .expect("JSON body");
-        assert_eq!(body.as_ref(), br#"{"backend":"POSTGRESQL"}"#);
+        assert_eq!(body.as_ref(), br#"{"backend":"SQLITE"}"#);
     }
 }

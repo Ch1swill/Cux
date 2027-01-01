@@ -146,7 +146,7 @@ async fn notification_delivery_queries_use_database_placeholder_adapter()
 -> Result<(), Box<dyn std::error::Error>> {
     assert!(
         !include_str!("../notifications.rs").contains("sqlx::query"),
-        "all queries in notifications.rs must go through Database::query* so PostgreSQL placeholders are rewritten"
+        "all queries in notifications.rs must go through Database::query* so SQL placeholders are rewritten"
     );
 
     let (_temp_dir, database) = open_test_db().await?;
@@ -4629,43 +4629,4 @@ async fn catalog_read_model_summary_projection_skips_streams_and_details_json()
 
     database.close().await;
     Ok(())
-}
-
-#[test]
-fn sql_placeholder_rewrite_ignores_strings_and_comments() {
-    use crate::config::DatabaseBackend;
-
-    let rewrite = |sql: &str| {
-        super::adapt_sql_for_backend(
-            DatabaseBackend::Postgres,
-            sqlx::AssertSqlSafe(sql.to_owned()),
-        )
-        .as_str()
-        .to_owned()
-    };
-    assert_eq!(
-        rewrite("SELECT * FROM t WHERE a = ? AND b = '?'"),
-        "SELECT * FROM t WHERE a = $1 AND b = '?'"
-    );
-    assert_eq!(
-        rewrite("SELECT * FROM t -- note: ? placeholder\nWHERE a = ?"),
-        "SELECT * FROM t -- note: ? placeholder\nWHERE a = $1"
-    );
-    assert_eq!(
-        rewrite("SELECT /* a ? b */ * FROM t WHERE a = ?"),
-        "SELECT /* a ? b */ * FROM t WHERE a = $1"
-    );
-    assert_eq!(
-        rewrite("SELECT 'it''s ?' AS x, ? AS y"),
-        "SELECT 'it''s ?' AS x, $1 AS y"
-    );
-    // SQLite keeps qmark placeholders untouched.
-    assert_eq!(
-        super::adapt_sql_for_backend(
-            DatabaseBackend::Sqlite,
-            sqlx::AssertSqlSafe("SELECT ?".to_owned())
-        )
-        .as_str(),
-        "SELECT ?"
-    );
 }

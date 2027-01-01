@@ -493,7 +493,11 @@ done
         database.reset_query_count();
         let page = service.list_installed(0, 20).await?;
 
-        assert_eq!(page.plugins.len(), 3);
+        let expected_count = super::builtin::builtin_plugins().len() + 2;
+        assert_eq!(page.plugins.len(), expected_count);
+        for id in [FIRST_PLUGIN_ID, SECOND_PLUGIN_ID] {
+            assert!(page.plugins.iter().any(|plugin| plugin.id == id));
+        }
         assert_eq!(
             database.query_count(),
             3,
@@ -501,7 +505,7 @@ done
         );
         database.reset_query_count();
         let cached_page = service.list_installed(0, 20).await?;
-        assert_eq!(cached_page.plugins.len(), 3);
+        assert_eq!(cached_page.plugins.len(), expected_count);
         assert_eq!(
             database.query_count(),
             2,

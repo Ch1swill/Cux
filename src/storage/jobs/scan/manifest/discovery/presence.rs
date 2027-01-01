@@ -74,9 +74,9 @@ impl Database {
         let mut successfully_seen_paths: std::collections::HashSet<Cow<'data, str>> =
             std::collections::HashSet::new();
         if discovery_format_version == 3 && !seen_filesystem_entries.is_empty() {
-            for entries in seen_filesystem_entries.chunks(
-                super::manifest_seen_filesystem_update_chunk_size(self.backend()),
-            ) {
+            for entries in
+                seen_filesystem_entries.chunks(super::manifest_seen_filesystem_update_chunk_size())
+            {
                 if entries.is_empty() {
                     continue;
                 }
@@ -99,7 +99,6 @@ impl Database {
 
                 let template = manifest_presence_readback_template(
                     &self.filesystem_path_templates,
-                    self.backend(),
                     entries.len(),
                 );
                 let mut statement = match template {
@@ -155,15 +154,12 @@ impl Database {
                 })
                 .collect::<Vec<_>>();
         }
-        for paths in ledger_paths.chunks(super::manifest_path_query_chunk_size(self.backend())) {
+        for paths in ledger_paths.chunks(super::manifest_path_query_chunk_size()) {
             if paths.is_empty() {
                 continue;
             }
-            let template = manifest_seen_paths_insert_template(
-                &self.filesystem_path_templates,
-                self.backend(),
-                paths.len(),
-            );
+            let template =
+                manifest_seen_paths_insert_template(&self.filesystem_path_templates, paths.len());
             let mut statement = match template {
                 Ok(sql) => self.query_dynamic(sqlx::AssertSqlSafe(sql)),
                 Err(_) => {
@@ -241,7 +237,7 @@ impl Database {
             return Ok(0);
         }
 
-        let chunk_size = (super::manifest_path_query_chunk_size(self.backend()) / 5).max(1);
+        let chunk_size = (super::manifest_path_query_chunk_size() / 5).max(1);
         let mut total_changed = 0_u64;
         for chunk in strm_entries.chunks(chunk_size) {
             if discovery_format_version == 3 {
@@ -349,11 +345,7 @@ impl Database {
         .collect::<Vec<_>>()
         .join(", ");
 
-        // Single-pass UPDATE ... FROM shared by SQLite 3.51+ and PostgreSQL.
-        // Pass 1 handles the common unchanged-stat case by advancing only
-        // `last_seen_generation` and clearing `last_seen_change_kind`, avoiding
-        // unnecessary writes to `size`/`modified_at`/`device`/`inode` (and avoiding
-        // `idx_filesystem_entries_device_inode` index churn).
+        // Update the unchanged files first, then handle changed paths.
         let fast_query = format!(
             "WITH incoming(
                  filesystem_entry_id, relative_path, fingerprint, size,
@@ -478,7 +470,7 @@ impl Database {
             return Ok(());
         }
 
-        let chunk_size = (super::manifest_path_query_chunk_size(self.backend()) / 4).max(1);
+        let chunk_size = (super::manifest_path_query_chunk_size() / 4).max(1);
         let mut processed_media_count = 0_u64;
         for paths in media_paths.chunks(chunk_size) {
             let values = std::iter::repeat_n("(?)", paths.len())

@@ -69,7 +69,7 @@ impl Database {
             &files,
             FileIndexWriteOptions {
                 insert_filesystem_entries: false,
-                batch_size: super::manifest_positive_index_insert_chunk_size(self.backend()),
+                batch_size: super::manifest_positive_index_insert_chunk_size(),
             },
         )
         .await
@@ -93,7 +93,7 @@ impl Database {
             files,
             FileIndexWriteOptions {
                 insert_filesystem_entries: false,
-                batch_size: super::manifest_positive_index_insert_chunk_size(self.backend()),
+                batch_size: super::manifest_positive_index_insert_chunk_size(),
             },
         )
         .await
@@ -421,7 +421,7 @@ impl Database {
         .await?;
 
         let mut defaulted_episode_item_ids = HashSet::new();
-        let source_batch_size = super::media_source_insert_chunk_size(self.backend(), batch_size);
+        let source_batch_size = super::media_source_insert_chunk_size(batch_size);
         for chunk in files.chunks(source_batch_size) {
             let values =
                 std::iter::repeat_n(
@@ -505,7 +505,7 @@ impl Database {
             .fetch_all_by_chunked_ids_in_transaction::<HierarchyIdentityRow, _>(
                 transaction,
                 identity_keys,
-                super::manifest_path_query_chunk_size(self.backend()),
+                super::manifest_path_query_chunk_size(),
                 &[],
                 |placeholders| {
                     format!(
@@ -549,7 +549,7 @@ impl Database {
                 .fetch_all_by_chunked_ids_in_transaction::<MergedTargetRow, _>(
                     transaction,
                     &pending_target_ids,
-                    super::manifest_path_query_chunk_size(self.backend()),
+                    super::manifest_path_query_chunk_size(),
                     &[],
                     |placeholders| {
                         format!(
@@ -607,7 +607,7 @@ impl Database {
             .fetch_all_by_chunked_ids_in_transaction::<ExistingSeasonRow, _>(
                 transaction,
                 series_ids,
-                super::manifest_path_query_chunk_size(self.backend()),
+                super::manifest_path_query_chunk_size(),
                 &[],
                 |placeholders| {
                     format!(
@@ -640,7 +640,7 @@ impl Database {
             .fetch_all_by_chunked_ids_in_transaction::<ExistingEpisodeRow, _>(
                 transaction,
                 season_ids,
-                super::manifest_path_query_chunk_size(self.backend()),
+                super::manifest_path_query_chunk_size(),
                 &[],
                 |placeholders| {
                     format!(
@@ -673,9 +673,7 @@ impl Database {
         I: IntoIterator<Item = &'a BatchHierarchyRow>,
     {
         let rows = rows.into_iter().collect::<Vec<_>>();
-        for chunk in rows.chunks(super::media_item_hierarchy_insert_chunk_size(
-            self.backend(),
-        )) {
+        for chunk in rows.chunks(super::media_item_hierarchy_insert_chunk_size()) {
             if chunk.is_empty() {
                 continue;
             }

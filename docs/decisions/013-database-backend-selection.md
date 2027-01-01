@@ -1,5 +1,7 @@
 # ADR-013：首次引导选择数据库后端
 
+> CUX 仅支持 SQLite，详见 [ADR-060](060-sqlite-only.md)。本文中的双后端设计、验证命令及测量结果仅供历史参考。
+
 ## Status
 
 Accepted

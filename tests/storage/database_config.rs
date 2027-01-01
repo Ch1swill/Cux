@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use luxd::{
-    config::{Config, DatabaseConfiguration, PostgresConnection},
+    config::{Config, DatabaseConfiguration},
     storage::Database,
 };
 
@@ -10,17 +10,6 @@ fn config(config_dir: &Path) -> Config {
         http_addr: "127.0.0.1:8097".parse().expect("test address"),
         config_dir: config_dir.to_path_buf(),
     }
-}
-
-fn postgres_configuration() -> DatabaseConfiguration {
-    DatabaseConfiguration::Postgres(PostgresConnection {
-        host: "127.0.0.1".to_owned(),
-        port: 5432,
-        database: "lux".to_owned(),
-        username: "lux".to_owned(),
-        password: "test-only-password".to_owned(),
-        ssl_mode: "prefer".to_owned(),
-    })
 }
 
 #[cfg(unix)]
@@ -61,11 +50,10 @@ async fn empty_config_dir_has_no_database_selection() -> Result<(), Box<dyn std:
 }
 
 #[tokio::test]
-async fn database_configuration_round_trips_without_debug_secret()
--> Result<(), Box<dyn std::error::Error>> {
+async fn database_configuration_round_trips() -> Result<(), Box<dyn std::error::Error>> {
     let temp_dir = tempfile::tempdir()?;
     let config = config(temp_dir.path());
-    let expected = postgres_configuration();
+    let expected = DatabaseConfiguration::Sqlite;
 
     config.save_database_configuration(&expected).await?;
     let restored = config
@@ -74,7 +62,6 @@ async fn database_configuration_round_trips_without_debug_secret()
         .expect("database configuration");
 
     assert_eq!(restored, expected);
-    assert!(!format!("{restored:?}").contains("test-only-password"));
     Ok(())
 }
 
@@ -120,13 +107,13 @@ async fn pending_database_selection_does_not_turn_bootstrap_sqlite_into_legacy_d
 
 #[cfg(unix)]
 #[tokio::test]
-async fn saving_postgres_configuration_is_private_and_leaves_no_temporary_files()
+async fn saving_sqlite_configuration_is_private_and_leaves_no_temporary_files()
 -> Result<(), Box<dyn std::error::Error>> {
     let temp_dir = tempfile::tempdir()?;
     let config = config(&temp_dir.path().join("config"));
 
     config
-        .save_database_configuration(&postgres_configuration())
+        .save_database_configuration(&DatabaseConfiguration::Sqlite)
         .await?;
 
     assert_eq!(
@@ -163,7 +150,7 @@ async fn replacing_database_configuration_keeps_private_permissions_and_new_cont
     let config = config(&temp_dir.path().join("config"));
 
     config
-        .save_database_configuration(&postgres_configuration())
+        .save_database_configuration(&DatabaseConfiguration::Sqlite)
         .await?;
     config
         .save_database_configuration(&DatabaseConfiguration::Sqlite)
@@ -238,7 +225,7 @@ async fn failed_save_keeps_previous_configuration_and_removes_temporary_files()
 
     let temp_dir = tempfile::tempdir()?;
     let config = config(&temp_dir.path().join("config"));
-    let original = postgres_configuration();
+    let original = DatabaseConfiguration::Sqlite;
     config.save_database_configuration(&original).await?;
 
     std::fs::set_permissions(&config.config_dir, std::fs::Permissions::from_mode(0o500))?;
@@ -268,5 +255,36 @@ async fn rename_failure_keeps_the_target_untouched_and_removes_temporary_files()
     assert!(result.is_err());
     assert!(config.config_dir.join("database.json").is_dir());
     assert!(temporary_files(&config.config_dir)?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn unsupported_configuration_never_falls_back_to_a_local_database()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let config = config(dir.path());
+    let path = config.config_dir.join("database.json");
+    let contents = br#"{"backend":"POSTGRES","password":"test-only-password"}"#;
+    tokio::fs::write(&path, contents).await?;
+    for has_local_file in [false, true] {
+        if has_local_file {
+            tokio::fs::write(config.config_dir.join("lux.db"), b"existing").await?;
+        }
+        let error = config
+            .load_database_configuration()
+            .await
+            .expect_err("unsupported backend");
+        assert!(error.to_string().contains("SQLite"));
+        assert!(!error.to_string().contains("test-only-password"));
+        assert!(Database::connect(&config).await.is_err());
+        assert_eq!(tokio::fs::read(&path).await?, contents);
+        if has_local_file {
+            assert_eq!(
+                tokio::fs::read(config.config_dir.join("lux.db")).await?,
+                b"existing"
+            );
+        }
+        assert_eq!(config.config_dir.join("lux.db").exists(), has_local_file);
+    }
     Ok(())
 }

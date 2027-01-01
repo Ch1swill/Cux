@@ -43,10 +43,7 @@ export function AdminSetupForm({ onRestarting }: { onRestarting?: () => void } =
         navigate("/login", { replace: true });
         return;
       }
-      if (
-        error.code === "DATABASE_CONFIGURATION_REQUIRED"
-        || error.code === "DATABASE_RESTART_REQUIRED"
-      ) {
+      if (error.code === "DATABASE_CONFIGURATION_REQUIRED") {
         void queryClient.invalidateQueries({ queryKey: queryKeys.setupDatabase });
       }
     },

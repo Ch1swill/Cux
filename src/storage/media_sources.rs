@@ -43,32 +43,8 @@ impl Database {
             let values = std::iter::repeat_n("(?)", chunk.len())
                 .collect::<Vec<_>>()
                 .join(", ");
-            // PostgreSQL: byte-order range operators served by idx_filesystem_entries_dir_prefix,
-            // driven from the directories with LATERAL (a plain join is planned as a full scan of
-            // filesystem_entries; see postgres_sidecar_target_query).
-            let query = if self.is_postgres() {
-                format!(
-                    "WITH sd(directory) AS (VALUES {values})
-                     SELECT DISTINCT matched.id
-                     FROM sd
-                     CROSS JOIN LATERAL (
-                         SELECT fe.id FROM filesystem_entries fe
-                         WHERE fe.library_root_id = ? AND fe.is_missing = 0
-                           AND fe.entry_kind = 'FILE'
-                           AND (fe.relative_path ~>=~ (sd.directory || '/'))
-                           AND (fe.relative_path ~<~ (sd.directory || '0'))
-                           AND EXISTS (
-                               SELECT 1 FROM media_sources ms
-                               WHERE ms.filesystem_entry_id = fe.id
-                           )
-                         OFFSET 0
-                     ) matched
-                     ORDER BY matched.id
-                     LIMIT ?"
-                )
-            } else {
-                format!(
-                    "WITH sd(directory) AS (VALUES {values})
+            let query = format!(
+                "WITH sd(directory) AS (VALUES {values})
                      SELECT DISTINCT fe.id
                      FROM sd
                      CROSS JOIN filesystem_entries fe
@@ -81,8 +57,7 @@ impl Database {
                        )
                      ORDER BY fe.id
                      LIMIT ?"
-                )
-            };
+            );
             let mut statement = self.query_scalar_dynamic::<String>(sqlx::AssertSqlSafe(query));
             for directory in chunk {
                 statement = statement.bind(directory);

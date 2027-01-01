@@ -4,7 +4,7 @@ CUX 保留 `lux` 服务名和 `LUX_` 配置前缀。实际功能范围见 [CUX �
 
 ## Docker Compose
 
-生产环境需要分别持久化 `/config` 和 `/media`。`/config` 存放数据库选择文件、内置 SQLite（如使用）、插件、服务配置和按 UTC 日期滚动的 `logs/lux.YYYY-MM-DD.log`；启用“按显示尺寸提供图片”后，派生的图片变体存放在 `/config/image-cache/v1/`，属于可删除、可重建的运行缓存，不需要纳入备份，也不会改写 `/media` 中的原图；`/media` 存放媒体及需要回写的 NFO/图片。媒体挂载必须读写，因为 NFO 和图片写回需要写权限：
+生产环境需要分别持久化 `/config` 和 `/media`。`/config` 存放内置 SQLite 数据库和初始化配置、插件、服务配置和按 UTC 日期滚动的 `logs/lux.YYYY-MM-DD.log`；启用“按显示尺寸提供图片”后，派生的图片变体存放在 `/config/image-cache/v1/`，属于可删除、可重建的运行缓存，不需要纳入备份，也不会改写 `/media` 中的原图；`/media` 存放媒体及需要回写的 NFO/图片。媒体挂载必须读写，因为 NFO 和图片写回需要写权限：
 
 ```bash
 mkdir -p config media strm
@@ -47,37 +47,15 @@ docker inspect --format '{{.HostConfig.Memory}}' lux
 docker stats --no-stream lux
 ```
 
-上面的默认命令只启动 Lux，使用内置 SQLite。若希望由同一个 Compose 项目额外运行 PostgreSQL，先设置
-强密码，再启用 `postgres` profile：
-
-```bash
-export LUX_POSTGRES_PASSWORD='change-this-before-use'
-docker compose --profile postgres pull postgres
-docker compose --profile postgres up -d
-```
-
-该 PostgreSQL 服务是独立容器，不是 Lux 容器内的子进程；它的数据直接保存在项目目录
-`./postgres-data`，首次启动时 Docker 会自动创建该目录。执行 `docker compose down` 或
-`docker compose down -v` 都不会删除这个目录；只有手动删除 `./postgres-data` 才会删除数据库数据，
-因此删除前应先备份。启用 profile 后，在 Lux 引导中选择 PostgreSQL，主机填写 Compose 服务名
-`postgres`，端口填写 `5432`。也可以不启用 profile，连接外部已有的 PostgreSQL 服务。
-
 镜像和 Compose 都以 `root`（UID 0）运行 Lux。镜像直接启动 `luxd`，不会递归修改挂载目录的所有权。请核对宿主机目录权限。
 
 首次部署只在内网访问 `http://127.0.0.1:8097/` 完成初始化。初始化完成后再开放反向代理入口；不要把未初始化的 setup 页面直接暴露到公网。
 
-### 选择数据库
+### 内置 SQLite 数据库
 
-首次进入引导、创建第一个管理员之前，Lux 会让你选择数据库：
+CUX 只使用内置 SQLite。首次进入引导时，点击“继续创建管理员”确认初始化。数据库保存在 `/config/lux.db`，已有 SQLite 实例会沿用原库和迁移记录。
 
-- `SQLite`：默认的内置数据库，不需要额外容器；数据文件是 `/config/lux.db`。
-- `PostgreSQL`：连接已经在 Lux 之外运行的 PostgreSQL 服务。可以使用本 Compose 文件的可选
-  `postgres` profile，也可以填写部署环境中已有的 PostgreSQL；无论哪种方式，PostgreSQL 都不在 Lux
-  容器内部运行。
-
-PostgreSQL 需要在引导前准备好数据库、用户和网络访问权限，然后在页面填写主机、端口、数据库名、用户名、密码和 SSL 模式并测试连接。选择成功后，点击页面上的“重启 Lux”按钮；Lux 会在同一容器内优雅重启服务进程，在 PostgreSQL 空库上运行 schema migration，再继续管理员初始化。数据库密码只保存在受 `/config` 权限保护的 `/config/database.json` 中，不会返回 API、写入日志或审计事件；请将整个 `/config` 按敏感配置进行保护。
-
-数据库后端只能在首次初始化前选择，已初始化实例不支持在线切换，也不会自动把已有 SQLite 数据迁移到 PostgreSQL。已有 `/config/lux.db` 的旧版 SQLite 实例会继续使用 SQLite，不会显示选择页面。使用 PostgreSQL 时，PostgreSQL 数据库需要单独纳入备份、恢复、容量和升级计划；SQLite 则随 `/config` 一起备份。
+如果旧版 `/config/database.json` 指向外部数据库，启动会停止。CUX 不会自动迁移外部数据或创建空库替代原库。请保留原始配置和数据目录。
 
 管理员可以在“任务与日志 → 系统日志”选择 UTC 起止日期并直接下载日志；选择单日会下载原始 `.log` 文件，跨日会下载 ZIP。也可以在宿主机使用
 `docker compose logs --no-color --timestamps --since 1h lux` 查看容器 stdout。日志文件和导出内容可能包含媒体相对路径及请求诊断信息，不要公开发布；不要把 `/config` 整目录、Cookie、配置凭据或数据库文件作为日志附件发送。
@@ -96,9 +74,7 @@ PostgreSQL 需要在引导前准备好数据库、用户和网络访问权限，
 `FULL` 是 SQLite 自己的默认值：每次提交都把 WAL 刷到磁盘。`NORMAL` 在 WAL 模式下不会损坏数据库，
 断电时最多丢掉最后几次已提交的事务，对小事务密集的路径（例如每 10 秒一次的播放进度上报）收益最大，
 在机械盘 NAS 上尤其明显。**默认值保持 `FULL`**；在 NAS 上做完 A/B 并确认可以接受断电丢最后几次提交
-之后，才建议把默认切换纳入决定。该变量只作用于内置 SQLite 的池连接：`Database` 只把它写进 SQLite 的
-`after_connect`；PostgreSQL 后端的连接初始化不设置 `synchronous`，扫描事务的 PostgreSQL 局部
-`synchronous_commit = off` 也保持不变。`:memory:` 只在测试里以裸池形式出现，不经过这条连接初始化路径。
+之后，再考虑调整。该设置适用于每条 SQLite 池连接。
 
 在 NAS 上做 A/B 的方法（两轮使用同一份数据库副本和同一组操作，交替顺序再跑一轮以抵消缓存影响）：
 
@@ -158,7 +134,7 @@ LUX_BACKGROUND_CPU_BUDGET 为扫描准备、指纹、后台 NFO/图片计算、f
 
 LUX_SCAN_CONCURRENCY 只限制同一时刻活动的文件扫描任务/扫描工作项上限，不是 Tokio runtime 使用的 OS 线程总数；LUX_PROBE_CONCURRENCY 和 LUX_FFMPEG_CONCURRENCY 独立限制 ffprobe、ffmpeg 子进程，LUX_BACKGROUND_CPU_BUDGET 再对列出的后台 CPU 工作做共享准入。LUX_SCAN_CONCURRENCY 范围为 1–1024，LUX_PROBE_CONCURRENCY 范围为 1–512，LUX_FFMPEG_CONCURRENCY 范围为 1–4。非容器部署未设置扫描环境变量时，新建媒体库索引默认 4 路；资源自适应仍可能在 CPU、内存、前台延迟或存储延迟较高时降低实际扫描并发，SQLite 批量入库保持单写者。
 
-LUX_DATABASE_MAINTENANCE 控制内置数据库维护，默认开启；设为 `0`、`false`、`off` 或 `no` 可完全关闭。维护在启动后延迟执行一次，之后按每 24 小时一轮在后台运行，并且只在没有扫描或元数据任务运行时才开始；检测到活动任务则跳过本轮。它只做三类低风险动作：对死元组达到判定阈值的表执行 `VACUUM (ANALYZE)`、刷新 `media_search` 的统计信息，以及对满足条件的热点大表写入表级 `autovacuum_*` 参数。它不会删除业务数据、删除索引、执行 `VACUUM FULL` 或 `REINDEX`，也不会修改全局 `postgresql.conf` 或重启数据库进程。SQLite 后端只在 `freelist` 同时达到最小页数和文件占比阈值时才处理。默认仍是整库 `VACUUM`：它会重写整个文件并在过程中独占写锁，受 `LUX_SQLITE_VACUUM_TIMEOUT_SECONDS`（默认 120 秒）约束，超大库通常超时并在日志里留下提示——这类库需要运维自行在停机窗口执行一次 `VACUUM`。设置 `LUX_SQLITE_AUTO_VACUUM=incremental` 后，新建数据库会在第一个表创建前写入 `auto_vacuum=INCREMENTAL`，维护轮改用 `PRAGMA incremental_vacuum` 分小步把空闲页归还文件系统，单步持锁很短，删除大型媒体库后无需重建整个库；代价是每个空闲页都要维护指针映射，实测删除路径约慢 1.7 倍（400 万行 38 秒 vs 64 秒），因此默认不开启。该开关只影响新建库，已有库切换仍需要一次整库 `VACUUM`。autovacuum 参数对 SQLite 不适用。LUX_DATABASE_MAINTENANCE_INTERVAL_SECONDS 调整轮次间隔（`0` 表示停用周期任务），LUX_DATABASE_MAINTENANCE_INITIAL_DELAY_SECONDS 调整启动后的首次延迟；非法值回退默认。 LUX_TASK_HISTORY_RETENTION_DAYS 控制已完成/失败/取消的扫描、元数据、章节、弹幕和 STRM 探测任务历史保留天数（默认 14，0 表示停用周期清理）；`metadata_candidates` 中已拒绝/过期的候选也会一并分批清理。 内置 PostgreSQL 通过 `shared_preload_libraries=pg_stat_statements` 和 `pg_stat_statements.track=all` 预加载查询统计；启动后 Lux 会在后台尝试一次 `CREATE EXTENSION IF NOT EXISTS pg_stat_statements`，仅当服务器已预加载该库且业务库尚未安装时才执行；这个动作与 `LUX_DATABASE_MAINTENANCE` 无关，失败只记一条警告、不影响启动。该扩展不是 PostgreSQL 的受信任扩展，需要超级用户权限：官方 Compose 的 `postgres` profile 使用的账号是超级用户，会自动成功；外部或托管 PostgreSQL 若账号权限不足，需要管理员自行在业务库执行 `CREATE EXTENSION IF NOT EXISTS pg_stat_statements;`。服务器没有预加载时 Lux 不会创建（否则每次查询都会报错），需要先在 `postgresql.conf` 或启动命令里设置 `shared_preload_libraries=pg_stat_statements` 并重启 PostgreSQL。设置 `LUX_POSTGRES_QUERY_STATISTICS_EXTENSION=0`（也接受 `false`、`off`、`no`）可关闭自动创建，默认开启。扩展就绪后，管理员数据库诊断才会返回 `queryStatistics`。若运行 PostgreSQL 的容器使用较小的 `/dev/shm`，并行索引清理可能因共享内存不足失败，此时可对该容器设置 `shm_size`。
+LUX_DATABASE_MAINTENANCE 控制内置数据库维护，默认开启；设为 `0`、`false`、`off` 或 `no` 可完全关闭。维护在启动后延迟执行一次，之后按每 24 小时一轮在后台运行，并且只在没有扫描或元数据任务运行时才开始；检测到活动任务则跳过本轮。SQLite 后端只在 `freelist` 同时达到最小页数和文件占比阈值时才处理。默认仍是整库 `VACUUM`：它会重写整个文件并在过程中独占写锁，受 `LUX_SQLITE_VACUUM_TIMEOUT_SECONDS`（默认 120 秒）约束，超大库通常超时并在日志里留下提示——这类库需要运维自行在停机窗口执行一次 `VACUUM`。设置 `LUX_SQLITE_AUTO_VACUUM=incremental` 后，新建数据库会在第一个表创建前写入 `auto_vacuum=INCREMENTAL`，维护轮改用 `PRAGMA incremental_vacuum` 分小步把空闲页归还文件系统，单步持锁很短，删除大型媒体库后无需重建整个库；代价是每个空闲页都要维护指针映射，实测删除路径约慢 1.7 倍（400 万行 38 秒 vs 64 秒），因此默认不开启。该开关只影响新建库，已有库切换仍需要一次整库 `VACUUM`。LUX_DATABASE_MAINTENANCE_INTERVAL_SECONDS 调整轮次间隔（`0` 表示停用周期任务），LUX_DATABASE_MAINTENANCE_INITIAL_DELAY_SECONDS 调整启动后的首次延迟；非法值回退默认。 LUX_TASK_HISTORY_RETENTION_DAYS 控制已完成/失败/取消的扫描、元数据、章节、弹幕和 STRM 探测任务历史保留天数（默认 14，0 表示停用周期清理）；`metadata_candidates` 中已拒绝/过期的候选也会一并分批清理。
 
 符号链接媒体：扫描不会跟随未经许可的链接。文件链接总是解析到目标（链接名决定是否候选，目标决定大小、mtime 与身份）；目录链接由 `LUX_SYMLINK_POLICY` 决定是否进入——`none` 不进入，`root_children`（默认）只进入媒体根路径的直接子目录链接，`all` 允许任意层级的目录链接。解析后的目标必须落在所属媒体库根内，或用 `LUX_SYMLINK_TARGET_ROOTS`（冒号分隔的绝对路径）显式列出的目标根内，否则按不存在处理并记录告警。一次扫描中同一 `(设备, inode)` 目录只遍历一次，因此链接回指祖先不会形成循环，链接子树与真实子树也不会产生两份条目。删除源自链接的条目只删除链接本身，目标文件保留。需要把现有符号链接一次性转成 `.strm` 时，可使用 `python3 scripts/symlinks-to-strm.py --root /media/xxx` 先预览，确认后加 `--apply`。
 
@@ -296,7 +272,7 @@ docker buildx bake --load --set "app.tags=$LUX_IMAGE" --set "app.args.LUX_VERSIO
 docker compose up -d --no-build --pull never --no-deps lux
 ```
 
-启动时会自动执行当前已选择数据库的 migrations；升级前应停止写入并同时保留 `/config` 与 `/media` 的宿主机目录。当前版本不提供应用内备份/恢复或跨数据库迁移工具，也不提供 SQLite 与 PostgreSQL 之间的数据迁移。发布时不创建备份。核对新容器的镜像 ID、健康状态、网页、媒体库及 Emby 入口后，仅删除上一版应用镜像并核实结果。
+启动时会自动执行SQLite 迁移；升级前应停止写入并同时保留 `/config` 与 `/media` 的宿主机目录。当前版本不提供应用内备份/恢复或跨数据库迁移工具。发布时不创建备份。核对新容器的镜像 ID、健康状态、网页、媒体库及 Emby 入口后，仅删除上一版应用镜像并核实结果。
 
 ### 数据库文件缺失时的启动保护
 

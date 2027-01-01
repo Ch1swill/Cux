@@ -434,7 +434,7 @@ impl Database {
                AND mi.removed_at IS NULL
                AND {SCOPE}
              ORDER BY ms.item_id, fe.relative_path"
-                .replace("{SCOPE}", incremental_scan_scope_sql(self.backend)),
+                .replace("{SCOPE}", incremental_scan_scope_sql()),
         ))
         .bind(scan_job_id)
         .fetch_all(&self.pool)
@@ -459,7 +459,7 @@ impl Database {
                AND mi.removed_at IS NULL
                AND {SCOPE}
              ORDER BY ms.item_id, fe.relative_path"
-                .replace("{SCOPE}", incremental_scan_scope_sql(self.backend)),
+                .replace("{SCOPE}", incremental_scan_scope_sql()),
         ))
         .bind(scan_job_id)
         .fetch_all(&self.pool)
@@ -514,7 +514,7 @@ impl Database {
                AND {SCOPE}
              ORDER BY ms.item_id, ms.is_default DESC, ms.id
              LIMIT ? OFFSET ?"
-                .replace("{SCOPE}", incremental_scan_scope_sql(self.backend)),
+                .replace("{SCOPE}", incremental_scan_scope_sql()),
         ))
         .bind(scan_job_id)
         .bind(limit.clamp(1, MAX_BACKGROUND_PAGE_SIZE))
@@ -741,7 +741,7 @@ impl Database {
         let mut where_builder = SqlWhereBuilder::new();
         where_builder.push_if(after_source_id.is_some(), "ms.id > ?");
         let after_clause = where_builder.to_and_clause();
-        let scope = incremental_scan_scope_sql(self.backend);
+        let scope = incremental_scan_scope_sql();
         let sql = format!(
             "SELECT ms.id AS source_id, ms.item_id, ms.external_url,
                     mi.item_type, mi.poster_fallback_required,
@@ -798,7 +798,6 @@ impl Database {
     ) -> Result<i64, StorageError> {
         let has_directory_scope: i64 = self
             .query_scalar(
-                // CASE keeps a portable 0/1 integer: PostgreSQL returns BOOLEAN for a bare EXISTS.
                 "SELECT CAST(CASE WHEN EXISTS (
                     SELECT 1
                     FROM scan_job_paths sjp
@@ -841,7 +840,7 @@ impl Database {
              WHERE ms.source_kind = 'STRM_URL'
                AND fe.is_missing = 0 AND mi.removed_at IS NULL
                AND {SCOPE}"
-                .replace("{SCOPE}", incremental_scan_scope_sql(self.backend)),
+                .replace("{SCOPE}", incremental_scan_scope_sql()),
         ))
         .bind(scan_job_id)
         .fetch_one(&self.pool)
@@ -1768,7 +1767,7 @@ impl Database {
                AND fe.is_missing = 0
                AND {SCOPE}
              ORDER BY series.id, season.season_number, episode.id, fe.relative_path"
-                .replace("{SCOPE}", incremental_scan_scope_sql(self.backend)),
+                .replace("{SCOPE}", incremental_scan_scope_sql()),
         ))
         .bind(scan_job_id)
         .fetch_all(&self.pool)
@@ -1917,7 +1916,7 @@ impl Database {
                        AND {}
                        AND (ms.probe_status IS DISTINCT FROM 'PENDING' OR ms.probe_error IS NOT NULL)
                  )",
-                incremental_scan_scope_sql(self.backend)
+                incremental_scan_scope_sql()
             );
             self.query(sqlx::AssertSqlSafe(query))
                 .bind(library_id)
@@ -1986,17 +1985,14 @@ impl Database {
     ) -> Result<bool, StorageError> {
         let _write_guard = self.acquire_metadata_write_lock().await;
         let mut transaction = self.begin_metadata_write_transaction().await?;
-        let lock_clause = nfo_reconciliation_lock_clause(self.is_postgres());
-        let current_query = format!(
-            "SELECT item.provider_ids_json, item.metadata_scraper_id,
+        let current_query = "SELECT item.provider_ids_json, item.metadata_scraper_id,
                     library.scraper_id, item.production_year, cache.json,
                     item.nfo_collection_reference_key
              FROM media_items item
              JOIN libraries library ON library.id = item.library_id
              LEFT JOIN media_item_nfo_cache cache ON cache.item_id = item.id
              WHERE item.id = ? AND item.item_type = 'MOVIE'
-               AND item.removed_at IS NULL{lock_clause}"
-        );
+               AND item.removed_at IS NULL";
         let current = self
             .query_as::<(
                 Option<String>,
@@ -2359,10 +2355,6 @@ impl Database {
         update: &MediaMetadataUpdate<'_>,
         nfo_collection_reference_key: Option<&str>,
     ) -> Result<(), StorageError> {
-        // The rating comparison binds the presence flag and a plain f64 (like the SET clause)
-        // instead of an `Option<f64>`: PostgreSQL rejects the optional float in the repeated
-        // `? IS NOT NULL` position ("incorrect binary data format in bind parameter 23"),
-        // which failed every update of an item whose NFO carries a rating.
         let sort_title = update.title.to_lowercase();
         self.query(
             "UPDATE media_items

@@ -397,10 +397,8 @@ pub(crate) fn compute_overall_bitrate(
 ) -> Option<i64> {
     let size = source_size.filter(|value| *value > 0)?;
     let ticks = duration_ticks.filter(|value| *value > 0)?;
-    let bits_per_sec = (size as u128)
-        .saturating_mul(8)
-        .saturating_mul(10_000_000)
-        / (ticks as u128);
+    let bits_per_sec =
+        (size as u128).saturating_mul(8).saturating_mul(10_000_000) / (ticks as u128);
     i64::try_from(bits_per_sec).ok().filter(|value| *value > 0)
 }
 

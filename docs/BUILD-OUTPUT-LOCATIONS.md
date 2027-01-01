@@ -14,7 +14,7 @@ Rust 增量编译、SQLite 测试库和浏览器缓存可能占用大量空间�
 5. 禁止用 `mktemp -d` 默认的 `/tmp` 承载构建；新脚本统一用
    `mktemp -d "${LUX_ROOT}/.tmp/<用途>.XXXXXX"`（现有脚本的 `${TMPDIR:-/tmp}` 在按第 3 节
    导出 `TMPDIR` 后同样落在项目目录）。
-6. 任何需要大空间的实验（A/B 构建、release 基准、PostgreSQL 数据目录、播放兼容性样本）都放在
+6. 任何需要大空间的实验（A/B 构建、release 基准、SQLite 测试库、播放兼容性样本）都放在
    `$LUX_ROOT/.tmp` 或 `$LUX_ROOT/output` 下，结束即删。
 7. 提交前确认 `git status` 干净：`.tmp/`、`target/`、`output/`、`dist/` 已在 `.gitignore` 中，
    规范文档本身不引入被跟踪的产物。

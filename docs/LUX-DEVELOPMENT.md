@@ -1,5 +1,7 @@
 # Lux 产品与架构规格
 
+> CUX 仅支持 SQLite，详见 [ADR-060](decisions/060-sqlite-only.md)。本文中的双后端设计、验证命令及测量结果仅供历史参考。
+
 > 本文记录上游 Lux v0.8.2 规格。CUX 功能范围见 [CUX-LOCAL.md](CUX-LOCAL.md)。
 > 产品名称：Lux  
 > 核心服务端语言：Rust（Cargo Workspace：`luxd`、`lux-plugin-protocol`、`lux-plugin-cli`）  

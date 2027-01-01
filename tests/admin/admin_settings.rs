@@ -290,7 +290,7 @@ async fn transcoding_settings_are_admin_only_validated_and_persisted()
     assert_eq!(initial.status(), StatusCode::OK);
     let initial = initial.json::<Value>().await?;
     let transcoding = initial["transcoding"].clone();
-    assert_eq!(transcoding["enabled"], json!(true));
+    assert_eq!(transcoding["enabled"], json!(false));
     assert_eq!(transcoding["hardwareEncoder"], json!("NONE"));
     assert_eq!(transcoding["remuxSessions"], json!(4));
     assert_eq!(transcoding["hardwareSessions"], json!(2));
