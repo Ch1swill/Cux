@@ -99,6 +99,7 @@ impl PluginService {
             login_background_asset_upload_lock: Arc::new(Mutex::new(())),
             danmaku_call_timeout,
             task_tracker,
+            text_repair_run: Arc::default(),
             host_api_handler,
             event_dispatch_semaphore: Arc::new(Semaphore::new(8)),
             hexgate: Arc::new(std::sync::RwLock::new(None)),
@@ -730,11 +731,11 @@ impl PluginService {
         plugin_id: &str,
     ) -> Result<(bool, bool), PluginServiceError> {
         let catalog = self.catalog_snapshot().await;
-        let is_builtin = catalog
-            .get(plugin_id)
-            .is_some_and(DiscoveredPlugin::is_builtin);
         let status = self.cached_installation_status(plugin_id).await?;
-        Ok(effective_plugin_installation_state(is_builtin, status))
+        Ok(effective_plugin_installation_state(
+            catalog.get(plugin_id),
+            status,
+        ))
     }
 
     pub async fn is_builtin_plugin(&self, plugin_id: &str) -> bool {
@@ -795,11 +796,14 @@ pub(super) fn default_bundled_plugins_dir() -> PathBuf {
 }
 
 pub(super) fn effective_plugin_installation_state(
-    is_builtin: bool,
+    plugin: Option<&DiscoveredPlugin>,
     db_status: Option<bool>,
 ) -> (bool, bool) {
-    if is_builtin {
-        (true, db_status.unwrap_or(true))
+    if let Some(plugin) = plugin.filter(|p| p.is_builtin()) {
+        (
+            true,
+            db_status.unwrap_or(plugin.manifest.id != TEXT_REPAIR_ID),
+        )
     } else {
         (db_status.is_some(), db_status == Some(true))
     }

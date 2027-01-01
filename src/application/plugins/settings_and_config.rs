@@ -520,8 +520,10 @@ impl PluginService {
                 .map(|task| task.task_type.clone())
                 .collect::<Vec<_>>();
             let status = installation_statuses.get(plugin_id).copied();
-            let (installed, enabled) =
-                effective_plugin_installation_state(plugin.is_builtin(), status);
+            let (installed, enabled) = effective_plugin_installation_state(Some(plugin), status);
+            if plugin_id == TEXT_REPAIR_ID && status.is_none() {
+                continue;
+            }
             if !installed {
                 self.database
                     .disable_plugin_scheduled_tasks(plugin_id, &task_types)

@@ -97,7 +97,7 @@ static METADATA_SELECTION_ITEM_LOCKS: std::sync::LazyLock<
 /// Serializes the complete read/write/select sequence for one item across every service clone.
 /// The database update remains the final cross-process guard; this lock prevents another Lux
 /// writer in the same process from turning an ordinary concurrent confirmation into an NFO race.
-async fn acquire_metadata_selection_lock(item_id: &str) -> OwnedMutexGuard<()> {
+pub(crate) async fn acquire_metadata_selection_lock(item_id: &str) -> OwnedMutexGuard<()> {
     METADATA_SELECTION_ITEM_LOCKS.acquire(item_id).await
 }
 

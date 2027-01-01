@@ -49,7 +49,10 @@ impl BuiltinPluginLogBuffer {
 
 /// Returns all host-owned built-in plugins registered in-process.
 pub(super) fn builtin_plugins() -> Vec<DiscoveredPlugin> {
-    builtin_media_info_plugin().into_iter().collect()
+    builtin_media_info_plugin()
+        .into_iter()
+        .chain(text_repair::plugin())
+        .collect()
 }
 
 fn builtin_media_info_plugin() -> Option<DiscoveredPlugin> {
@@ -180,17 +183,23 @@ pub(super) fn builtin_health_report(
             },
             available: Some(enabled),
             configured: Some(true),
-            message: Some(if enabled {
+            message: Some(if enabled && plugin.manifest.id == TEXT_REPAIR_ID {
+                "已启用中文简介与集名补全".to_owned()
+            } else if enabled {
                 "内置纯 Rust HTTP Range 容器头解析引擎运行中（支持 MKV / MP4 / TS / M2TS，零 FFmpeg）"
                     .to_owned()
             } else {
                 "内置插件当前已禁用".to_owned()
             }),
-            details: Some(json!({
-                "runtime": "builtin",
-                "ffmpegRequired": false,
-                "containers": ["matroska", "webm", "mp4", "mov", "mpegts", "m2ts"],
-            })),
+            details: Some(if plugin.manifest.id == TEXT_REPAIR_ID {
+                json!({"runtime":"builtin"})
+            } else {
+                json!({
+                    "runtime": "builtin",
+                    "ffmpegRequired": false,
+                    "containers": ["matroska", "webm", "mp4", "mov", "mpegts", "m2ts"],
+                })
+            }),
         }),
     }
 }

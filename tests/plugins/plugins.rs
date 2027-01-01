@@ -408,7 +408,7 @@ async fn admin_can_install_tmdb_and_select_it_for_a_library()
     assert_eq!(managed.status(), reqwest::StatusCode::OK);
     let managed_body: Value = managed.json().await?;
     let managed_tmdb = plugin_by_id(&managed_body, "org.lux.tmdb");
-    assert_eq!(managed_body["total"], 2);
+    assert_eq!(managed_body["total"], 3);
     assert_eq!(managed_tmdb["id"], "org.lux.tmdb");
 
     let created = client
@@ -609,7 +609,7 @@ async fn admin_can_disable_an_installed_plugin_without_removing_it()
     assert_eq!(managed.status(), reqwest::StatusCode::OK);
     let managed_body: Value = managed.json().await?;
     let managed_tmdb = plugin_by_id(&managed_body, "org.lux.tmdb");
-    assert_eq!(managed_body["total"], 2);
+    assert_eq!(managed_body["total"], 3);
     assert_eq!(managed_tmdb["installed"], true);
     assert_eq!(managed_tmdb["enabled"], false);
 
@@ -734,7 +734,7 @@ async fn admin_can_uninstall_an_installed_plugin_and_remove_its_package()
         .await?;
     assert_eq!(managed.status(), reqwest::StatusCode::OK);
     let managed_body: Value = managed.json().await?;
-    assert_eq!(managed_body["total"], 1);
+    assert_eq!(managed_body["total"], 2);
     assert!(
         managed_body["plugins"]
             .as_array()
@@ -1369,5 +1369,224 @@ async fn plugin_ui_kit_assets_are_public_versioned_and_tokenized()
     assert_ne!(missing.status(), reqwest::StatusCode::OK);
 
     server.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn builtin_text_repair_is_opt_in_and_redacts_config() -> Result<(), Box<dyn std::error::Error>>
+{
+    let temp = tempfile::tempdir()?;
+    let config = Config {
+        http_addr: "127.0.0.1:8097".parse()?,
+        config_dir: temp.path().join("config"),
+    };
+    let (url, server) = start_server(config).await?;
+    let client = reqwest::Client::builder().no_proxy().build()?;
+    let (cookies, csrf) = admin_session(&client, &url).await?;
+    let base = format!("{url}/api/v1/admin/plugins");
+    let id = "org.cux.text-repair";
+    let list: Value = client
+        .get(format!("{base}/installed"))
+        .header(COOKIE, &cookies)
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    let plugin = plugin_by_id(&list, id);
+    assert_eq!(plugin["builtin"], true);
+    assert_eq!(plugin["enabled"], false);
+    assert_eq!(plugin["uninstallable"], false);
+    let saved = client
+        .put(format!("{base}/{id}/config"))
+        .header(COOKIE, &cookies)
+        .header("x-csrf-token", &csrf)
+        .json(&json!({"translationKey":"fixture-only-marker","batchSize":42}))
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?;
+    assert!(!saved.contains("fixture-only-marker"));
+    assert_eq!(
+        serde_json::from_str::<Value>(&saved)?["plugin"]["configValues"]["batchSize"],
+        42
+    );
+    for enabled in [true, false] {
+        let body: Value = client
+            .patch(format!("{base}/{id}/enabled"))
+            .header(COOKIE, &cookies)
+            .header("x-csrf-token", &csrf)
+            .json(&json!({"enabled":enabled}))
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        assert_eq!(body["plugin"]["enabled"], enabled);
+    }
+    server.abort();
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn builtin_text_repair_scheduled_run_preserves_locks_and_sidecars()
+-> Result<(), Box<dyn std::error::Error>> {
+    use luxd::{
+        application::{
+            libraries::LibraryService,
+            plugins::PluginService,
+            scanner::LibraryScanner,
+            scheduled_tasks::{ScheduledTaskRun, ScheduledTaskService},
+            strm_probe::StrmProbeService,
+        },
+        library::LibraryKind,
+    };
+    let temp = tempfile::tempdir()?;
+    let config = Config {
+        http_addr: "127.0.0.1:8097".parse()?,
+        config_dir: temp.path().join("config"),
+    };
+    let db = Database::connect(&config).await?;
+    let root = temp.path().join("Series");
+    let season = root.join("Test/Season 01");
+    fs::create_dir_all(&season)?;
+    fs::write(
+        root.join("Test/tvshow.nfo"),
+        r#"<tvshow><title>Test</title><tmdbid>435</tmdbid></tvshow>"#,
+    )?;
+    for (n, title, plot) in [
+        (1, "Episode 1", ""),
+        (2, "原集名", ""),
+        (3, "第 3 集", "保留简介"),
+        (4, "EP4", ""),
+        (5, "#5", "已有简介"),
+    ] {
+        let stem = season.join(format!("Test.S01E{n:02}.mkv"));
+        fs::write(&stem, b"fixture")?;
+        fs::write(
+            stem.with_extension("nfo"),
+            format!(
+                r#"<episodedetails><title>{title}</title><season>1</season><episode>{n}</episode><plot>{plot}</plot><uniqueid type="tmdb">90{n}</uniqueid><custom>keep</custom></episodedetails>"#
+            ),
+        )?;
+    }
+    let libraries = LibraryService::new(db.clone());
+    let library = libraries
+        .create_library_with_scraper("Shows", LibraryKind::Series, false, Some("tmdb"), false)
+        .await?;
+    libraries
+        .add_root(library.id, root.to_str().ok_or("root")?)
+        .await?;
+    LibraryScanner::new(db.clone())
+        .scan_series_library(library.id)
+        .await?;
+    luxd::application::metadata::MetadataEnricher::new(db.clone())
+        .with_nfo_store(luxd::application::nfo::LocalNfoMetadataStore::new(
+            db.clone(),
+        ))
+        .enrich_series_library(library.id)
+        .await?;
+    let series_ids: String =
+        sqlx::query_scalar("SELECT provider_ids_json FROM media_items WHERE item_type='SERIES'")
+            .fetch_one(db.pool())
+            .await?;
+    assert!(series_ids.contains("435"), "{series_ids}");
+    sqlx::query(r#"UPDATE media_items SET locked_fields_json='["title","overview"]' WHERE episode_number=4"#).execute(db.pool()).await?;
+    // An editor changed this file without scanning it back into the database yet.
+    let edited = season.join("Test.S01E05.nfo");
+    fs::write(
+        &edited,
+        "<episodedetails><title>人工修正</title></episodedetails>",
+    )?;
+
+    let dir = config.config_dir.join("plugins/org.lux.tmdb");
+    fs::create_dir_all(&dir)?;
+    fs::write(
+        dir.join("manifest.json"),
+        serde_json::to_vec(&json!({
+            "formatVersion":1,"id":"org.lux.tmdb","name":"Fixture","version":"1.0.0","apiVersion":1,
+            "runtime":{"kind":"process","entrypoint":"fixture"},"type":"metadata","category":"SCRAPER",
+            "providerKey":"tmdb","aliases":["tmdb"],"supportedItemTypes":["Episode","Series"],
+            "capabilities":["metadata.search","metadata.get"],"permissions":{"network":[]},"files":[]
+        }))?,
+    )?;
+    fs::write(
+        dir.join("fixture"),
+        r#"#!/usr/bin/env python3
+import json,sys
+for line in sys.stdin:
+    r=json.loads(line)
+    p=r.get("params",{})
+    result={}
+    if r["method"]=="plugin.hello":
+        result={"id":"org.lux.tmdb","apiVersion":1,"capabilities":["metadata.search","metadata.get"],"supportedItemTypes":["Episode","Series"]}
+    if r["method"]=="metadata.get" and p.get("providerId")=="435" and p.get("seasonNumber")==1 and p.get("language")=="zh-CN":
+        n=p["episodeNumber"]
+        result={"metadata":{"Name":"重逢"+str(n),"Overview":"中文简介" if n!=1 else None}}
+    print(json.dumps({"id":r["id"],"result":result}),flush=True)
+"#,
+    )?;
+    fs::set_permissions(dir.join("fixture"), fs::Permissions::from_mode(0o755))?;
+    let plugins = PluginService::new(db.clone(), config.config_dir);
+    plugins.install("org.lux.tmdb").await?;
+    plugins.set_enabled("org.lux.tmdb", true).await?;
+    let id = "org.cux.text-repair";
+    let task = "PLUGIN_TASK:text-repair";
+    let service = ScheduledTaskService::new(
+        db.clone(),
+        plugins.clone(),
+        StrmProbeService::new(db.clone(), plugins.clone()),
+        None,
+    );
+    assert!(
+        plugins
+            .start_plugin_task(id, task, "GLOBAL", "global", "MANUAL")
+            .await
+            .is_err()
+    );
+    plugins.set_enabled(id, true).await?;
+    let ScheduledTaskRun::PluginTask { run_id, .. } =
+        service.run_task("GLOBAL", "global", task).await?
+    else {
+        return Err("wrong task kind".into());
+    };
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            if plugins
+                .plugin_task_progress(&run_id)
+                .await
+                .is_some_and(|p| p.progress == Some(100))
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+    })
+    .await?;
+    let logs = plugins.recent_logs(id, 5).await?.1;
+    let rows: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT title,overview FROM media_items WHERE item_type='EPISODE' ORDER BY episode_number",
+    )
+    .fetch_all(db.pool())
+    .await?;
+    assert_eq!(rows.len(), 5);
+    assert_eq!(rows[0].0, "重逢1", "logs {logs:?}");
+    assert_eq!(rows[1], ("原集名".to_owned(), Some("中文简介".to_owned())));
+    assert_eq!(rows[2], ("重逢3".to_owned(), Some("保留简介".to_owned())));
+    assert_eq!(rows[3].0, "EP4");
+    assert!(rows[3].1.as_deref().is_none_or(str::is_empty));
+    assert_eq!(rows[4].0, "#5");
+    assert!(fs::read_to_string(&edited)?.contains("人工修正"));
+    let changed = fs::read_to_string(season.join("Test.S01E02.nfo"))?;
+    assert!(changed.contains("中文简介") && changed.contains("<custom>keep</custom>"));
+    plugins.set_enabled(id, false).await?;
+    assert!(
+        plugins
+            .start_plugin_task(id, task, "GLOBAL", "global", "MANUAL")
+            .await
+            .is_err()
+    );
     Ok(())
 }

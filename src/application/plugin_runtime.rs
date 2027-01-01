@@ -237,7 +237,8 @@ impl PluginCatalog {
 
     /// Merges host-registered built-in plugins into the discovered catalog.
     ///
-    /// Unpacked plugin directories on disk (`!is_archive`, used by local development overrides and
+    /// Reserved built-ins with protected credentials cannot be shadowed.
+    /// Other unpacked plugin directories on disk (`!is_archive`, used by local development overrides and
     /// integration test mocks) keep precedence over a built-in plugin with the same ID, while
     /// legacy archived `.zip` packages are replaced by the built-in implementation.
     pub fn merge_builtin_plugins(&mut self, builtins: Vec<DiscoveredPlugin>) {
@@ -249,7 +250,7 @@ impl PluginCatalog {
                 .plugins
                 .iter()
                 .any(|plugin| plugin.manifest.id == builtin.manifest.id && !plugin.is_archive);
-            if has_unpacked_override {
+            if has_unpacked_override && builtin.manifest.id != super::plugins::TEXT_REPAIR_ID {
                 continue;
             }
             self.plugins

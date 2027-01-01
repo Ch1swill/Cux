@@ -320,7 +320,8 @@ impl PluginService {
         let Some(plugin) = catalog.get(&plugin_id) else {
             return Err(PluginTaskStartError::Unavailable);
         };
-        if plugin.manifest.api_version < PLUGIN_API_VERSION_V2
+        if (plugin_id == TEXT_REPAIR_ID && owner_id != "global")
+            || plugin.manifest.api_version < PLUGIN_API_VERSION_V2
             || !plugin
                 .manifest
                 .capabilities
@@ -351,6 +352,15 @@ impl PluginService {
             .await
         {
             return Err(PluginTaskStartError::AlreadyActive);
+        }
+        if plugin.is_builtin() && plugin_id == TEXT_REPAIR_ID {
+            self.spawn_text_repair(run_id.clone()).await;
+            return Ok(PluginTaskRunHandle {
+                run_id,
+                plugin_id,
+                task_type: task_type.to_owned(),
+                owner_id: owner_id.to_owned(),
+            });
         }
         let library_ids = if owner_type == "LIBRARY" {
             vec![owner_id.to_owned()]
@@ -408,6 +418,10 @@ impl PluginService {
         plugin_id: &str,
         run_id: &str,
     ) -> Result<bool, PluginServiceError> {
+        if plugin_id == TEXT_REPAIR_ID {
+            let mut active = self.text_repair_run.lock().await;
+            return Ok(active.take_if(|id| id == run_id).is_some());
+        }
         let params = serde_json::to_value(TaskCancelRpcRequest {
             run_id: run_id.to_owned(),
         })
@@ -460,7 +474,7 @@ impl PluginService {
                 for plugin in &candidates {
                     let status = statuses.get(&plugin.manifest.id).copied();
                     let (installed, enabled) =
-                        effective_plugin_installation_state(plugin.is_builtin(), status);
+                        effective_plugin_installation_state(Some(plugin), status);
                     if installed == want_installed && enabled == want_enabled {
                         if !plugin.is_builtin() {
                             if plugin.manifest.id == preferred_id {

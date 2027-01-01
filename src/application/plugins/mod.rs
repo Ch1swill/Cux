@@ -467,6 +467,7 @@ pub struct PluginService {
     /// it so the timeout path does not have to wait the full 30 s.
     danmaku_call_timeout: Duration,
     task_tracker: Arc<host_api::PluginTaskTracker>,
+    text_repair_run: Arc<Mutex<Option<String>>>,
     host_api_handler: Arc<host_api::PluginHostApiHandler>,
     event_dispatch_semaphore: Arc<Semaphore>,
     hexgate: Arc<std::sync::RwLock<Option<crate::application::hexgate::EmbeddedHexgateHandle>>>,
@@ -1268,6 +1269,8 @@ impl PluginService {
 pub mod host_api;
 pub use host_api::PluginTaskProgressSnapshot;
 mod builtin;
+mod text_repair;
+pub(crate) const TEXT_REPAIR_ID: &str = "org.cux.text-repair";
 mod catalog_and_install;
 mod login_background;
 mod media_capabilities;

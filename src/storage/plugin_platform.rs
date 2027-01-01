@@ -665,3 +665,50 @@ impl PluginsRepo<'_> {
         Ok((items, total))
     }
 }
+
+/// Episodes use their series provider IDs. An episode's own TMDb ID is not a show ID.
+#[derive(Clone, Debug, Eq, PartialEq, sqlx::FromRow)]
+pub(crate) struct StoredTextRepairItem {
+    pub(crate) id: String,
+    pub(crate) library_id: String,
+    pub(crate) scraper_id: Option<String>,
+    pub(crate) item_type: String,
+    pub(crate) title: String,
+    pub(crate) overview: Option<String>,
+    pub(crate) locked_fields_json: Option<String>,
+    pub(crate) provider_ids_json: Option<String>,
+    pub(crate) season_number: Option<i64>,
+    pub(crate) episode_number: Option<i64>,
+}
+
+impl Database {
+    pub(crate) async fn text_repair_page(
+        &self,
+        after: &str,
+        exact_id: Option<&str>,
+    ) -> Result<Vec<StoredTextRepairItem>, StorageError> {
+        self.query_as::<StoredTextRepairItem>(
+            "SELECT mi.id, mi.library_id, l.scraper_id, mi.item_type, mi.title,
+                    mi.overview, mi.locked_fields_json, mi.season_number, mi.episode_number,
+                    CASE WHEN mi.item_type = 'EPISODE' THEN series.provider_ids_json
+                         ELSE mi.provider_ids_json END AS provider_ids_json
+             FROM media_items mi
+             JOIN libraries l ON l.id = mi.library_id AND l.is_enabled = 1
+             LEFT JOIN media_items series ON series.id = mi.series_id
+                  AND series.library_id = mi.library_id AND series.item_type = 'SERIES'
+                  AND series.removed_at IS NULL AND series.merged_into_item_id IS NULL
+             WHERE mi.id > ? AND mi.id >= ? AND (? = '' OR mi.id = ?)
+               AND mi.removed_at IS NULL AND mi.merged_into_item_id IS NULL
+               AND mi.has_available_source = 1 AND mi.item_type IN ('MOVIE','EPISODE')
+               AND (mi.overview IS NULL OR length(mi.overview) <= 32768)
+             ORDER BY mi.id LIMIT 128",
+        )
+        .bind(after)
+        .bind(exact_id.unwrap_or_default())
+        .bind(exact_id.unwrap_or_default())
+        .bind(exact_id.unwrap_or_default())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(self.sqlx_err())
+    }
+}

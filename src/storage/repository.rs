@@ -69,7 +69,7 @@ mod nfo_index;
 mod plugin_platform;
 pub(crate) use plugin_platform::{
     PluginKvSetOutcome, StoredPluginHostItem, StoredPluginHostMediaSource, StoredPluginKvEntry,
-    StoredPluginKvMeta,
+    StoredPluginKvMeta, StoredTextRepairItem,
 };
 #[path = "recommendations.rs"]
 mod recommendations;

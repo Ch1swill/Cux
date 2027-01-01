@@ -619,6 +619,24 @@ impl MetadataWriteService {
         request: MetadataWriteRequest,
         preserve_unchanged_provenance: bool,
     ) -> Result<MetadataWriteResult, NfoWriteError> {
+        let _guard = crate::application::candidates::acquire_metadata_selection_lock(item_id).await;
+        self.write_metadata_under_selection_lock(
+            item_id,
+            request,
+            preserve_unchanged_provenance,
+            MetadataSource::LocalNfo,
+        )
+        .await
+    }
+
+    /// The caller holds the same item guard across the read, conflict check and write.
+    pub(crate) async fn write_metadata_under_selection_lock(
+        &self,
+        item_id: &str,
+        request: MetadataWriteRequest,
+        preserve_unchanged_provenance: bool,
+        source: MetadataSource,
+    ) -> Result<MetadataWriteResult, NfoWriteError> {
         let current = self
             .database
             .find_media_item_metadata(item_id)
@@ -692,7 +710,7 @@ impl MetadataWriteService {
             } else if state.locked_fields.contains(&field) {
                 state.provenance.insert(field, MetadataSource::LockedLocal);
             } else {
-                state.provenance.insert(field, MetadataSource::LocalNfo);
+                state.provenance.insert(field, source);
             }
         }
 

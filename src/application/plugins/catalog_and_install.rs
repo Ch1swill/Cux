@@ -100,7 +100,7 @@ impl PluginService {
             let local_plugin = catalog.get(&entry.id);
             let status = installation_statuses.get(&entry.id).copied();
             let (installed, enabled) = match local_plugin {
-                Some(plugin) => effective_plugin_installation_state(plugin.is_builtin(), status),
+                Some(plugin) => effective_plugin_installation_state(Some(plugin), status),
                 None => (false, false),
             };
             if installed_only && !installed {
@@ -151,8 +151,7 @@ impl PluginService {
                 continue;
             }
             let status = installation_statuses.get(&plugin.manifest.id).copied();
-            let (installed, enabled) =
-                effective_plugin_installation_state(plugin.is_builtin(), status);
+            let (installed, enabled) = effective_plugin_installation_state(Some(plugin), status);
             if !installed_only || installed {
                 views.push(
                     self.dynamic_view_with_library_options(
@@ -212,6 +211,9 @@ impl PluginService {
             self.invalidate_installation_cache(Some(&plugin_id)).await;
             if catalog.get(&plugin_id).is_some_and(is_media_probe_plugin) {
                 self.sync_media_info_scheduled_task().await?;
+            }
+            if plugin_id == TEXT_REPAIR_ID {
+                self.sync_manifest_scheduled_tasks().await?;
             }
             let plugin = self.view_for_id(&plugin_id, true, true).await?;
             return Ok(PluginInstall {
@@ -740,6 +742,9 @@ impl PluginService {
         self.invalidate_scraper_client_cache();
         self.provider_cache.clear_provider(&plugin_id).await;
         if !enabled {
+            if plugin_id == TEXT_REPAIR_ID {
+                self.text_repair_run.lock().await.take();
+            }
             self.supervisor.stop(&plugin_id).await;
             self.provider_cache.clear_provider(&plugin_id).await;
             if catalog
