@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LibraryGrid, useLibraryGridKeepAlive } from "../src/features/library/LibraryGrid";
+import { MediaCardVisual } from "../src/features/home/media-card-visual";
 import type { MediaItem } from "../src/lib/api/types";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,6 +49,7 @@ describe("LibraryGrid", () => {
     act(() => root.unmount());
     container.remove();
     observers.clear();
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -74,6 +76,44 @@ describe("LibraryGrid", () => {
     expect(container.textContent).toContain("Movie 504");
     expect(container.querySelectorAll("button").length).toBeLessThan(50);
     expect(container.querySelector('[aria-posinset="505"]')?.getAttribute("aria-setsize")).toBe("505");
+  });
+
+  it("prioritizes the viewport, warms just one neighboring row and skips fleeting rows", () => {
+    vi.useFakeTimers();
+    const posters = items.map((item) => ({ ...item, imageTags: { poster: "tag" } }));
+    act(() => root.render(
+      <LibraryGrid
+        items={posters}
+        renderItem={(item) => <MediaCardVisual item={item} landscape={false} onActivate={() => {}} />}
+      />,
+    ));
+    const row = (index: number) => container.querySelector(`[data-index="${index}"]`);
+    const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+    const first = row(0)?.querySelector("img");
+    expect(first?.getAttribute("fetchpriority")).toBe("high");
+    expect(first?.getAttribute("loading")).toBe("eager");
+    expect(first?.getAttribute("src")).toBe("/api/v1/items/item-0/images/poster?tag=tag");
+    expect(row(1)?.querySelectorAll("img")).toHaveLength(5);
+    expect(row(2)?.querySelector("img")).toBeNull();
+    advance(250);
+    const warmed = row(2)?.querySelector("img");
+    expect(warmed?.getAttribute("fetchpriority")).toBe("low");
+    expect(row(3)?.querySelector("img")).toBeNull();
+
+    scrollTo(700);
+    expect(row(2)?.querySelector("img")).toBe(warmed);
+    expect(warmed?.getAttribute("fetchpriority")).toBe("high");
+
+    scrollTo(10_000);
+    advance(30);
+    expect(container.querySelector("img")).toBeNull();
+    scrollTo(20_000);
+    advance(100);
+    expect(container.querySelector('img[fetchpriority="high"]')).toBeTruthy();
+    expect(container.querySelector('img[fetchpriority="low"]')).toBeNull();
+    advance(100); // Virtualizer reports scroll idle.
+    advance(200);
+    expect(container.querySelectorAll('img[fetchpriority="low"]')).toHaveLength(10);
   });
 
   it("regroups responsive columns and measures row height including badges", () => {

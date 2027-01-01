@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import type { AdminUser, AdminUserSortBy } from "../../../lib/api/types";
 import { LuxButton, LuxIconButton, luxButtonClass } from "../../../components/ui";
 import { formatRelativeTime } from "./format";
-import { formatHexExpiry, formatHexIpThreshold, resolveUserDisabledState, type HexAdminUserSummary } from "./hex-membership";
+import { formatHexIpThreshold, resolveUserDisabledState, type HexAdminUserSummary } from "./hex-membership";
 
 function getEnabledMenuItems(menu: HTMLElement | null): HTMLElement[] {
   if (!menu) return [];
@@ -73,7 +73,6 @@ export function ActiveUserRow({ user, membership, sortBy = "lastActivityAt", gra
       <td className="lux-users-col-membership">
         <Link className="lux-users-membership-cell" to={`${detailHref}?section=validity`}>
           {membership ? (() => {
-            const expiry = formatHexExpiry(membership);
             const ip = formatHexIpThreshold(membership);
             return (
               <>
@@ -81,9 +80,6 @@ export function ActiveUserRow({ user, membership, sortBy = "lastActivityAt", gra
                   <span className={`lux-users-ip-pill${ip.isCustom ? " is-custom" : ""}`} title={`并发 IP 阈值：${ip.label}`}>
                     {ip.label}
                   </span>
-                </span>
-                <span className={`lux-users-membership-sub is-${expiry.tone}`}>
-                  {expiry.label}
                 </span>
               </>
             );
@@ -329,7 +325,6 @@ export function accessTags(user: AdminUser) {
     <>
       {user.canManageServer ? <span className="lux-users-tag is-strong">管理员</span> : null}
       <span className="lux-users-tag">{user.canRemoteAccess ? "远程访问" : "仅本地"}</span>
-      {user.canDownload ? <span className="lux-users-tag">允许下载</span> : null}
     </>
   );
 }

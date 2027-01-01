@@ -1001,3 +1001,29 @@ pub(crate) async fn test_database()
 #[cfg(test)]
 #[path = "redundant_write_tests.rs"]
 mod redundant_write_tests;
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum IntegrityIssue {
+    Poster,
+    Still,
+    Overview,
+    Title,
+    Avatar,
+    Media,
+    Subtitle,
+    Failed,
+}
+
+#[derive(sqlx::FromRow, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct IntegrityRow {
+    pub id: String,
+    pub title: String,
+    pub item_type: String,
+    pub library: String,
+    pub series: Option<String>,
+    pub season_number: Option<i64>,
+    pub episode_number: Option<i64>,
+    pub source_id: Option<String>,
+}

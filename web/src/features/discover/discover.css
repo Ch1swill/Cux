@@ -1,6 +1,6 @@
-/* Lux Discover Page — harmonized 1:1 with HomePage ambient tint, Hero, and media rail tokens */
-
 .lux-discover {
+  --discover-hero-height: clamp(300px, 38vh, 400px);
+  padding: calc(var(--lux-header-height) + 18px) clamp(22px, 3.5vw, 144px) 72px;
   position: relative;
   isolation: isolate;
   min-height: 100vh;
@@ -12,8 +12,64 @@
 }
 
 /* ── Hero Carousel Extensions (inherits .lux-hero / .lux-home-tint-bg) ──── */
-.lux-discover-hero {
-  min-height: clamp(430px, 56vh, 540px);
+.lux-hero.lux-discover-hero {
+  min-height: var(--discover-hero-height);
+  border-radius: 18px;
+  background: #102030;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.lux-discover-hero .lux-hero-art-stage {
+  mask-image: none;
+}
+
+.lux-discover-poster-ambient {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(32px);
+  opacity: 0.65;
+}
+
+/* Keep portrait artwork intact when the chart has no landscape still. */
+.lux-discover-hero .lux-hero-backdrop[data-poster] {
+  inset: 0 clamp(10%, 18vw - 100px, 20%) 0 auto;
+  margin-block: auto;
+  width: auto;
+  height: auto;
+  max-width: 30%;
+  max-height: 82%;
+  border-radius: 10px;
+  box-shadow: 0 12px 36px #050c1966;
+}
+
+.lux-app .lux-discover-hero .lux-hero-overlay {
+  background: linear-gradient(90deg, #06111fef, #06111fb8 44%, #06111f99 61%, transparent 86%);
+}
+
+.lux-app .lux-discover-hero:has(.lux-discover-poster-ambient) .lux-hero-overlay {
+  background: linear-gradient(90deg, #06111fef, #06111f99 44%, transparent 66%);
+}
+
+.lux-discover-hero .lux-hero-carousel-controls {
+  position: absolute;
+  inset: auto 0 8px;
+  margin: 0;
+}
+
+.lux-app .lux-discover-hero .lux-hero-dot-circle {
+  background: #ffffff73;
+}
+
+.lux-app .lux-discover-hero .lux-hero-dot.is-active .lux-hero-dot-circle {
+  background: white;
+}
+
+.lux-discover-hero .lux-hero-arrows {
+  padding-inline: 14px;
 }
 
 .lux-discover-hero-surface-btn {
@@ -22,8 +78,31 @@
   background: transparent;
 }
 
-.lux-discover-hero-copy {
-  padding-top: 84px;
+.lux-discover-hero .lux-discover-hero-copy {
+  align-items: flex-start;
+  text-align: left;
+  width: 58%;
+  margin: 0;
+  padding: 38px 0 46px max(66px, 7%);
+  gap: 12px;
+}
+
+.lux-discover-hero .lux-hero-title {
+  min-height: 0;
+  max-width: 100%;
+}
+
+.lux-discover-hero .lux-hero-meta {
+  justify-content: flex-start;
+}
+
+.lux-discover-hero .lux-hero-rating {
+  gap: 4px;
+  color: white;
+}
+
+.lux-discover-hero .lux-hero-meta .lux-hero-rating::before {
+  display: none;
 }
 
 .lux-discover-hero-kicker {
@@ -31,6 +110,7 @@
   align-items: center;
   gap: 7px;
   letter-spacing: 0.12em;
+  color: #d4e0ed;
 }
 
 .lux-discover-hero-rank-dot {
@@ -46,7 +126,6 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
   gap: 9px;
   margin-top: 6px;
 }
@@ -111,17 +190,17 @@
 
 /* ── Main Content Container & Translucent Toolbar ────────────────────────── */
 .lux-discover-body {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: clamp(24px, 2.4vw, 36px);
 }
 
 .lux-discover-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 12px 20px;
 }
 
 .lux-discover-segmented {
@@ -173,6 +252,7 @@ html[data-lux-theme="light"] .lux-discover-segment-btn.is-active {
 }
 
 .lux-discover-toolbar-right {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -226,25 +306,12 @@ html[data-lux-theme="light"] .lux-discover-segment-btn.is-active {
   }
 }
 
-.lux-discover-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 16px;
-  border-radius: var(--lux-radius-group);
-  border: 1px solid var(--lux-glass-border);
-  background: var(--lux-glass-surface);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  font-size: 0.82rem;
-  color: var(--lux-muted);
-}
-
 .lux-discover-notice-link {
-  color: var(--lux-text);
-  font-weight: 620;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--lux-muted);
   text-decoration: none;
 }
 
@@ -253,7 +320,7 @@ html[data-lux-theme="light"] .lux-discover-segment-btn.is-active {
   text-decoration: underline;
 }
 
-/* ── Section Header & Platform Pills ─────────────────────────────────────── */
+/* ── Section Header & Platform Tabs ─────────────────────────────────────── */
 .lux-discover-section {
   margin-bottom: 0;
   display: flex;
@@ -271,10 +338,10 @@ html[data-lux-theme="light"] .lux-discover-segment-btn.is-active {
 .lux-discover-platform-bar {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: clamp(18px, 2vw, 32px);
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 2px 0 6px;
+  border-bottom: 1px solid var(--lux-hairline);
 }
 
 .lux-discover-platform-bar::-webkit-scrollbar {
@@ -286,33 +353,24 @@ html[data-lux-theme="light"] .lux-discover-segment-btn.is-active {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 31px;
-  padding: 0 13px;
-  border: 0;
-  border-radius: var(--lux-radius-pill);
-  background: var(--lux-bg-pill);
-  box-shadow: inset 0 0 0 1px var(--lux-hairline);
+  min-height: 40px;
+  padding: 0 1px;
+  border-bottom: 2px solid transparent;
+  background: transparent;
   color: var(--lux-muted);
-  font-size: 0.78rem;
+  font-size: 0.84rem;
   font-weight: 560;
   cursor: pointer;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  transition:
-    background 0.16s ease,
-    color 0.16s ease,
-    box-shadow 0.16s ease;
+  transition: color 0.16s ease, border-color 0.16s ease;
 }
 
 .lux-discover-platform-pill:hover {
   color: var(--lux-text);
-  background: var(--lux-bg-pill-hover);
 }
 
 .lux-discover-platform-pill.is-active {
-  color: var(--lux-cta-fg);
-  background: var(--lux-cta-bg);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  color: var(--lux-accent);
+  border-color: currentColor;
   font-weight: 640;
 }
 
@@ -331,27 +389,42 @@ html[data-lux-theme="light"] .lux-discover-segment-btn.is-active {
   flex: 0 0 152px;
 }
 
-.lux-discover-grid--landscape {
+.lux-discover-grid--landscape,
+.lux-discover-grid--poster {
   display: grid;
+  gap: 24px clamp(14px, 1.4vw, 22px);
+  padding-top: 8px;
+}
+
+.lux-discover-grid--landscape {
   grid-template-columns: repeat(auto-fill, minmax(252px, 1fr));
-  gap: 16px;
-  padding-top: 4px;
 }
 
 .lux-discover-grid--poster {
-  display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 16px;
-  padding-top: 4px;
 }
 
-@media (max-width: 1180px) {
+/* Respond to the shelf width so collapsing the sidebar also resizes the grid. */
+@container (min-width: 1440px) {
+  .lux-discover-grid--poster {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 28px;
+  }
+}
+
+@container (min-width: 2200px) {
+  .lux-discover-grid--poster {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 930px) {
   .lux-discover-grid--poster {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 920px) {
+@container (max-width: 760px) {
   .lux-discover-grid--poster {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -359,16 +432,51 @@ html[data-lux-theme="light"] .lux-discover-segment-btn.is-active {
 
 /* Mobile: explicit 3-column poster wall matching Lux mobile subscriptions & user preference */
 @media (max-width: 720px) {
-  .lux-discover-hero {
-    min-height: 380px;
+  .lux-discover {
+    --discover-hero-height: 260px;
+    padding: calc(68px + env(safe-area-inset-top)) 16px 32px;
   }
 
-  .lux-discover-hero-copy {
-    padding-top: 68px;
+  .lux-discover-hero .lux-discover-hero-copy {
+    width: 62%;
+    padding: 28px 0 38px 20px;
+    gap: 10px;
+  }
+
+  .lux-discover-hero .lux-hero-backdrop[data-poster] {
+    right: 5%;
+  }
+
+  .lux-discover-hero .lux-hero-title {
+    font-size: clamp(1.35rem, 5.6vw, 1.8rem);
+  }
+
+  .lux-discover-hero-action:not(:only-child) {
+    padding-inline: 10px;
+  }
+
+  .lux-discover-hero-action:not(:only-child) svg,
+  .lux-discover-hero .lux-hero-arrows,
+  .lux-discover-hero-copy p,
+  .lux-discover-updated {
+    display: none;
   }
 
   .lux-discover-body {
     gap: 22px;
+  }
+
+  .lux-discover-notice-link {
+    order: 1;
+    width: 100%;
+  }
+
+  .lux-discover-segment-btn {
+    padding-inline: 10px;
+  }
+
+  .lux-discover-platform-pill:not(.is-active) .lux-discover-platform-count {
+    display: none;
   }
 
   .lux-discover-grid--poster {
@@ -785,8 +893,8 @@ html[data-lux-theme="light"] .lux-discover-modal-feedback.is-error {
 
 /* ── Skeletons & Empty States ────────────────────────────────────────────── */
 .lux-discover-skeleton-hero {
-  height: clamp(430px, 56vh, 540px);
-  border-radius: 0;
+  height: var(--discover-hero-height);
+  border-radius: 18px;
   background: linear-gradient(
     90deg,
     var(--lux-surface-tint) 25%,

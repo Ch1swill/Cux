@@ -1101,10 +1101,10 @@ impl ScanJobService {
         uses_local_metadata_outbox: bool,
         metadata: Option<MetadataReidentifyService>,
     ) -> bool {
-        if !completed_job.auto_metadata_match {
-            return false;
-        }
-        if !uses_local_metadata_outbox
+        // STRM probing has its own per-plugin switch and library scope. A library may
+        // use only local NFOs and still need video tracks for newly added sources.
+        if completed_job.auto_metadata_match
+            && !uses_local_metadata_outbox
             && self.metadata_selection.is_none()
             && let Some(metadata) = metadata
         {

@@ -367,83 +367,30 @@ describe("AdminPluginsPage plugin cards", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it("renders and saves danmaku provider, library scope, and title matching settings", async () => {
-    currentPlugin = {
-      ...configuredPlugin,
-      id: "org.lux.danmaku",
-      name: "弹幕匹配",
-      category: "MEDIA",
-      configured: true,
-      configValues: {
-        libraryIds: ["library-1"],
-        matchOriginalFilename: true,
-        matchSimplifiedTraditionalTitles: true,
-        matchEnglishTitle: false,
-        concurrency: 3,
-        overwrite: false,
-      },
-      configFields: [
-        {
-          key: "providerBaseUrl",
-          label: "弹幕 API 地址",
-          type: "text",
-          required: true,
-          sensitive: true,
-          description: "Dandanplay 兼容 API 基地址。",
-        },
-        {
-          key: "libraryIds",
-          label: "媒体库",
-          type: "select",
-          required: false,
-          sensitive: false,
-          multiple: true,
-          options: [{ value: "library-1", label: "番剧" }],
-          description: "只对选中的媒体库执行弹幕匹配。",
-        },
-        { key: "matchOriginalFilename", label: "使用原始文件名", type: "toggle", required: false, sensitive: false, defaultValue: true },
-        { key: "matchSimplifiedTraditionalTitles", label: "尝试简繁标题", type: "toggle", required: false, sensitive: false, defaultValue: true },
-        { key: "matchEnglishTitle", label: "尝试英文标题", type: "toggle", required: false, sensitive: false, defaultValue: false },
-        { key: "concurrency", label: "并发数", type: "number", required: false, sensitive: false, defaultValue: 2, minimum: 0, maximum: 64, description: "0 表示不设插件级并发限制。" },
-        { key: "overwrite", label: "覆盖已有弹幕文件", type: "toggle", required: false, sensitive: false, defaultValue: false, description: "每次运行都覆盖已有的弹幕 XML。" },
+  it("orders common installed plugins ahead of the rest of the store", async () => {
+    vi.mocked(api.adminPlugins).mockResolvedValue({
+      plugins: [
+        { ...configuredPlugin, id: "org.other.tool", name: "未安装的工具", installed: false },
+        { ...configuredPlugin, id: "org.other.tmdb", name: "可选刮削器", installed: false },
+        { ...configuredPlugin, id: "org.other.local", name: "本地工具" },
+        configuredPlugin,
       ],
-    };
+      total: 4,
+    });
     await renderPage();
-
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>('[aria-label="配置 弹幕匹配"]')?.click();
+    const cards = [...container.querySelectorAll(".lux-admin-plugin-card")];
+    expect(cards).toHaveLength(4);
+    ["TMDb 元数据插件","本地工具","可选刮削器","未安装的工具"].forEach((name,index) => {
+      expect(cards[index].textContent).toContain(name);
     });
+  });
 
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
-    expect(dialog?.querySelector<HTMLInputElement>('[id$="-provider-base-url"]')).toBeTruthy();
-    expect(dialog?.textContent).toContain("只对选中的媒体库执行弹幕匹配");
-    expect(dialog?.textContent).toContain("尝试简繁标题");
-    expect(dialog?.querySelector<HTMLInputElement>('input[type="number"]')?.value).toBe("3");
-    expect(dialog?.querySelector<HTMLInputElement>('input[type="number"]')?.min).toBe("0");
-    expect(dialog?.querySelectorAll('input[type="checkbox"]')).toHaveLength(4);
-    expect(dialog?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[3]?.checked).toBe(false);
-
-    const providerInput = dialog?.querySelector<HTMLInputElement>('[id$="-provider-base-url"]');
-    await act(async () => {
-      if (providerInput) {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(providerInput, "https://danmu.example/api");
-        providerInput.dispatchEvent(new Event("input", { bubbles: true }));
-        providerInput.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-      dialog?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[2]?.click();
-      dialog?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[3]?.click();
-      dialog?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
-    });
-
-    expect(api.updateAdminPluginConfig).toHaveBeenCalledWith("org.lux.danmaku", expect.objectContaining({
-      providerBaseUrl: "https://danmu.example/api",
-      libraryIds: ["library-1"],
-      matchOriginalFilename: true,
-      matchSimplifiedTraditionalTitles: true,
-      matchEnglishTitle: true,
-      concurrency: 3,
-      overwrite: true,
-    }));
+  it.each(["org.lux.danmaku","org.example.chapter-detector","org.lux.intro-outro"])("excludes retired plugins %s from store and installed management", async (id) => {
+    currentPlugin = { ...configuredPlugin, id, name: "已停用的匹配工具" };
+    await renderPage();
+    expect(container.textContent).not.toContain(currentPlugin.name);
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-pressed="false"]')?.click());
+    expect(container.textContent).not.toContain(currentPlugin.name);
   });
 
   it("renders Emby connection details for any plugin declaring the migration capability", async () => {
@@ -1218,49 +1165,6 @@ describe("AdminPluginsPage plugin cards", () => {
     expect(api.runAdminPlugin).not.toHaveBeenCalled();
   });
 
-  it("renders chapter detector numbers and schedule through the generic manifest fields", async () => {
-    currentPlugin = {
-      ...configuredPlugin,
-      id: "org.example.chapter-detector",
-      name: "章节检测插件",
-      capabilities: ["chapters.detect"],
-      configValues: {
-        concurrency: 3,
-        introWindowSeconds: 120,
-        creditsWindowSeconds: 240,
-        matchThreshold: 75,
-        schedule: "0 4 * * 0",
-      },
-      configFields: [
-        { key: "concurrency", label: "并发数", type: "number", required: true, sensitive: false, defaultValue: 2, minimum: 1, maximum: 16 },
-        { key: "introWindowSeconds", label: "片头窗口秒数", type: "number", required: true, sensitive: false, defaultValue: 180, minimum: 15, maximum: 300 },
-        { key: "creditsWindowSeconds", label: "片尾窗口秒数", type: "number", required: true, sensitive: false, defaultValue: 180, minimum: 15, maximum: 600 },
-        { key: "matchThreshold", label: "匹配阈值", type: "number", required: true, sensitive: false, defaultValue: 80, minimum: 1, maximum: 100 },
-        { key: "schedule", label: "执行计划", type: "text", required: true, sensitive: false, defaultValue: "0 4 * * 0" },
-      ],
-    };
-    await renderPage();
-
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>('[aria-label="配置 章节检测插件"]')?.click();
-    });
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
-    const numbers = Array.from(dialog?.querySelectorAll<HTMLInputElement>('input[type="number"]') ?? []);
-    expect(numbers.map((input) => input.value)).toEqual(["3", "120", "240", "75"]);
-    expect(dialog?.querySelector<HTMLInputElement>('[id$="-schedule"]')?.value).toBe("0 4 * * 0");
-
-    await act(async () => {
-      dialog?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
-    });
-    expect(api.updateAdminPluginConfig).toHaveBeenCalledWith("org.example.chapter-detector", {
-      concurrency: 3,
-      introWindowSeconds: 120,
-      creditsWindowSeconds: 240,
-      matchThreshold: 75,
-      schedule: "0 4 * * 0",
-    });
-  });
-
   it("does not show configuration action for plugins without configuration", async () => {
     currentPlugin = {
       ...configuredPlugin,
@@ -1359,7 +1263,6 @@ describe("AdminPluginsPage plugin cards", () => {
     for (const queryKey of [
       ["admin", "libraries"],
       ["admin", "notification-providers"],
-      ["admin", "chapter-sources"],
       ["admin", "scheduled-task-plans"],
       ["admin", "scheduled-tasks"],
     ]) {

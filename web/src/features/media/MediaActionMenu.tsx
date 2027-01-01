@@ -1,4 +1,4 @@
-import { Download, Ellipsis, Image as ImageIcon, Lock, MessageSquareText, Pencil, RefreshCw, ScanLine, ScanSearch, Split, Subtitles, Trash2, Unlock, X } from "lucide-react";
+import { Ellipsis, Image as ImageIcon, Lock, Pencil, RefreshCw, ScanLine, ScanSearch, Split, Subtitles, Trash2, Unlock, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { MediaItem, MetadataRefreshMode } from "../../lib/api/types";
@@ -7,11 +7,9 @@ import { usePopoverPosition } from "./usePopoverPosition";
 
 type MediaActionMenuProps = {
   item: MediaItem;
-  canDownload?: boolean;
   onEditMetadata?: () => void;
   onEditImages?: () => void;
   onEditSubtitles?: () => void;
-  onScrapeDanmaku?: () => void;
   onDelete?: () => void;
   onIdentify?: () => void;
   onLockMetadata?: () => void;
@@ -22,7 +20,6 @@ type MediaActionMenuProps = {
   onManageMergeSources?: () => void;
   mergeSourceCount?: number;
   className?: string;
-  sourceId?: string;
   showLabel?: boolean;
   contextPoint?: { x: number; y: number } | null;
 };
@@ -32,7 +29,6 @@ type MediaActionSize = Pick<DOMRect, "width" | "height">;
 type MediaViewport = Pick<DOMRect, "width" | "height">;
 
 const NON_MEDIA_ITEM_TYPES = new Set(["SEASON", "BOX_SET", "FOLDER"]);
-const NON_DOWNLOADABLE_ITEM_TYPES = new Set(["SERIES", "SEASON", "BOX_SET", "FOLDER"]);
 
 export function positionMediaActionMenu(
   trigger: MediaActionRect,
@@ -71,19 +67,11 @@ export function positionMediaActionMenuAtPoint(
   return { left, top };
 }
 
-export function mediaDownloadUrl(item: MediaItem, sourceId?: string) {
-  const source = sourceId
-    ? item.mediaSources?.find((entry) => entry.id === sourceId)
-    : item.mediaSources?.find((entry) => entry.isDefault) ?? item.mediaSources?.[0];
-  const query = source ? `?sourceId=${encodeURIComponent(source.id)}` : "";
-  return `/api/v1/items/${encodeURIComponent(item.id)}/download${query}`;
-}
-
 function canDeleteMediaSource(item: MediaItem) {
   return !NON_MEDIA_ITEM_TYPES.has(item.itemType ?? "");
 }
 
-export function MediaActionMenu({ item, canDownload = true, onEditMetadata, onEditImages, onEditSubtitles, onScrapeDanmaku, onDelete, onIdentify, onLockMetadata, onUnlockMetadata, onRefreshMetadata, refreshMode, onScanFolder, onManageMergeSources, mergeSourceCount, className = "", sourceId, showLabel = false, contextPoint = null }: MediaActionMenuProps) {
+export function MediaActionMenu({ item, onEditMetadata, onEditImages, onEditSubtitles, onDelete, onIdentify, onLockMetadata, onUnlockMetadata, onRefreshMetadata, refreshMode, onScanFolder, onManageMergeSources, mergeSourceCount, className = "", showLabel = false, contextPoint = null }: MediaActionMenuProps) {
   const [open, setOpen] = useState(false);
   const [anchorPoint, setAnchorPoint] = useState<{ x: number; y: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -159,16 +147,12 @@ export function MediaActionMenu({ item, canDownload = true, onEditMetadata, onEd
   const title = item.title || item.name || "媒体";
   const isFolder = item.itemType === "FOLDER";
   const isVideo = item.itemType === "VIDEO";
-  const showDownload = canDownload && !NON_DOWNLOADABLE_ITEM_TYPES.has(item.itemType ?? "");
-  const showScrapeDanmaku = Boolean(onScrapeDanmaku && (item.itemType === "MOVIE" || item.itemType === "EPISODE"));
   const showDelete = Boolean(onDelete && canDeleteMediaSource(item));
   const showIdentify = Boolean(onIdentify && !isVideo);
   const showRefreshMetadata = Boolean(onRefreshMetadata && !isVideo);
-  const hasAnyAction = showDownload
-    || Boolean(onEditMetadata)
+  const hasAnyAction = Boolean(onEditMetadata)
     || Boolean(onEditImages)
     || Boolean(onEditSubtitles)
-    || showScrapeDanmaku
     || showDelete
     || showIdentify
     || showRefreshMetadata
@@ -177,7 +161,6 @@ export function MediaActionMenu({ item, canDownload = true, onEditMetadata, onEd
     || Boolean(onUnlockMetadata)
     || Boolean(onManageMergeSources);
   const posterUrl = imageUrl(item, "poster");
-  const downloadUrl = mediaDownloadUrl(item, sourceId);
   const refreshLabel = refreshMode === "FULL_REFRESH"
     ? "全量刷新元数据"
     : refreshMode === "FILL_MISSING"
@@ -298,12 +281,6 @@ export function MediaActionMenu({ item, canDownload = true, onEditMetadata, onEd
               {item.productionYear ? <small>{item.productionYear}</small> : null}
             </div>
           </div>
-          {showDownload ? (
-            <a className="lux-media-action" data-action="download" role="menuitem" href={downloadUrl} download onClick={() => closeMenu(true)}>
-              <Download size={17} aria-hidden="true" />
-              <span>下载</span>
-            </a>
-          ) : null}
           {onEditMetadata ? (
             <button
               className="lux-media-action"
@@ -338,18 +315,6 @@ export function MediaActionMenu({ item, canDownload = true, onEditMetadata, onEd
             >
               <Subtitles size={17} aria-hidden="true" />
               <span>编辑字幕</span>
-            </button>
-          ) : null}
-          {onScrapeDanmaku && (item.itemType === "MOVIE" || item.itemType === "EPISODE") ? (
-            <button
-              className="lux-media-action"
-              data-action="scrape-danmaku"
-              type="button"
-              role="menuitem"
-              onClick={() => runMenuAction(onScrapeDanmaku)}
-            >
-              <MessageSquareText size={17} aria-hidden="true" />
-              <span>刮削弹幕</span>
             </button>
           ) : null}
           {onDelete && canDeleteMediaSource(item) ? (

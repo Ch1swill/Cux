@@ -15135,7 +15135,7 @@ enum MaintenanceScope {
     Full,
 }
 
-/// Run only playback monitoring, segment backfill and stale-session cleanup.
+/// Run only playback monitoring and stale-session cleanup.
 /// No filesystem watchers, task bridge, cloud jobs, subscriptions or tunnels.
 pub(crate) fn spawn_playback_maintenance(state: AppState) -> SchedulerHandle {
     let (cancel_tx, rx) = watch::channel(false);
@@ -15175,7 +15175,8 @@ async fn run_emby_and_maintenance_loop(
     });
 
     let segment_worker = MediaSegmentBackfillWorker::new(state.services.segments.clone());
-    if let Ok(recovered) = segment_worker.recover_stale(600).await
+    if scope == MaintenanceScope::Full
+        && let Ok(recovered) = segment_worker.recover_stale(600).await
         && recovered > 0
     {
         info!(
@@ -15275,7 +15276,7 @@ async fn run_emby_and_maintenance_loop(
                 }
 
                 // MediaSegments Backfill Queue Consumer (every 60s, resolving parent Series ProviderIds)
-                if segments_enabled && last_segment_drain.elapsed() >= Duration::from_secs(60) {
+                if scope == MaintenanceScope::Full && segments_enabled && last_segment_drain.elapsed() >= Duration::from_secs(60) {
                     last_segment_drain = Instant::now();
                     let _guard = registry.begin("segment_backfill");
                     match run_segment_backfill_pass(&state, 5).await {

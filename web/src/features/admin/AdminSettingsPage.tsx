@@ -144,7 +144,7 @@ export function AdminSettingsPage() {
 
   const legacySection = searchParams.get("section");
   if (legacySection === "notify") {
-    return <Navigate to="/admin/notifications" replace />;
+    return <Navigate to="/admin/settings/notifications" replace />;
   }
   if (legacySection === "extensions") {
     return <Navigate to="/admin/plugins" replace />;

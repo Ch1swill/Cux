@@ -165,19 +165,19 @@ describe("decoupled core entry points (no embedded payment/points, native My Req
     await act(async () => {
       await vi.waitFor(() => {
         const cell = container.querySelector<HTMLAnchorElement>(".lux-users-membership-cell");
-        expect(cell?.textContent).toContain("永不过期");
+        expect(cell?.textContent).not.toContain("永不过期");
       });
     });
 
     const tableLink = container.querySelector<HTMLAnchorElement>(".lux-users-membership-cell");
     expect(tableLink?.getAttribute("href")).toBe("/admin/users/user-1?section=validity");
     expect(tableLink?.textContent).toContain("4 IP");
-    expect(tableLink?.textContent).toContain("永不过期");
+    expect(tableLink?.textContent).not.toContain("永不过期");
     expect(tableLink?.textContent).not.toContain("积分");
 
     const cardLink = container.querySelector<HTMLAnchorElement>(".lux-users-card-membership");
     expect(cardLink?.getAttribute("href")).toBe("/admin/users/user-1?section=validity");
-    expect(cardLink?.textContent).toContain("永不过期");
+    expect(cardLink?.textContent).not.toContain("永不过期");
     expect(cardLink?.textContent).not.toContain("积分");
   });
 
@@ -236,7 +236,7 @@ describe("decoupled core entry points (no embedded payment/points, native My Req
 
     await act(async () => {
       await vi.waitFor(() => {
-        expect(container.textContent).toContain("2027-01-31 到期");
+        expect(container.textContent).not.toContain("2027-01-31 到期");
         expect(container.textContent).toContain("4 IP");
       });
     });

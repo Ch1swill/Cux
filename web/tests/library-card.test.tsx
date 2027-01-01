@@ -22,7 +22,7 @@ describe("LibraryCard", () => {
     vi.restoreAllMocks();
   });
 
-  it("uses the configured cover image when available", () => {
+  it("places the library name and item count outside the configured artwork", () => {
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -35,6 +35,7 @@ describe("LibraryCard", () => {
               id: "library-1",
               name: "电影",
               kind: "MOVIE",
+              itemCount: 42,
               coverImageUrl: "/api/v1/libraries/library-1/cover",
             }}
           />
@@ -48,6 +49,10 @@ describe("LibraryCard", () => {
     expect(container.querySelector(".lux-library-card-cover")).not.toBeNull();
     expect(container.querySelector(".lux-library-cover-full")).not.toBeNull();
     expect(container.querySelector(".lux-library-icon")).toBeNull();
+    expect(container.querySelector(".lux-library-tile-overlay")).toBeNull();
+    const caption = container.querySelector(".lux-library-card-cover-link > .lux-library-card-copy");
+    expect(caption?.querySelector("strong")?.textContent).toBe("电影");
+    expect(caption?.textContent).toContain("42 项");
   });
 
   it("prefetches the library page on pointer hover and keyboard focus", async () => {
@@ -151,41 +156,6 @@ describe("LibraryCard", () => {
     });
     expect(scan).toHaveBeenCalledWith("library-1");
     expect(container.querySelector("[role=status]")?.textContent).toContain("扫描");
-  });
-
-  it("queues a whole-library danmaku match from the context menu", async () => {
-    const danmaku = vi.spyOn(api, "startLibraryDanmakuMatch").mockResolvedValue({
-      job: { id: "danmaku-job", libraryId: "library-1", status: "PENDING", totalCount: 42, processedCount: 0 },
-    });
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-
-    act(() => {
-      root.render(
-        <MemoryRouter>
-          <LibraryCard library={{ id: "library-1", name: "电影", kind: "MOVIE" }} />
-        </MemoryRouter>,
-      );
-    });
-
-    await act(async () => {
-      container.querySelector<HTMLElement>(".lux-library-card")?.dispatchEvent(new MouseEvent("contextmenu", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 100,
-        clientY: 120,
-      }));
-    });
-
-    expect(document.body.querySelector("[role=menu]")?.textContent).toContain("刮削弹幕");
-
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>("[data-library-action=danmaku]")?.click();
-    });
-    expect(danmaku).toHaveBeenCalledWith("library-1", { overwrite: false });
-    expect(container.querySelector("[role=status]")?.textContent).toContain("整库弹幕匹配任务已提交");
-    expect(container.querySelector("[role=status]")?.textContent).toContain("42");
   });
 
   it("keeps its portaled menu open for inside pointer events and closes outside", async () => {
@@ -390,6 +360,8 @@ describe("LibraryCard", () => {
     });
     expect(container.querySelector(".lux-library-cover")).toBeNull();
     expect(container.querySelector(".lux-library-tile-glow")).not.toBeNull();
+    expect(container.querySelector(".lux-library-tile-overlay strong")?.textContent).toBe("电影");
+    expect(container.querySelector(".lux-library-card-copy")).toBeNull();
 
     renderCard("/covers/fresh.jpg");
     expect(container.querySelector<HTMLImageElement>(".lux-library-cover")?.getAttribute("src")).toBe("/covers/fresh.jpg");

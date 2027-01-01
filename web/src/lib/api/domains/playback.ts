@@ -5,11 +5,7 @@ import type {
   WebPlaybackSession,
   WebPlaybackSessionStats,
   WebPlaybackBootstrap,
-  AdminTranscodingStatus,
-  AdminTranscodingSessions,
-  AdminTranscodingHistoryPage,
   WebPlaybackRequestSelection,
-  WebDanmakuInfo,
 } from "../types";
 import { CatalogApiClient } from "./catalog";
 
@@ -17,13 +13,6 @@ export class PlaybackApiClient extends CatalogApiClient {
   playback(itemId: string) {
     return this.request<PlaybackState>(
       `/api/v1/items/${encodeURIComponent(itemId)}/playback`,
-    );
-  }
-
-  webDanmaku(itemId: string, sourceId?: string) {
-    const query = sourceId ? `?sourceId=${encodeURIComponent(sourceId)}` : "";
-    return this.request<WebDanmakuInfo>(
-      `/api/v1/items/${encodeURIComponent(itemId)}/danmaku${query}`,
     );
   }
 
@@ -104,34 +93,6 @@ export class PlaybackApiClient extends CatalogApiClient {
     return this.request<WebPlaybackSessionStats>(
       `/api/v1/playback/sessions/${encodeURIComponent(sessionId)}/stats`,
       { signal },
-    );
-  }
-
-  adminTranscodingSessions(signal?: AbortSignal) {
-    return this.request<AdminTranscodingSessions>(
-      "/api/v1/admin/transcoding/sessions",
-      { signal },
-    );
-  }
-
-  adminTranscodingHistory(page = 1, pageSize = 10, signal?: AbortSignal) {
-    return this.request<AdminTranscodingHistoryPage>(
-      `/api/v1/admin/transcoding/history?page=${page}&pageSize=${pageSize}`,
-      { signal },
-    );
-  }
-
-  stopAdminTranscodingSession(sessionId: string) {
-    return this.request<void>(
-      `/api/v1/admin/transcoding/sessions/${encodeURIComponent(sessionId)}`,
-      { method: "DELETE" },
-    );
-  }
-
-  probeAdminTranscoding() {
-    return this.request<{ transcodingStatus: AdminTranscodingStatus }>(
-      "/api/v1/admin/settings/transcoding/probe",
-      { method: "POST", body: JSON.stringify({}) },
     );
   }
 

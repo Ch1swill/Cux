@@ -156,13 +156,9 @@ function JobRow({
       : null;
   const jobContext = job.kind === "strm"
     ? "STRM 媒体信息任务"
-    : job.kind === "chapter"
-      ? "片头片尾检测任务"
-      : job.kind === "danmaku"
-        ? "弹幕匹配任务"
-        : job.kind === "cover"
-          ? "媒体库封面任务"
-          : job.kind === "metadata" ? "元数据任务" : "扫描任务";
+    : job.kind === "cover"
+      ? "媒体库封面任务"
+      : job.kind === "metadata" ? "元数据任务" : "扫描任务";
   const retryable = job.kind === "scan"
     ? job.canRetry ?? (job.status === "FAILED" || job.status === "CANCELLED")
     : job.kind !== "cover" && (job.status === "FAILED" || job.status === "CANCELLED" || job.status === "COMPLETED_WITH_ISSUES" || job.status === "DEFERRED");

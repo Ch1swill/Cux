@@ -103,10 +103,6 @@ export function AdminLayout() {
     () => (dynamicAdminNav.length > 0 ? [...adminNav, ...dynamicAdminNav] : adminNav),
     [dynamicAdminNav],
   );
-  const resolvedConsoleSubnav = useMemo(
-    () => (dynamicAdminNav.length > 0 ? [...consoleSubnav, ...dynamicAdminNav] : consoleSubnav),
-    [dynamicAdminNav],
-  );
   const resolvedSecondaryNav = useMemo(
     () => (dynamicAdminNav.length > 0 ? [...secondaryNav, ...dynamicAdminNav] : secondaryNav),
     [dynamicAdminNav],
@@ -199,7 +195,7 @@ export function AdminLayout() {
       <div className="lux-admin-content">
         {showConsoleSubnav ? (
           <nav className="lux-admin-subnav" aria-label="控制台导航">
-            {resolvedConsoleSubnav.map(({ to, label, icon: Icon, end }) => (
+            {consoleSubnav.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
                 to={to}
@@ -212,6 +208,23 @@ export function AdminLayout() {
                 <Icon size={15} strokeWidth={1.85} aria-hidden="true" />
                 <span>{label}</span>
               </NavLink>
+            ))}
+          </nav>
+        ) : null}
+        {hasUnifiedSidebar && dynamicAdminNav.length > 0 && (pathname === "/admin/plugins" || pathname.startsWith("/admin/p/")) ? (
+          <nav className="lux-operations-tabs" aria-label="插件扩展">
+            {dynamicAdminNav.map(({ to, label, icon: Icon }) => (
+              <NavLink key={to} to={to} className={({ isActive }) => "lux-operations-tab" + (isActive ? " is-active" : "")}>
+                <Icon size={15} aria-hidden="true" />{label}
+              </NavLink>
+            ))}
+          </nav>
+        ) : null}
+        {pathname.startsWith("/admin/settings") ? (
+          <nav className="lux-operations-tabs" aria-label="设置分区">
+            {([["/admin/settings", "服务器"], ["/admin/settings/notifications", "通知"], ["/admin/settings/about", "关于"]] as const).map(([to,label]) => (
+              <NavLink key={to} to={to} end onPointerEnter={() => preload(to)}
+                className={({ isActive }) => "lux-operations-tab" + (isActive ? " is-active" : "")}>{label}</NavLink>
             ))}
           </nav>
         ) : null}

@@ -1,26 +1,19 @@
-import { useCallback, useEffect, useState, memo } from "react"
+import { useCallback, useState, memo } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import {
   ChevronRight,
   Film,
   Play,
-  Search,
   ShieldAlert,
-  Tv,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
-import AccountMenu from "@/components/AccountMenu"
 import { useToast } from "@/lib/toast"
 import { apiFetch, cn, isEmbeddedInLux } from "@/lib/utils"
 import { usePolling } from "@/lib/usePolling"
 import { useServerEvent } from "@/lib/sse"
-import { useLayoutContext } from "@/lib/layoutContext"
-import { useUiModulePrefs } from "@/lib/uiModules"
 import { humanUserName } from "@/lib/userDisplay"
-import { TMDB_IMAGE_BASE, subscriptionStatusMeta } from "@/pages/subscriptions/constants"
-import type { SubscriptionSummary } from "@/pages/subscriptions/types"
 import { SystemResourceCards } from "@/components/dashboard/SystemResourceCards"
 import {
   aggregatePlaybackCountsByDate,
@@ -315,15 +308,12 @@ export default function DashboardPage() {
   const embedded = isEmbeddedInLux()
   const { toast } = useToast()
   const navigate = useNavigate()
-  const layoutCtx = useLayoutContext()
-  const [modulePrefs] = useUiModulePrefs()
 
   const [status, setStatus] = useState<Status | null>(null)
   const [embyStats, setEmbyStats] = useState<EmbyStats | null>(null)
   const [embyMonitor, setEmbyMonitor] = useState<EmbyMonitorStatus | null>(null)
   const [scheduledTasks, setScheduledTasks] = useState<ScheduledTask[]>([])
   const [playbackHeatmap, setPlaybackHeatmap] = useState<PlaybackHeatmapData | null>(null)
-  const [subscriptions, setSubscriptions] = useState<SubscriptionSummary[]>([])
   const [embyLoading, setEmbyLoading] = useState(true)
   const [embyMonitorLoading, setEmbyMonitorLoading] = useState(true)
   const [scheduledTasksLoading, setScheduledTasksLoading] = useState(true)
@@ -352,25 +342,6 @@ export default function DashboardPage() {
         setPlaybackHeatmapLoading(false)
       })
   }, [])
-
-  const fetchRecentSubscriptions = useCallback(() => {
-    if (!modulePrefs.subscriptions) {
-      setSubscriptions([])
-      return Promise.resolve()
-    }
-    return apiFetch("/api/subscriptions?status=all")
-      .then(async r => (r.ok ? r.json() : null))
-      .then(data => {
-        if (data && Array.isArray(data.subscriptions)) {
-          setSubscriptions(data.subscriptions.slice(0, 12))
-        }
-      })
-      .catch(() => undefined)
-  }, [modulePrefs.subscriptions])
-
-  useEffect(() => {
-    void fetchRecentSubscriptions()
-  }, [fetchRecentSubscriptions])
 
   const fetchScheduledTasks = useCallback(() => {
     apiFetch("/api/tasks/scheduler")
@@ -406,9 +377,6 @@ export default function DashboardPage() {
   useServerEvent(["dashboard", "playback", "emby", "strm", "config"], () => {
     void fetchDashboardOverview()
   }, { debounceMs: 400 })
-  useServerEvent(["subscriptions", "config"], () => {
-    void fetchRecentSubscriptions()
-  }, { enabled: modulePrefs.subscriptions, debounceMs: 400 })
 
   const caddyRunning = status?.caddy === "running" || status?.caddy === "ok"
   const sessions = embyMonitor?.sessions ?? []
@@ -426,31 +394,12 @@ export default function DashboardPage() {
       <header className="space-y-2.5">
         <div className="flex items-center justify-between gap-3">
           <h1 className="hg-page-title">主页</h1>
-          {/* Mobile iOS Apple Podcasts Top-Right Controls: Search + Avatar directly beside Large Title */}
-          {layoutCtx && (
-            <div className="flex shrink-0 items-center gap-2 lg:hidden">
-              <button
-                type="button"
-                onClick={layoutCtx.openCmdk}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
-                aria-label="搜索页面或设置 (⌘K)"
-              >
-                <Search className="h-4 w-4" />
-              </button>
-              <AccountMenu
-                profile={layoutCtx.profile}
-                avatarOnly
-                placement="bottom"
-                onOpenAccountSettings={() => navigate("/settings/general")}
-              />
-            </div>
-          )}
         </div>
 
         {/* Calm Frameless Inline Telemetry Strip */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground tabular-nums">
           <Link
-            to="/settings/general"
+            to="/logs"
             className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
           >
             <span className={`h-2 w-2 shrink-0 rounded-full ${caddyRunning ? "bg-success" : "bg-destructive"}`} />
@@ -518,16 +467,10 @@ export default function DashboardPage() {
         ) : !embyMonitor?.emby_configured && !embedded ? (
           <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13.5px] text-muted-foreground">
             <span>尚未配置 Emby 服务器，接入后这里将展示实时播放海报与进度。</span>
-            <Link to="/emby?tab=settings" className="shrink-0 font-medium text-primary hover:underline">
-              前往配置 ›
-            </Link>
           </div>
         ) : !embyMonitor?.enabled ? (
           <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13.5px] text-muted-foreground">
             <span>播放会话监控未启用</span>
-            <Link to="/emby?tab=settings" className="shrink-0 font-medium text-primary hover:underline">
-              开启监控 ›
-            </Link>
           </div>
         ) : sessions.length === 0 ? (
           <div className="flex items-center gap-2 py-2 text-[13.5px] text-muted-foreground">
@@ -617,81 +560,6 @@ export default function DashboardPage() {
           </div>
         )}
       </section>
-
-      {/* Editorial Rail 2: 正在追更 › (Pure Zero-Sticker 2:3 Poster Shelf — Apple Podcasts Signature) */}
-      {modulePrefs.subscriptions && subscriptions.length > 0 && (
-        <section className="space-y-3.5" aria-label="正在追更">
-          <div className="hg-section-head">
-            <Link
-              to="/discover"
-              className="group inline-flex items-center gap-1 text-foreground transition-opacity hover:opacity-80"
-            >
-              <h2 className="hg-section-title">正在追更</h2>
-              <ChevronRight className="h-5 w-5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-            </Link>
-            <span className="text-[12.5px] text-muted-foreground tabular-nums">
-              {subscriptions.length} 部订阅
-            </span>
-          </div>
-
-          <div className="hg-rail no-scrollbar">
-            {subscriptions.map(sub => {
-              const total = sub.total_units || 0
-              const donePct = total > 0 ? Math.min(100, Math.round((sub.fulfilled_units / total) * 100)) : 0
-              const stMeta = subscriptionStatusMeta(sub.status)
-              return (
-                <Link
-                  key={sub.id}
-                  to="/discover"
-                  className="group flex w-[124px] sm:w-[146px] shrink-0 flex-col"
-                >
-                  {/* 100% Pure 2:3 Poster — Zero Stickers, Zero Bottom Scrim */}
-                  <div className="hg-poster-frame aspect-[2/3] w-full transition-transform duration-200 group-hover:-translate-y-0.5">
-                    {sub.poster_path ? (
-                      <img
-                        src={`${TMDB_IMAGE_BASE}${sub.poster_path}`}
-                        alt={sub.title}
-                        loading="lazy"
-                        decoding="async"
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-secondary p-3 text-center text-muted-foreground">
-                        {sub.kind === "movie" ? <Film className="h-6 w-6 opacity-60" /> : <Tv className="h-6 w-6 opacity-60" />}
-                        <span className="line-clamp-3 break-words text-[11px] font-semibold text-foreground/80">
-                          {sub.title}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Clean Metadata Underneath */}
-                  <div className="mt-2 min-w-0 space-y-1">
-                    <h3
-                      className="line-clamp-2 break-words text-[13px] font-semibold leading-[1.32] tracking-[-0.015em] text-foreground"
-                      title={sub.title}
-                    >
-                      {sub.title}
-                    </h3>
-                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
-                      <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", stMeta.dotClass)} />
-                      <span className="truncate">
-                        {sub.fulfilled_units}/{sub.total_units} · {stMeta.label}
-                      </span>
-                    </div>
-                    <div className="h-[2.5px] w-full overflow-hidden rounded-full bg-secondary">
-                      <div
-                        className="h-full rounded-full bg-primary transition-all"
-                        style={{ width: `${donePct}%` }}
-                      />
-                    </div>
-                  </div>
-                </Link>
-              )
-            })}
-          </div>
-        </section>
-      )}
 
       {/* Editorial Section 3: Frameless Heatmap + Scheduled Tasks Hairline List */}
       <div className="hg-section-head !block">

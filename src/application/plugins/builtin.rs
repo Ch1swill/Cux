@@ -73,14 +73,20 @@ fn builtin_media_info_plugin() -> Option<DiscoveredPlugin> {
         "capabilities": [MEDIA_PROBE_CAPABILITY],
         "configFields": [
             {
+                "key": "autoNew",
+                "label": "新增入库时自动提取",
+                "type": "toggle", "required": false, "defaultValue": true,
+                "description": "只补增量入库中缺少视频轨道的片源。下方未选库时覆盖全部启用库，历史批量和定时提取仍需选库。"
+            },
+            {
                 "key": "libraryIds",
-                "label": "批量/定时提取媒体库",
+                "label": "提取范围",
                 "type": "select",
                 "multiple": true,
                 "required": false,
                 "optionsSource": CONFIG_OPTIONS_SOURCE_MEDIA_LIBRARIES,
                 "defaultValue": [],
-                "description": "可选：选择需要定时或手动批量提取媒体信息的媒体库；播放触发的 STRM 按需提取对所有媒体库默认生效。"
+                "description": "选择后限制自动入库、定时与手动批量提取范围。播放时仍可按需提取。"
             },
             {
                 "key": "concurrency",

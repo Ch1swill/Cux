@@ -92,6 +92,11 @@ pub(super) fn api_routes() -> Router<ReadyAppState> {
             get(admin_list_job_events),
         )
         .route("/api/v1/admin/jobs", get(admin_list_jobs))
+        .route("/api/v1/admin/integrity", get(admin_integrity))
+        .route(
+            "/api/v1/admin/integrity/{item_id}/{source_id}",
+            post(admin_probe_missing),
+        )
 }
 
 pub(crate) struct QueuedLibraryScan {
@@ -1200,4 +1205,56 @@ pub(crate) fn strm_probe_error(headers: &HeaderMap, error: StrmProbeError) -> Re
         .into_response(),
         StrmProbeError::Plugin(error) => plugin_error(headers, error),
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct IntegrityQuery {
+    issue: crate::storage::IntegrityIssue,
+    library_id: Option<crate::domain::ids::LibraryId>,
+    page: Option<i64>,
+}
+
+async fn admin_integrity(
+    _admin: AdminUser,
+    headers: HeaderMap,
+    Query(query): Query<IntegrityQuery>,
+    State(state): State<ReadyAppState>,
+) -> JsonResult {
+    let (offset, limit) = page_params(query.page, Some(40)).api_err(&headers)?;
+    let library = query
+        .library_id
+        .map(|id| id.to_string())
+        .unwrap_or_default();
+    let page = state
+        .strm_probe()
+        .integrity_page(state.people(), query.issue, &library, offset, limit)
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(json!(page)))
+}
+
+async fn admin_probe_missing(
+    AdminCsrfUser(actor): AdminCsrfUser,
+    Path((item_id, source_id)): Path<(crate::domain::ids::ItemId, crate::domain::ids::SourceId)>,
+    State(state): State<ReadyAppState>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let (item_id, source_id) = (item_id.to_string(), source_id.to_string());
+    if !state
+        .strm_probe()
+        .enqueue_missing(&item_id, &source_id)
+        .await
+    {
+        return Err(StatusCode::CONFLICT.into());
+    }
+    record_audit_event_for_actor(
+        &state,
+        &actor,
+        "STRM_PROBE_STARTED",
+        Some("media_source"),
+        Some(&source_id),
+        "{}",
+    )
+    .await;
+    Ok((StatusCode::ACCEPTED, Json(json!({"queued":true}))))
 }

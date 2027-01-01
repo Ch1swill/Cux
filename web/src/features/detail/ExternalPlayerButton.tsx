@@ -15,8 +15,11 @@ import {
 
 type ExternalPlayerButtonProps = {
   itemId?: string;
-  source?: Pick<MediaSource, "id" | "externalUrl">;
+  source?: Pick<MediaSource, "id" | "externalUrl" | "streams">;
+  audio?: string;
+  subtitle?: string;
   label?: string;
+  resumeTicks?: number;
   disabled?: boolean;
   onUnavailable?: () => void;
   onNotice?: (message: string) => void;
@@ -25,13 +28,22 @@ type ExternalPlayerButtonProps = {
 export function ExternalPlayerButton({
   itemId,
   source,
+  audio,
+  subtitle,
   label = "外部播放",
+  resumeTicks = 0,
   disabled = false,
   onUnavailable,
   onNotice,
 }: ExternalPlayerButtonProps) {
+  const seconds = Number.isFinite(resumeTicks) ? Math.max(0, Math.floor(resumeTicks / 10_000_000)) : 0;
+  const [fromStart, setFromStart] = useState(false);
+  const [preferred, setPreferred] = useState(() => {
+    try { return window.localStorage.getItem("cux.externalPlayer"); } catch { return null; }
+  });
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [failedKey, setFailedKey] = useState<string>();
   const [signedState, setSignedState] = useState<{
     key: string;
     url: string;
@@ -44,15 +56,16 @@ export function ExternalPlayerButton({
 
   useEffect(() => {
     if (!open || !itemId || !needsSignedUrl) return;
-    const nowSecs = Math.floor(Date.now() / 1000);
-    if (signedState && signedState.key === sourceKey && signedState.expiresAt - nowSecs > 120) {
-      return;
-    }
+    if (signedState?.key === sourceKey && signedState.expiresAt > Date.now() / 1000) return;
     let cancelled = false;
     api
       .createExternalPlayUrl(itemId, source?.id)
       .then((res) => {
         if (cancelled) return;
+        if (!res.url || !(res.expiresAt > Date.now() / 1000)) {
+          setFailedKey(sourceKey);
+          return;
+        }
         setSignedState({
           key: sourceKey,
           url: toAbsoluteExternalPlayUrl(res.url),
@@ -60,7 +73,7 @@ export function ExternalPlayerButton({
         });
       })
       .catch(() => {
-        // Gracefully fall back to the default stream URL if signing is unavailable.
+        if (!cancelled) setFailedKey(sourceKey);
       });
     return () => {
       cancelled = true;
@@ -71,13 +84,15 @@ export function ExternalPlayerButton({
     () => (itemId ? resolveExternalStreamUrl(itemId, source) : undefined),
     [itemId, source],
   );
-  const streamUrl =
-    needsSignedUrl && signedState?.key === sourceKey
+  const streamUrl = !needsSignedUrl || failedKey === sourceKey
+    ? fallbackStreamUrl
+    : signedState?.key === sourceKey && signedState.expiresAt > Date.now() / 1000
       ? signedState.url
-      : fallbackStreamUrl;
+      : undefined;
   const targets = useMemo(
-    () => (streamUrl ? buildExternalPlayerTargets(streamUrl) : []),
-    [streamUrl],
+    () => streamUrl ? buildExternalPlayerTargets(streamUrl, fromStart ? 0 : seconds || undefined, { streams: source?.streams, audio, subtitle })
+      .sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred)) : [],
+    [streamUrl, fromStart, seconds, preferred, source?.streams, audio, subtitle],
   );
 
   const closeMenu = useCallback((restoreFocus = false) => {
@@ -88,7 +103,7 @@ export function ExternalPlayerButton({
   }, []);
 
   const { menuRef, position } = usePopoverPosition({
-    open: open && Boolean(streamUrl),
+    open,
     repositionKey: streamUrl ?? "closed",
     onClose: (reason) => closeMenu(reason === "escape"),
     isInside: (target) => Boolean(triggerRef.current?.contains(target)),
@@ -113,7 +128,7 @@ export function ExternalPlayerButton({
       onNotice?.("已复制播放直链。");
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      onNotice?.(`直链地址：${streamUrl}`);
+      onNotice?.("复制失败，请检查浏览器剪贴板权限。");
     }
     closeMenu(true);
   }
@@ -126,22 +141,25 @@ export function ExternalPlayerButton({
         size="large"
         type="button"
         data-action="external-play"
-        aria-haspopup={streamUrl ? "menu" : undefined}
-        aria-expanded={streamUrl ? open : undefined}
+        aria-haspopup={itemId ? "menu" : undefined}
+        aria-expanded={itemId ? open : undefined}
         disabled={disabled}
         onClick={() => {
-          if (!streamUrl) {
+          if (!itemId) {
             onUnavailable?.();
             return;
           }
+          setFailedKey(undefined);
+          if (signedState && signedState.expiresAt - Date.now() / 1000 <= 120) setSignedState(null);
+          setFromStart(false);
           setOpen((current) => !current);
         }}
       >
         <Play size={17} fill="currentColor" aria-hidden="true" />
-        <span>{label}</span>
-        {streamUrl ? <ChevronDown size={15} aria-hidden="true" /> : null}
+        <span>{seconds ? "继续播放" : label}</span>
+        {itemId ? <ChevronDown size={15} aria-hidden="true" /> : null}
       </LuxButton>
-      {open && streamUrl ? createPortal(
+      {open ? createPortal(
         <div
           ref={menuRef}
           className="lux-media-action-menu lux-external-player-menu"
@@ -153,9 +171,16 @@ export function ExternalPlayerButton({
             <span aria-hidden="true"><ExternalLink size={16} /></span>
             <div>
               <strong>外部播放器</strong>
-              <small>直连 / 302 播放</small>
+              <small>上次选择的播放器会排在首位</small>
             </div>
           </div>
+          {!streamUrl ? <p role="status">正在生成播放链接…</p> : <>
+          {seconds > 0 ? (
+            <button type="button" className="lux-media-action" role="menuitemcheckbox"
+              aria-checked={fromStart} onClick={() => setFromStart(value => !value)}>
+              <span>{fromStart ? "从头播放" : "从 " + clockTime(seconds) + " 继续"} · 切换</span>
+            </button>
+          ) : null}
           {targets.map((player) => (
             <a
               key={player.id}
@@ -163,10 +188,19 @@ export function ExternalPlayerButton({
               data-external-player={player.id}
               role="menuitem"
               href={player.href}
-              onClick={() => closeMenu(false)}
+              onClick={() => {
+                setPreferred(player.id);
+                try { window.localStorage.setItem("cux.externalPlayer", player.id); } catch { /* private browsing */ }
+                closeMenu(false);
+              }}
             >
               <ExternalLink size={16} aria-hidden="true" />
-              <span>{player.label}</span>
+              <span>{player.label}{player.id === preferred ? " · 默认" : ""}</span>
+              <small>{[
+                seconds > 0 && (player.id === "infuse" || player.id === "iina") ? (fromStart ? "从头" : clockTime(seconds)) : "",
+                player.id === "iina" && player.href.includes("&mpv_aid=") ? "音轨" : "",
+                player.id === "iina" && player.href.includes("&mpv_sid=") ? "内嵌字幕" : "",
+              ].filter(Boolean).join(" · ") || "仅直链"}</small>
             </a>
           ))}
           <button
@@ -179,9 +213,16 @@ export function ExternalPlayerButton({
             {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
             <span>{copied ? "已复制直链" : "复制直链"}</span>
           </button>
+          </>}
         </div>,
         document.body,
       ) : null}
     </>
   );
+}
+
+function clockTime(seconds: number) {
+  const h = Math.floor(seconds / 3600);
+  return [h || null, Math.floor(seconds / 60) % 60, seconds % 60]
+    .filter(value => value !== null).map(n => String(n).padStart(2, "0")).join(":");
 }

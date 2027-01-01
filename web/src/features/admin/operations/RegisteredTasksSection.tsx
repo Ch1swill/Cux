@@ -89,8 +89,6 @@ function RegisteredTaskRow({ task, onSaved }: { task: AdminScheduledTask; onSave
       void queryClient.invalidateQueries({ queryKey: queryKeys.adminJobsRoot });
       void queryClient.invalidateQueries({ queryKey: queryKeys.adminMetadataJobsRoot });
       void queryClient.invalidateQueries({ queryKey: queryKeys.adminStrmProbeJobsRoot });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.adminChapterDetectionJobsRoot });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.adminDanmakuMatchJobsRoot });
       void queryClient.invalidateQueries({ queryKey: queryKeys.adminLibraryCoverJobsRoot });
       void queryClient.invalidateQueries({ queryKey: queryKeys.adminTaskActivity });
       void queryClient.invalidateQueries({ queryKey: queryKeys.adminLogs });

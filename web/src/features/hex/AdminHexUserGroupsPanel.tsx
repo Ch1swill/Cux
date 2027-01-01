@@ -4,7 +4,7 @@ import { HexStage } from "./HexStage";
 export function AdminHexUserGroupsPanel() {
   return (
     <HexStage variant="grouped">
-      <UserListPage embedded groupsOnly defaultTab="groups" />
+      <UserListPage />
     </HexStage>
   );
 }

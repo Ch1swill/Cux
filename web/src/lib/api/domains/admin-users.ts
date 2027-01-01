@@ -17,7 +17,6 @@ import type {
   AdminUserPermissionPreset,
   AdminUserPermissionPresetBatchResponse,
   AdminUserPermissionPresetInput,
-  AdminUserStatusBatchResponse,
   AdminAccountPreferenceCopyApplyInput,
   AdminAccountPreferenceCopyBatchResponse,
   AdminAccountPreferenceCopyPreview,
@@ -29,82 +28,12 @@ import type {
   AdminUserLibraryAccess,
   AdminUserLibraryAccessUpdateResult,
   AdminUserPlaybackPolicy,
-  AdminUserInvitationListQuery,
-  AdminUserInvitationPage,
-  CreateAdminUserInvitationInput,
-  CreateAdminUserInvitationResponse,
-  ResendAdminUserInvitationResponse,
-  RevokeAdminUserInvitationResponse,
-  AdminUserRegistrationApprovalInput,
-  AdminUserRegistrationApprovalResponse,
-  AdminUserRegistrationListQuery,
-  AdminUserRegistrationPage,
-  AdminUserRegistrationRejectionResponse,
   AdminUserListQuery,
   AdminUserListResponse,
 } from "../types";
 import { AdminLibrariesApiClient } from "./admin-libraries";
 
 export class AdminUsersApiClient extends AdminLibrariesApiClient {
-  adminUserInvitations(options: AdminUserInvitationListQuery = {}) {
-    const params = new URLSearchParams({
-      page: String(options.page ?? 1),
-      pageSize: String(options.pageSize ?? 20),
-    });
-    if (options.status) params.set("status", options.status);
-    return this.request<AdminUserInvitationPage>(
-      `/api/v1/admin/user-invitations?${params}`,
-    );
-  }
-
-  createAdminUserInvitation(input: CreateAdminUserInvitationInput) {
-    return this.request<CreateAdminUserInvitationResponse>(
-      "/api/v1/admin/user-invitations",
-      { method: "POST", body: JSON.stringify(input) },
-    );
-  }
-
-  resendAdminUserInvitation(invitationId: string, idempotencyKey: string) {
-    return this.request<ResendAdminUserInvitationResponse>(
-      `/api/v1/admin/user-invitations/${encodeURIComponent(invitationId)}/resend`,
-      { method: "POST", headers: { "Idempotency-Key": idempotencyKey } },
-    );
-  }
-
-  revokeAdminUserInvitation(invitationId: string) {
-    return this.request<RevokeAdminUserInvitationResponse>(
-      `/api/v1/admin/user-invitations/${encodeURIComponent(invitationId)}/revoke`,
-      { method: "POST" },
-    );
-  }
-
-  adminUserRegistrations(options: AdminUserRegistrationListQuery = {}) {
-    const params = new URLSearchParams({
-      page: String(options.page ?? 1),
-      pageSize: String(options.pageSize ?? 20),
-    });
-    return this.request<AdminUserRegistrationPage>(
-      `/api/v1/admin/user-registrations?${params}`,
-    );
-  }
-
-  approveAdminUserRegistration(
-    requestId: string,
-    input: AdminUserRegistrationApprovalInput,
-  ) {
-    return this.request<AdminUserRegistrationApprovalResponse>(
-      `/api/v1/admin/user-registrations/${encodeURIComponent(requestId)}/approve`,
-      { method: "POST", body: JSON.stringify(input) },
-    );
-  }
-
-  rejectAdminUserRegistration(requestId: string) {
-    return this.request<AdminUserRegistrationRejectionResponse>(
-      `/api/v1/admin/user-registrations/${encodeURIComponent(requestId)}/reject`,
-      { method: "POST" },
-    );
-  }
-
   adminUsers(options: Partial<AdminUserListQuery> = {}) {
     const params = new URLSearchParams({
       page: String(options.page ?? 1),
@@ -159,13 +88,6 @@ export class AdminUsersApiClient extends AdminLibrariesApiClient {
     return this.request<AdminUserPermissionPresetBatchResponse>(
       "/api/v1/admin/users/batch/permission-preset",
       { method: "POST", body: JSON.stringify({ userIds, presetId }) },
-    );
-  }
-
-  updateAdminUserStatusBatch(userIds: string[], isDisabled: boolean) {
-    return this.request<AdminUserStatusBatchResponse>(
-      "/api/v1/admin/users/batch/status",
-      { method: "POST", body: JSON.stringify({ userIds, isDisabled }) },
     );
   }
 

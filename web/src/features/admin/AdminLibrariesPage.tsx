@@ -18,10 +18,8 @@ import { AdminLibraryDeletionPanel } from "./AdminLibraryDeletionPanel";
 import { GlobalStrategyPanel } from "./libraries/GlobalStrategyPanel";
 import { LibraryAdminCard } from "./libraries/LibraryAdminCard";
 import {
-  ChapterSourceSelect,
   libraryKindOptions,
   ScraperListEditor,
-  supportsChapterSource,
 } from "./libraries/ScraperListEditor";
 
 export function AdminLibrariesPage() {
@@ -29,7 +27,6 @@ export function AdminLibrariesPage() {
   const libraries = useQuery({ queryKey: queryKeys.adminLibraries, queryFn: () => api.adminLibraries() });
   const libraryOrder = useQuery({ queryKey: queryKeys.libraryOrder, queryFn: () => api.libraryOrder() });
   const plugins = useQuery({ queryKey: queryKeys.adminPlugins, queryFn: () => api.adminPlugins() });
-  const chapterSources = useQuery({ queryKey: queryKeys.adminChapterSources, queryFn: () => api.adminChapterSources() });
   const settings = useQuery({ queryKey: queryKeys.adminSettings, queryFn: () => api.adminSettings() });
   const [createOpen, setCreateOpen] = useState(false);
   const [activeView, setActiveView] = useState<"libraries" | "advanced">("libraries");
@@ -38,7 +35,6 @@ export function AdminLibrariesPage() {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<LibraryKind>("MOVIE");
   const [scrapers, setScrapers] = useState<AdminLibraryScraper[]>([]);
-  const [chapterSourceId, setChapterSourceId] = useState("");
   const [createRealtimeWatchEnabled, setCreateRealtimeWatchEnabled] = useState(true);
   const [createRealtimeMetadataAutoMatch, setCreateRealtimeMetadataAutoMatch] = useState(true);
   const [createRootPath, setCreateRootPath] = useState("");
@@ -126,7 +122,7 @@ export function AdminLibrariesPage() {
     setCreateRootPaths((current) => current.filter((item) => item !== path));
   }
   const create = useMutation({
-      mutationFn: async (values: { name: string; kind: LibraryKind; scrapers: AdminLibraryScraper[]; chapterSourceId: string | null; rootPaths: string[]; realtimeWatchEnabled: boolean; realtimeMetadataAutoMatchEnabled: boolean }) => {
+      mutationFn: async (values: { name: string; kind: LibraryKind; scrapers: AdminLibraryScraper[]; rootPaths: string[]; realtimeWatchEnabled: boolean; realtimeMetadataAutoMatchEnabled: boolean }) => {
       const scraperInput = values.kind === "HOMEVIDEOS"
         ? { scrapers: [] }
         : values.scrapers.length > 0
@@ -136,7 +132,6 @@ export function AdminLibrariesPage() {
         name: values.name,
         kind: values.kind,
         ...scraperInput,
-        ...(values.chapterSourceId ? { chapterSourceId: values.chapterSourceId } : {}),
         realtimeWatchEnabled: values.realtimeWatchEnabled,
         realtimeMetadataAutoMatchEnabled: values.realtimeMetadataAutoMatchEnabled,
       });
@@ -153,7 +148,6 @@ export function AdminLibrariesPage() {
     onSuccess: ({ rootErrors }) => {
       setName("");
       setScrapers([]);
-      setChapterSourceId("");
       setCreateRealtimeWatchEnabled(true);
       setCreateRealtimeMetadataAutoMatch(true);
       setCreateRootPath("");
@@ -175,7 +169,6 @@ export function AdminLibrariesPage() {
     setName("");
     setKind("MOVIE");
     setScrapers([]);
-    setChapterSourceId("");
     setCreateRealtimeWatchEnabled(true);
     setCreateRealtimeMetadataAutoMatch(true);
     setCreateRootPath("");
@@ -198,9 +191,8 @@ export function AdminLibrariesPage() {
 
   const items = orderLibraries(libraries.data.libraries ?? [], libraryOrder.data?.libraryOrder ?? []);
   const pluginItems = plugins.data?.plugins ?? [];
-  const chapterSourceItems = chapterSources.data?.sources ?? [];
-  const auxiliaryLoading = plugins.isPending || chapterSources.isPending || settings.isPending;
-  const auxiliaryError = plugins.error || chapterSources.error || settings.error;
+  const auxiliaryLoading = plugins.isPending || settings.isPending;
+  const auxiliaryError = plugins.error || settings.error;
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!name.trim()) {
@@ -215,7 +207,6 @@ export function AdminLibrariesPage() {
       name: name.trim(),
       kind,
       scrapers,
-      chapterSourceId: supportsChapterSource(kind) ? chapterSourceId || null : null,
       rootPaths,
       realtimeWatchEnabled: createRealtimeWatchEnabled,
       realtimeMetadataAutoMatchEnabled: kind === "HOMEVIDEOS" ? false : createRealtimeMetadataAutoMatch,
@@ -247,7 +238,7 @@ export function AdminLibrariesPage() {
           {createNotice ? <p className="lux-error-copy" role="status">{createNotice}</p> : null}
           {deletionNotice ? <p className="lux-admin-muted" role="status">{deletionNotice}</p> : null}
           <AdminLibraryDeletionPanel />
-          {items.length === 0 ? <div className="lux-admin-empty"><Database size={24} /><h2>还没有媒体库</h2><p>创建第一个媒体库后，Cux 才能开始索引内容。</p></div> : <div className="lux-admin-library-grid">{items.map((library) => <LibraryAdminCard key={library.id} library={library} plugins={pluginItems} chapterSources={chapterSourceItems} globalStrategy={strategy ?? undefined} onDeleteAccepted={(libraryName) => setDeletionNotice(`“${libraryName}”已从可用媒体库移除，正在后台清理。进度和重试显示在下方。`)} />)}</div>}
+          {items.length === 0 ? <div className="lux-admin-empty"><Database size={24} /><h2>还没有媒体库</h2><p>创建第一个媒体库后，Cux 才能开始索引内容。</p></div> : <div className="lux-admin-library-grid">{items.map((library) => <LibraryAdminCard key={library.id} library={library} plugins={pluginItems} globalStrategy={strategy ?? undefined} onDeleteAccepted={(libraryName) => setDeletionNotice(`“${libraryName}”已从可用媒体库移除，正在后台清理。进度和重试显示在下方。`)} />)}</div>}
         </>
       ) : (
         settings.isPending ? <AdminLibraryState title="正在加载高级配置" label="正在读取全局策略…" /> : settings.error ? <AdminLibraryState title="高级配置加载失败" label={settings.error.message} error /> : strategy ? <GlobalStrategyPanel strategy={strategy} plugins={pluginItems} saved={strategySaved} saving={saveStrategy.isPending} refreshing={refreshAll.isPending} error={saveStrategy.error?.message || refreshAll.error?.message} onChange={(next) => { setStrategySaved(false); setStrategy(next); }} onSave={(next) => saveStrategy.mutate(next)} onRefresh={(mode) => refreshAll.mutate(mode)} onBack={() => setActiveView("libraries")} /> : <AdminLibraryState title="高级配置不可用" label="全局策略为空，请稍后重试。" error />
@@ -260,7 +251,6 @@ export function AdminLibrariesPage() {
             <label htmlFor="new-library-name">名称<LuxTextField id="new-library-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="例如：电影" /></label>
             <label htmlFor="new-library-kind">类型<LuxSelect id="new-library-kind" value={kind} options={libraryKindOptions} onChange={(value) => setKind(value as LibraryKind)} aria-label="媒体库类型" /></label>
             {kind === "HOMEVIDEOS" ? null : <ScraperListEditor value={scrapers} plugins={pluginItems} onChange={setScrapers} />}
-            <ChapterSourceSelect id="new-library-chapter-source" kind={kind} value={chapterSourceId} sources={chapterSourceItems} onChange={setChapterSourceId} />
             <LuxSwitch className="lux-admin-toggle" aria-label="新媒体库启用实时文件监控" checked={createRealtimeWatchEnabled} onChange={(event) => setCreateRealtimeWatchEnabled(event.target.checked)} label="启用实时文件监控" />
             {kind === "HOMEVIDEOS" ? null : <LuxSwitch className="lux-admin-toggle" aria-label="新媒体库新增/变化资源自动刮削" checked={createRealtimeMetadataAutoMatch} onChange={(event) => setCreateRealtimeMetadataAutoMatch(event.target.checked)} label="新增/变化资源自动刮削" />}
             <section className="lux-library-dialog-section lux-library-create-root-section">

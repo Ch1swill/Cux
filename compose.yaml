@@ -1,6 +1,6 @@
 services:
   lux:
-    image: ${LUX_IMAGE:-cux:local}
+    image: ${LUX_IMAGE:-ch1swill/cux:local}
     pull_policy: ${LUX_PULL_POLICY:-never}
     build:
       context: .

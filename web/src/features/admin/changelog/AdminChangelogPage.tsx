@@ -7,9 +7,10 @@ export function AdminChangelogPage() {
   return (
     <div className="lux-admin-page lux-changelog-page">
       <AdminPageHeading
-        title="更新日志"
+        title="关于 CUX"
         description={`当前版本 CUX v${version}，共记录 ${changelogReleases.length} 个版本。`}
       />
+      <h2>更新日志</h2>
       <div className="lux-changelog-timeline">
         {changelogReleases.map((release) => (
           <ChangelogReleaseCard key={release.version} release={release} />

@@ -299,6 +299,7 @@ impl PluginService {
         };
         let schedule = media_info_schedule(&values)?;
         Ok(MediaInfoSettings {
+            auto_new: optional_bool_config(&values, "autoNew", !library_ids.is_empty())?,
             library_ids,
             concurrency,
             include_ready,

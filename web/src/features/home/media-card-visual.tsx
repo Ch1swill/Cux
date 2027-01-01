@@ -1,9 +1,10 @@
 import { Heart, Play } from "lucide-react";
-import { memo, useState, type ReactNode } from "react";
+import { memo, useContext, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { MediaItem } from "../../lib/api/types";
 import { EpisodeCount, MediaPlaceholder, Rating, imageUrl, mediaTitle, mediaTypeLabel, playbackProgress } from "../../lib/media/display";
 import { useImageVariants } from "../../lib/media/image-variants";
+import { PosterPriority } from "../../lib/media/poster-priority";
 
 type MediaCardSelectionToggle = { selected: boolean; onToggle: () => void };
 
@@ -52,6 +53,7 @@ export const MediaCardVisual = memo(function MediaCardVisual({
   onActivate?: () => void;
   selectionToggle?: MediaCardSelectionToggle;
 }) {
+  const priority = useContext(PosterPriority);
   const { enabled } = useImageVariants();
   const image = imageUrl(item, landscape ? "fanart" : "poster", enabled ? 360 : undefined)
     ?? imageUrl(item, "poster", enabled ? 360 : undefined);
@@ -63,15 +65,16 @@ export const MediaCardVisual = memo(function MediaCardVisual({
   return (
     <MediaCardLink item={item} href={href} onActivate={onActivate} selectionToggle={selectionToggle}>
       <div className="lux-media-art">
-        {showImage ? (
+        {!showImage ? <MediaPlaceholder item={item} /> : priority !== "defer" && (
           <img
             src={image}
             alt=""
-            loading="lazy"
+            loading={priority === "high" ? "eager" : "lazy"}
+            fetchPriority={priority === "native" ? undefined : priority}
             decoding="async"
             onError={() => setFailedImageUrl(image ?? null)}
           />
-        ) : <MediaPlaceholder item={item} />}
+        )}
         {!isFolder ? <Rating value={item.rating} placement="card" /> : null}
         {!isFolder && isFavorite ? (
           <span className="lux-card-favorite-badge" aria-label="已收藏">

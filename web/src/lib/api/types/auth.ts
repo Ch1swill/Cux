@@ -91,54 +91,10 @@ export type AuthSession = {
   imageVariantsEnabled?: boolean;
 };
 
-export type UserInvitationAcceptanceInput = {
-  token: string;
-  username: string;
-  displayName?: string;
-  password: string;
-};
-
-export type UserInvitationAcceptanceResponse = {
-  created: true;
-};
-
-export type PublicUserRegistrationInput = {
-  email: string;
-  username: string;
-  displayName?: string;
-  password: string;
-};
-
-export type PublicUserRegistrationResponse = {
-  accepted: true;
-  message: string;
-};
-
-export type PublicUserRegistrationEmailVerificationInput = {
-  token: string;
-};
-
-export type PublicUserRegistrationEmailVerificationResponse = {
-  verified: true;
-  status: "PENDING_APPROVAL";
-};
-
-export type PublicUserRegistrationResendInput = {
-  email: string;
-};
-
 export type AccountProfile = LuxUser & {
   email?: string | null;
   emailVerifiedAt?: number | null;
   pendingEmail?: string | null;
-};
-
-export type AccountEmailVerificationResponse = {
-  verified: true;
-};
-
-export type AccountEmailVerificationResendResponse = {
-  accepted: true;
 };
 
 export type LoginBackgroundSource = "STATIC" | "RECENTLY_ADDED" | `PLUGIN:${string}`;

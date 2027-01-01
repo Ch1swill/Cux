@@ -7,9 +7,6 @@ export type EmbyUser = {
   avatar_url?: string
   is_current_emby_user?: boolean
   is_disabled?: boolean
-  expires_at?: string
-  never_expires?: boolean
-  is_expired?: boolean
   ip_threshold?: number
   effective_ip_threshold?: number
   groups?: string[]

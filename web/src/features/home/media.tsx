@@ -1,4 +1,4 @@
-import { ChevronRight, Database, MessageSquareText, MoreHorizontal, Play, ScanLine, ScanSearch, X } from "lucide-react";
+import { ChevronRight, Database, MoreHorizontal, Play, ScanLine, ScanSearch, X } from "lucide-react";
 import { QueryClientContext, useQuery, type QueryClient } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
@@ -19,7 +19,6 @@ import type { MediaCardEditor } from "./media-card-editors";
 import { EpisodeCount, MediaPlaceholder, Rating, episodeTitle, imageUrl, mediaTitle, mediaTypeLabel, playbackProgress, playbackPositionTicks, remainingRuntimeLabel } from "../../lib/media/display";
 export { EpisodeCount, Rating, episodeTitle, imageUrl, mediaTitle, mediaTypeLabel, playbackPositionTicks, playbackProgress, posterUrlWithFallback, remainingRuntimeLabel, runtimeLabel } from "../../lib/media/display";
 
-const NON_DOWNLOADABLE_ITEM_TYPES = new Set(["SERIES", "SEASON", "BOX_SET", "FOLDER"]);
 
 export const MediaCard = memo(function MediaCard({ item, landscape = false, metadataAttention = false, detailSearch, selectionMode = false, selected = false, folderHref, detailHref: detailHrefOverride, readOnly = false, artOverlay, onSelectionChange }: { item: MediaItem; landscape?: boolean; metadataAttention?: boolean; detailSearch?: string; selectionMode?: boolean; selected?: boolean; folderHref?: string; detailHref?: string; readOnly?: boolean; artOverlay?: ReactNode; onSelectionChange?: (itemId: string, selected: boolean) => void }) {
   const queryClient = useContext(QueryClientContext);
@@ -30,9 +29,7 @@ export const MediaCard = memo(function MediaCard({ item, landscape = false, meta
   });
   const currentUser = session.data?.user;
   const canManageMedia = currentUser ? currentUser.canManageServer === true : true;
-  const canDownloadMedia = currentUser ? currentUser.canDownload !== false : true;
-  const hasContextMenuActions = canManageMedia
-    || (canDownloadMedia && !NON_DOWNLOADABLE_ITEM_TYPES.has(item.itemType ?? ""));
+  const hasContextMenuActions = canManageMedia;
   const metadataRefreshMode = useItemMetadataRefreshMode(item, !readOnly && canManageMedia);
   const [editor, setEditor] = useState<MediaCardEditor>();
   const [contextPoint, setContextPoint] = useState<{ x: number; y: number } | null>(null);
@@ -81,10 +78,8 @@ export const MediaCard = memo(function MediaCard({ item, landscape = false, meta
     ? `/collections/${encodeURIComponent(item.id)}`
     : `/items/${item.id}${detailSearch ?? ""}`);
   const openEditor = useCallback((next: MediaCardEditor) => setEditor(next), []);
-  const openDanmaku = useCallback(() => setEditor("danmaku"), []);
   const openDeleteDialog = useCallback(() => setDeleteOpen(true), []);
   const closeEditor = useCallback(() => setEditor(undefined), []);
-  const noteDanmakuSubmitted = useCallback(() => setActionNotice("弹幕匹配任务已提交，可在管理任务中查看进度。"), []);
   const closeDeleteDialog = useCallback(() => setDeleteOpen(false), []);
   const markDeleted = useCallback(() => setDeleted(true), []);
   const noteVersionDeleted = useCallback(() => setActionNotice("已删除默认视频版本"), []);
@@ -118,14 +113,14 @@ export const MediaCard = memo(function MediaCard({ item, landscape = false, meta
   return (
     <>
       <article className={[landscape ? "lux-media-card lux-media-card-landscape" : "lux-media-card", selected ? "is-selected" : ""].filter(Boolean).join(" ")} onContextMenu={openContextMenu}>
-        <MediaCardOverlay item={item} selectionMode={selectionMode} selected={selected} readOnly={readOnly} canManageMedia={canManageMedia} canDownload={canDownloadMedia} artOverlay={artOverlay} onSelectionChange={onSelectionChange} onEditorChange={openEditor} onScrapeDanmaku={openDanmaku} contextPoint={contextPoint} onDelete={openDeleteDialog} onRefreshMetadata={refresh} refreshMode={metadataRefreshMode} onScanFolder={scan} onLockMetadata={lockMetadata} onUnlockMetadata={unlockMetadata}>
+        <MediaCardOverlay item={item} selectionMode={selectionMode} selected={selected} readOnly={readOnly} canManageMedia={canManageMedia} artOverlay={artOverlay} onSelectionChange={onSelectionChange} onEditorChange={openEditor} contextPoint={contextPoint} onDelete={openDeleteDialog} onRefreshMetadata={refresh} refreshMode={metadataRefreshMode} onScanFolder={scan} onLockMetadata={lockMetadata} onUnlockMetadata={unlockMetadata}>
           {visual}
         </MediaCardOverlay>
         <MediaCardCopy item={item} metadataAttention={metadataAttention} href={item.itemType === "FOLDER" ? folderHref : detailHref} />
         {actionNotice ? <p className="lux-muted-copy lux-card-action-error" role="status">{actionNotice}</p> : null}
         {actionError ? <p className="lux-editor-error lux-card-action-error" role="alert">{actionError}</p> : null}
       </article>
-      <MediaCardEditors item={item} editor={editor} deleteOpen={deleteOpen} onClose={closeEditor} onDanmakuSubmitted={noteDanmakuSubmitted} onDeleteClose={closeDeleteDialog} onDeleted={markDeleted} onVersionDeleted={noteVersionDeleted} />
+      <MediaCardEditors item={item} editor={editor} deleteOpen={deleteOpen} onClose={closeEditor} onDeleteClose={closeDeleteDialog} onDeleted={markDeleted} onVersionDeleted={noteVersionDeleted} />
     </>
   );
 });
@@ -135,12 +130,14 @@ function isGlobalCollection(item: MediaItem) {
 }
 
 export function ContinueWatchingRail({
+  title = "继续观看",
   items,
   total,
   onRemove,
   removingIds,
   removeError,
 }: {
+  title?: string;
   items: MediaItem[];
   total?: number;
   onRemove?: (item: MediaItem) => void;
@@ -149,23 +146,24 @@ export function ContinueWatchingRail({
 }) {
   if (!items.length) return null;
   const itemCount = total ?? items.length;
+  const heading = title === "继续观看" ? "continue-watching-heading" : "next-episode-heading";
   return (
-    <section className="lux-section" aria-labelledby="continue-watching-heading">
+    <section className="lux-section" aria-labelledby={heading}>
       <div className="lux-section-heading">
-        <h2 id="continue-watching-heading">
+        <h2 id={heading}>
           <Link className="lux-section-title-link" to="/history">
-            <span>继续观看</span>
+            <span>{title}</span>
             <ChevronRight size={17} className="lux-section-title-chevron" aria-hidden="true" />
           </Link>
         </h2>
-        <Link className="lux-section-action-link" to="/history" aria-label={`查看全部继续观看（${itemCount} 项）`}>
+        <Link className="lux-section-action-link" to="/history" aria-label={`查看全部${title}（${itemCount} 项）`}>
           <span>全部</span>
           <span className="lux-visually-hidden">{itemCount} 项</span>
           <ChevronRight size={14} aria-hidden="true" />
         </Link>
       </div>
       {removeError ? <p className="lux-editor-error" role="alert">{removeError}</p> : null}
-      <HorizontalScrollRail className="lux-home-rail" ariaLabel="继续观看">
+      <HorizontalScrollRail className="lux-home-rail" ariaLabel={title}>
         <div className="lux-media-rail lux-continue-rail">
           {items.map((item) => (
             <ContinueWatchingCard
@@ -318,7 +316,7 @@ export function MediaRail({ title, items, landscape = false, linkTo }: { title: 
   );
 }
 
-type LibraryAction = "reidentify" | "scan" | "danmaku";
+type LibraryAction = "reidentify" | "scan";
 
 type LibraryMenuPosition = {
   left: number;
@@ -506,9 +504,6 @@ export function LibraryCard({
       if (action === "reidentify") {
         const task = await api.startLibraryMetadataReidentify(library.id);
         setActionNotice(`整库元数据匹配任务已提交 · ${task.totalCount} 项，单个后台任务处理中`);
-      } else if (action === "danmaku") {
-        const task = await api.startLibraryDanmakuMatch(library.id, { overwrite: false });
-        setActionNotice(`整库弹幕匹配任务已提交 · ${task.job.totalCount} 项`);
       } else {
         await api.startAdminScan(library.id);
         setActionNotice("扫描媒体库文件任务已提交");
@@ -527,6 +522,10 @@ export function LibraryCard({
   const hasCoverMosaic = !coverImageUrl && (isSystemCollection || (isGallery && Boolean(coverItems?.length)));
   const kindBadgeLabel = libraryKindBadgeLabel(library, isSystemCollection);
   const mosaicMeta = libraryMosaicMeta(library, isSystemCollection);
+  const tileMeta = library.itemCount != null
+    ? `${library.itemCount.toLocaleString("zh-CN")} 项 · ${kindBadgeLabel}`
+    : mosaicMeta.subtitle;
+  const showCaption = isGallery || Boolean(coverImageUrl);
 
   return (
     <article
@@ -534,12 +533,18 @@ export function LibraryCard({
       className={[
         "lux-library-card",
         isGallery ? "lux-library-card-gallery" : "lux-library-card-tile",
+        coverImageUrl ? "has-cover-image" : "",
         `is-tone-${mosaicMeta.tone}`,
-      ].join(" ")}
+      ].filter(Boolean).join(" ")}
       onContextMenu={handleContextMenu}
     >
       <div className="lux-library-card-cover-shell">
-        <Link className={isGallery ? "lux-library-card-cover-link" : "lux-library-card-cover-link lux-library-card-copy-link"} to={`/libraries/${library.id}`} onMouseEnter={isSystemCollection ? undefined : onPrefetch} onFocus={isSystemCollection ? undefined : onPrefetch}>
+        <Link
+          className="lux-library-card-cover-link lux-library-card-copy-link"
+          to={`/libraries/${library.id}`}
+          onMouseEnter={isSystemCollection ? undefined : onPrefetch}
+          onFocus={isSystemCollection ? undefined : onPrefetch}
+        >
           <span className="lux-library-card-cover">
             {coverImageUrl ? (
               <img
@@ -562,23 +567,27 @@ export function LibraryCard({
             ) : (
               <span className="lux-library-tile-glow" aria-hidden="true" />
             )}
-            {!isGallery ? (
+            {!showCaption ? (
               <span className="lux-library-tile-overlay">
-                <small className="lux-library-card-kind-meta">
-                  {library.itemCount != null
-                    ? `${library.itemCount.toLocaleString("zh-CN")} 项 · ${kindBadgeLabel}`
-                    : mosaicMeta.subtitle}
-                </small>
+                <small className="lux-library-card-kind-meta">{tileMeta}</small>
                 <strong>{library.name}</strong>
               </span>
             ) : null}
           </span>
+          {showCaption ? (
+            <span className="lux-library-card-copy">
+              <strong>{library.name}</strong>
+              {isGallery ? (
+                <span className={`lux-library-kind-badge${isSystemCollection ? " is-collection" : ""}`}>
+                  {kindBadgeLabel}
+                </span>
+              ) : (
+                <small className="lux-library-card-kind-meta">{tileMeta}</small>
+              )}
+              {isGallery && subtitle ? <small className="lux-library-card-subtitle">{subtitle}</small> : null}
+            </span>
+          ) : null}
         </Link>
-        {isGallery ? (
-          <span className={`lux-library-kind-badge${isSystemCollection ? " is-collection" : ""}`}>
-            {kindBadgeLabel}
-          </span>
-        ) : null}
         {canOpenMenu ? <button
           ref={menuTriggerRef}
           className="lux-library-card-menu-trigger"
@@ -591,17 +600,9 @@ export function LibraryCard({
           <MoreHorizontal size={16} aria-hidden="true" />
         </button> : null}
       </div>
-      {isGallery ? (
-        <Link className="lux-library-card-copy-link" to={`/libraries/${library.id}`} onMouseEnter={isSystemCollection ? undefined : onPrefetch} onFocus={isSystemCollection ? undefined : onPrefetch}>
-          <span className="lux-library-card-copy">
-            <strong>{library.name}</strong>
-            {subtitle ? <small className="lux-library-card-subtitle">{subtitle}</small> : null}
-          </span>
-        </Link>
-      ) : null}
       {actionNotice ? <p className="lux-library-card-action-feedback" role="status">{actionNotice}</p> : null}
       {actionError ? <p className="lux-library-card-action-feedback is-error" role="alert">{actionError}</p> : null}
-      {pendingAction ? <span className="lux-visually-hidden" role="status">{pendingAction === "reidentify" ? "正在提交整库元数据匹配任务" : pendingAction === "danmaku" ? "正在提交整库弹幕匹配任务" : "正在提交扫描任务"}</span> : null}
+      {pendingAction ? <span className="lux-visually-hidden" role="status">{pendingAction === "reidentify" ? "正在提交整库元数据匹配任务" : "正在提交扫描任务"}</span> : null}
       {menuOpen && canOpenMenu ? createPortal(
         <div
           ref={menuRef}
@@ -629,10 +630,6 @@ export function LibraryCard({
           <button type="button" role="menuitem" data-library-action="scan" disabled={Boolean(pendingAction)} onClick={() => void runAction("scan")}>
             <ScanLine size={18} aria-hidden="true" />
             <span>{pendingAction === "scan" ? "提交扫描中…" : "扫描媒体库文件"}</span>
-          </button>
-          <button type="button" role="menuitem" data-library-action="danmaku" disabled={Boolean(pendingAction)} onClick={() => void runAction("danmaku")}>
-            <MessageSquareText size={18} aria-hidden="true" />
-            <span>{pendingAction === "danmaku" ? "提交弹幕刮削中…" : "刮削弹幕"}</span>
           </button>
         </div>,
         document.body,

@@ -15,12 +15,16 @@ function rule(selector) {
   return stylesheet.match(new RegExp(`${escapedSelector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 }
 
-test("primary page surfaces use consistent prototype editorial containers", () => {
-  assert.match(rule(".lux-home-content"), /max-width:\s*1280px/);
-  assert.match(rule(".lux-detail-content"), /max-width:\s*1200px/);
-  assert.match(rule(".lux-page"), /max-width:\s*1280px/);
-  assert.match(rule(".lux-page-narrow"), /max-width:\s*1280px/);
-  assert.match(rule(".lux-admin-layout"), /max-width:\s*1280px/);
+test("main pages use the available width beside the sidebar", () => {
+  for (const selector of [
+    ".lux-app .lux-home", ".lux-app .lux-discover", ".lux-home-content", ".lux-page", ".lux-detail-content",
+    ".lux-person-detail-page", ".lux-admin-layout", ".lux-account-page",
+  ]) {
+    const styles = rule(selector);
+    assert.ok(styles, selector);
+    assert.doesNotMatch(styles, /max-width:\s*\d/, selector);
+  }
+  assert.doesNotMatch(rule(".lux-page-narrow"), /max-width:\s*\d/);
 });
 
 test("the global header stays fixed while page content scrolls", () => {

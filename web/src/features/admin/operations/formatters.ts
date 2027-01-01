@@ -1,7 +1,5 @@
 import type {
   AdminAuditEvent,
-  AdminChapterDetectionJob,
-  AdminDanmakuMatchJob,
   AdminJob,
   AdminLibrary,
   AdminLibraryCoverJob,
@@ -11,14 +9,12 @@ import type {
   AdminStrmProbeJob,
 } from "../../../lib/api/types";
 
-export type OperationsTab = "registered" | "runs" | "logs";
+export type OperationsTab = "registered" | "runs" | "integrity" | "logs";
 
 export type OperationsJob =
   | (AdminJob & { kind: "scan"; jobType: string; libraryId?: string | null })
   | (AdminMetadataReidentifyJob & { kind: "metadata"; jobType: string; libraryId?: string | null })
   | (AdminStrmProbeJob & { kind: "strm"; jobType: string; libraryId?: string | null })
-  | (AdminChapterDetectionJob & { kind: "chapter"; jobType: string; libraryId?: string | null })
-  | (AdminDanmakuMatchJob & { kind: "danmaku"; jobType: string; libraryId?: string | null })
   | (AdminLibraryCoverJob & { kind: "cover"; jobType: string; libraryId?: string | null });
 
 export type AuditMetadataRow = { key: string; label: string; value: string };
@@ -331,7 +327,7 @@ export function taskLabel(taskType: string) {
 
 export function isRunnableTask(task: AdminScheduledTask) {
   return isExternallyScheduledTask(task)
-    || (task.ownerType === "LIBRARY" && ["RECONCILIATION_SCAN", "METADATA_PARSE", "CHAPTER_DETECTION", "AUTO_LIBRARY_COVER"].includes(task.taskType));
+    || (task.ownerType === "LIBRARY" && ["RECONCILIATION_SCAN", "METADATA_PARSE", "AUTO_LIBRARY_COVER"].includes(task.taskType));
 }
 
 export function isSchedulableTask(task: AdminScheduledTask) {
@@ -341,7 +337,7 @@ export function isSchedulableTask(task: AdminScheduledTask) {
 export function isExternallyScheduledTask(task: AdminScheduledTask) {
   // These tasks keep their schedule in the owning plugin's configuration, so the page edits the
   // plugin value instead of writing an enable flag next to it.
-  return ["STRM_MEDIA_INFO", "CHAPTER_DETECTION", "DANMAKU_MATCH", "RATINGS_SYNC"].includes(task.taskType);
+  return ["STRM_MEDIA_INFO", "RATINGS_SYNC"].includes(task.taskType);
 }
 
 export function formatJobType(jobType: string) {

@@ -25,11 +25,11 @@ describe("admin navigation preloading", () => {
     ["/admin", [queryKeys.adminDashboard]],
     ["/admin/libraries", [queryKeys.adminLibraries, queryKeys.libraryOrder]],
     ["/admin/plugins", [queryKeys.adminPlugins]],
-    ["/admin/notifications", [queryKeys.adminWebhookDestinations]],
+    ["/admin/settings/notifications", [queryKeys.adminWebhookDestinations]],
     ["/admin/users", [queryKeys.adminUsers]],
     ["/admin/jobs", [queryKeys.adminScheduledTaskPlans(1, "", ""), queryKeys.adminScheduledTasks(1)]],
     ["/admin/settings", [queryKeys.adminSettings]],
-    ["/admin/changelog", []],
+    ["/admin/settings/about", []],
   ] as const)("prefetches the main data for %s", (to, expectedKeys) => {
     const prefetchQuery = vi.fn().mockResolvedValue(undefined);
     const queryClient = { prefetchQuery } as unknown as QueryClient;

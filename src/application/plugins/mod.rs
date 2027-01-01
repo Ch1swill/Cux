@@ -139,6 +139,7 @@ pub(super) struct CachedPluginIcon {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MediaInfoSettings {
+    pub auto_new: bool,
     pub library_ids: Vec<LibraryId>,
     pub concurrency: i64,
     pub include_ready: bool,
@@ -1269,7 +1270,7 @@ impl PluginService {
 pub mod host_api;
 pub use host_api::PluginTaskProgressSnapshot;
 mod builtin;
-mod text_repair;
+pub(crate) mod text_repair;
 pub(crate) const TEXT_REPAIR_ID: &str = "org.cux.text-repair";
 mod catalog_and_install;
 mod login_background;

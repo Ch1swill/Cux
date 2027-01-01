@@ -56,12 +56,9 @@ export function streamsOfType(source: MediaSource | undefined, type: "AUDIO" | "
   return source?.streams?.filter((stream) => isTrackType(stream, type)) ?? [];
 }
 
-/**
- * STRM Direct Play ignores `audioStreamIndex`, so the UI must not offer an audio
- * track selector or append an audio parameter that cannot change playback.
- */
+// For STRM only IINA receives an embedded track choice. The stream URL stays unchanged.
 export function supportsAudioTrackSelection(source: MediaSource | undefined) {
-  return source?.sourceKind !== "STRM_URL";
+  return source?.sourceKind !== "STRM_URL" || streamsOfType(source, "AUDIO").filter(s => !s.isExternal).length > 1;
 }
 
 function isTrackType(stream: MediaStream, type: "AUDIO" | "SUBTITLE") {

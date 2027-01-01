@@ -21,8 +21,6 @@ type UserGroupsSectionProps = {
 export function UserGroupsSection({ groups, allUsers, onMutate }: UserGroupsSectionProps) {
   const [newGroupName, setNewGroupName] = useState("")
   const [groupMember, setGroupMember] = useState<Record<string, string>>({})
-  const [groupDays, setGroupDays] = useState<Record<string, string>>({})
-  const [groupDates, setGroupDates] = useState<Record<string, string>>({})
   const [groupIPs, setGroupIPs] = useState<Record<string, string>>({})
 
   const userGroupMutation = useApiMutation(
@@ -32,20 +30,8 @@ export function UserGroupsSection({ groups, allUsers, onMutate }: UserGroupsSect
   )
 
   const applyGroupMutation = useApiMutation(
-    async (variables: { action: "add" | "date" | "clear" | "never" | "ip"; ids: string[]; days?: number; date?: string; threshold?: number }) => {
-      const { action, ids } = variables
-      if (action === "add") {
-        await apiQuery("/api/users/emby/batch-expiry", { method: "POST", body: JSON.stringify({ user_ids: ids, days: variables.days }) })
-      } else if (action === "date") {
-        await Promise.all(
-          ids.map(id =>
-            apiQuery(`/api/users/emby/${encodeURIComponent(id)}/expiry`, {
-              method: "PUT",
-              body: JSON.stringify({ expires_at: variables.date, never_expires: false }),
-            })
-          )
-        )
-      } else if (action === "ip") {
+    async (variables: { ids: string[]; threshold: number }) => {
+      const { ids } = variables
         await Promise.all(
           ids.map(id =>
             apiQuery(`/api/users/emby/${encodeURIComponent(id)}/ip-threshold`, {
@@ -54,12 +40,6 @@ export function UserGroupsSection({ groups, allUsers, onMutate }: UserGroupsSect
             })
           )
         )
-      } else {
-        await apiQuery(
-          action === "never" ? "/api/users/emby/batch-never-expire" : "/api/users/emby/batch-clear-expiry",
-          { method: "POST", body: JSON.stringify({ user_ids: ids }) }
-        )
-      }
     },
     { invalidate: USER_DATA_KEYS }
   )
@@ -77,28 +57,16 @@ export function UserGroupsSection({ groups, allUsers, onMutate }: UserGroupsSect
       success
     )
 
-  const applyGroup = (group: UserGroup, action: "add" | "date" | "clear" | "never" | "ip") =>
+  const applyGroup = (group: UserGroup) =>
     onMutate(
       `group:${group.id}`,
       async () => {
         const ids = group.members || []
         if (!ids.length) throw new Error("用户组暂无成员")
-        if (action === "add") {
-          const days = Number(groupDays[group.id])
-          if (!days) throw new Error("请填写增加天数")
-          await applyGroupMutation.mutateAsync({ action, ids, days })
-        } else if (action === "date") {
-          const date = groupDates[group.id]
-          if (!date) throw new Error("请选择到期日期")
-          await applyGroupMutation.mutateAsync({ action, ids, date })
-        } else if (action === "ip") {
           const raw = (groupIPs[group.id] || "").trim()
           const threshold = raw === "" ? 0 : Number(raw)
           if (!Number.isInteger(threshold) || threshold < 0 || threshold === 1) throw new Error("IP 阈值至少为 2；留空表示默认")
-          await applyGroupMutation.mutateAsync({ action, ids, threshold })
-        } else {
-          await applyGroupMutation.mutateAsync({ action, ids })
-        }
+          await applyGroupMutation.mutateAsync({ ids, threshold })
       },
       "用户组批量操作已完成"
     )
@@ -130,7 +98,7 @@ export function UserGroupsSection({ groups, allUsers, onMutate }: UserGroupsSect
       </div>
 
       {groups.length === 0 ? (
-        <EmptyState title="暂无用户组" description="可按分组批量调整到期时间、IP 阈值或启停状态。" />
+        <EmptyState title="暂无用户组" description="可按分组批量调整并发 IP 阈值。" />
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">
           {groups.map(group => {
@@ -208,25 +176,11 @@ export function UserGroupsSection({ groups, allUsers, onMutate }: UserGroupsSect
                   ))}
                 </div>
 
-                <AdvancedSection title="批量管控操作" summary="封号 / 到期 / IP 阈值" contentClassName="space-y-2.5">
-                  <div className="flex flex-wrap gap-1.5">
-                    <Button size="xs" variant="destructive" onClick={() => groupRequest(`group:${group.id}`, `/api/users/emby/groups/${encodeURIComponent(group.id)}/disabled`, { method: "PUT", body: JSON.stringify({ disabled: true }) }, "成员已封号")}>批量封号</Button>
-                    <Button size="xs" variant="outline" onClick={() => groupRequest(`group:${group.id}`, `/api/users/emby/groups/${encodeURIComponent(group.id)}/disabled`, { method: "PUT", body: JSON.stringify({ disabled: false }) }, "成员已解封")}>批量解封</Button>
-                    <Button size="xs" variant="outline" onClick={() => applyGroup(group, "never")}>永不过期</Button>
-                    <Button size="xs" variant="outline" onClick={() => applyGroup(group, "clear")}>清除到期</Button>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-                    <div className="flex items-center gap-1.5">
-                      <Input className="h-8 min-w-0 flex-1" type="number" value={groupDays[group.id] || ""} onChange={e => setGroupDays(p => ({ ...p, [group.id]: e.target.value }))} placeholder="加天数" />
-                      <Button size="xs" variant="outline" className="h-8 shrink-0" onClick={() => applyGroup(group, "add")}>增加</Button>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Input className="h-8 min-w-0 flex-1" type="date" value={groupDates[group.id] || ""} onChange={e => setGroupDates(p => ({ ...p, [group.id]: e.target.value }))} />
-                      <Button size="xs" variant="outline" className="h-8 shrink-0" onClick={() => applyGroup(group, "date")}>设到期</Button>
-                    </div>
+                <AdvancedSection title="批量管控操作" summary="并发 IP 阈值" contentClassName="space-y-2.5">
+                  <div className="grid grid-cols-1 gap-2">
                     <div className="flex items-center gap-1.5">
                       <Input className="h-8 min-w-0 flex-1" type="number" value={groupIPs[group.id] || ""} onChange={e => setGroupIPs(p => ({ ...p, [group.id]: e.target.value }))} placeholder="IP 阈值" />
-                      <Button size="xs" variant="outline" className="h-8 shrink-0" onClick={() => applyGroup(group, "ip")}>存 IP</Button>
+                      <Button size="xs" variant="outline" className="h-8 shrink-0" onClick={() => applyGroup(group)}>存 IP</Button>
                     </div>
                   </div>
                 </AdvancedSection>

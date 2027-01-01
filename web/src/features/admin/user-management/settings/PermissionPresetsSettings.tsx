@@ -246,7 +246,7 @@ export function AdminUserPermissionPresetsSettings() {
               </div>
               <p className="lux-admin-muted">{preset.description || "未填写说明"} · {preset.isAdmin ? "管理员" : "普通用户"}{preset.canManageServer ? "，可进入管理台" : ""}</p>
               <div className="lux-users-preset-meta">
-                <p className="lux-admin-muted">{librarySummary} · {preset.permissions.canDownload ? "允许下载" : "禁止下载"} · {preset.permissions.canPlay ? "允许播放" : "禁止播放"} · 并发 {preset.permissions.maxSimultaneousPlaybacks === 0 ? "不限" : preset.permissions.maxSimultaneousPlaybacks}</p>
+                <p className="lux-admin-muted">{librarySummary} · {preset.permissions.canPlay ? "允许播放" : "禁止播放"} · 并发 {preset.permissions.maxSimultaneousPlaybacks === 0 ? "不限" : preset.permissions.maxSimultaneousPlaybacks}</p>
               </div>
             </article>
           );
@@ -294,8 +294,7 @@ export function AdminUserPermissionPresetsSettings() {
               </>
             ) : null}
             <fieldset className="lux-admin-user-defaults-policy-options lux-users-check-grid">
-              <legend>下载与播放</legend>
-              <LuxCheckbox aria-label="允许下载" checked={draft.permissions.canDownload} disabled={busy} onChange={(event) => updatePermissionDraft({ canDownload: event.currentTarget.checked })} label="允许下载" />
+              <legend>播放</legend>
               <LuxCheckbox aria-label="允许播放" checked={draft.permissions.canPlay} disabled={busy} onChange={(event) => updatePermissionDraft({ canPlay: event.currentTarget.checked })} label="允许播放" />
             </fieldset>
             <label className="lux-admin-user-playback-limit">同时播放上限（0 表示不限）<LuxTextField type="number" aria-label="预设同时播放上限" aria-invalid={showLimitError || undefined} min={0} step={1} value={limitDraft} disabled={busy} onBlur={() => setTouched((current) => ({ ...current, limit: true }))} onChange={(event) => { setTouched((current) => ({ ...current, limit: true })); setLimitDraft(event.currentTarget.value); setError(""); setNotice(""); }} /></label>

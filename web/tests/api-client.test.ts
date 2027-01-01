@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GLOBAL_COLLECTION_LIBRARY_ID } from "../src/lib/api/types";
 import { ApiError, LuxApiClient } from "../src/lib/api/client";
 
 function installCookieDocument(initialCookie: string) {
@@ -110,6 +111,46 @@ function installBlockedClientState() {
 describe("LuxApiClient", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("only hides the confirmed empty collection and restores it when populated", async () => {
+    const api = new LuxApiClient();
+    const data = (count?: number) => Response.json({ libraries: [
+      { id: "ordinary", itemCount: 0 }, { id: GLOBAL_COLLECTION_LIBRARY_ID, itemCount: count },
+    ] });
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(data(0)).mockResolvedValueOnce(data(1)).mockResolvedValueOnce(data());
+    expect((await api.homeLibraries()).libraries?.map(l => l.id)).toEqual(["ordinary"]);
+    expect((await api.libraries()).libraries).toHaveLength(2);
+    expect((await api.homeLibraries()).libraries).toHaveLength(2);
+  });
+
+  it("keeps retired CUX management features out of the API client", () => {
+    const api = new LuxApiClient();
+    for (const method of ["adminMailSettings", "adminUserInvitations", "adminUserRegistrations",
+      "adminTranscodingSessions", "webDanmaku", "startChapterDetection", "updateAdminUserStatusBatch"]) {
+      expect(method in api).toBe(false);
+    }
+  });
+
+  it("scopes missing-only jobs by item and source, keeping both mutations CSRF protected", async () => {
+    const api = new LuxApiClient();
+    const cookie = installCookieDocument("lux_csrf=csrf-token");
+    const request = vi.spyOn(globalThis,"fetch").mockImplementation(async () => Response.json({queued:true}));
+    try {
+      await api.integrity("media",2,"library");
+      await api.fillIntegrityItem("movie");
+      await api.probeMissing("movie","edition");
+      expect(request.mock.calls.map(([url]) => url)).toEqual([
+        "/api/v1/admin/integrity?issue=media&page=2&libraryId=library",
+        "/api/v1/admin/integrity/movie", "/api/v1/admin/integrity/movie/edition",
+      ]);
+      for (const [,init] of request.mock.calls.slice(1)) {
+        expect(init?.method).toBe("POST");
+        expect((init?.headers as Headers).get("X-CSRF-Token")).toBe("csrf-token");
+      }
+    } finally {
+      cookie.restore();
+    }
   });
 
   it("sends same-origin JSON requests and returns the decoded payload", async () => {
@@ -292,7 +333,7 @@ describe("LuxApiClient", () => {
       const requests = [
         ["/api/v1/home/carousel", () => client.homeCarousel()],
         ["/api/v1/libraries", () => client.homeLibraries()],
-        ["/api/v1/continue-watching?page=1&pageSize=10", () => client.homeContinueWatching()],
+        ["/api/v1/continue-watching?page=1&pageSize=30", () => client.homeContinueWatching()],
         ["/api/v1/libraries/library-1/latest", () => client.homeLibraryLatest("library-1")],
         [
           "/api/v1/home/libraries/latest?libraryId=library-1&libraryId=library-2",
@@ -743,37 +784,6 @@ describe("LuxApiClient", () => {
       expect(path).toBe("/api/v1/admin/users/batch/permission-preset");
       expect(options?.method).toBe("POST");
       expect(options?.body).toBe(JSON.stringify({ userIds: ["user-1", "user-2"], presetId: "preset/1" }));
-      expect((options?.headers as Headers).get("X-CSRF-Token")).toBe("csrf-token");
-    } finally {
-      cookie.restore();
-    }
-  });
-
-  it("updates admin user status in a batch with the CSRF-protected per-user result contract", async () => {
-    const statusResult = {
-      isDisabled: true,
-      results: [
-        { userId: "user-1", success: true, errorCode: null },
-        { userId: "bad-id", success: false, errorCode: "INVALID_USER_ID" },
-        { userId: "missing-user", success: false, errorCode: "USER_NOT_FOUND" },
-        { userId: "last-admin", success: false, errorCode: "LAST_MANAGER" },
-        { userId: "storage-failure", success: false, errorCode: "STORAGE_UNAVAILABLE" },
-      ],
-    };
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify(statusResult), { status: 200 }),
-    );
-    const cookie = installCookieDocument("lux_csrf=csrf-token");
-
-    try {
-      await expect(
-        new LuxApiClient().updateAdminUserStatusBatch(["user-1", "user-2"], true),
-      ).resolves.toEqual(statusResult);
-
-      const [path, options] = fetchMock.mock.calls[0] ?? [];
-      expect(path).toBe("/api/v1/admin/users/batch/status");
-      expect(options?.method).toBe("POST");
-      expect(options?.body).toBe(JSON.stringify({ userIds: ["user-1", "user-2"], isDisabled: true }));
       expect((options?.headers as Headers).get("X-CSRF-Token")).toBe("csrf-token");
     } finally {
       cookie.restore();
@@ -1535,42 +1545,6 @@ describe("LuxApiClient", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it("loads and controls chapter detection and danmaku jobs", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const path = String(input);
-      if (path === "/api/v1/admin/libraries/library-1/chapter-detection") {
-        expect(init?.method).toBe("POST");
-        return new Response(JSON.stringify({ job: { id: "chapter-job-1", libraryId: "library-1", pluginId: "org.lux.chapter", status: "PENDING", processedCount: 0, totalCount: 3 } }), { status: 202 });
-      }
-      if (path === "/api/v1/admin/chapter-detection-jobs?page=1&pageSize=50&status=RUNNING") {
-        return new Response(JSON.stringify({ jobs: [{ id: "chapter-job-1", libraryId: "library-1", pluginId: "org.lux.chapter", status: "RUNNING", processedCount: 1, totalCount: 3 }] }), { status: 200 });
-      }
-      if (path === "/api/v1/admin/chapter-detection-jobs/chapter-job-1/cancel") {
-        expect(init?.method).toBe("POST");
-        return new Response(null, { status: 202 });
-      }
-      if (path === "/api/v1/admin/chapter-detection-jobs/chapter-job-1/retry") {
-        expect(init?.method).toBe("POST");
-        return new Response(JSON.stringify({ job: { id: "chapter-job-2", libraryId: "library-1", pluginId: "org.lux.chapter", status: "PENDING", processedCount: 0, totalCount: 3 } }), { status: 202 });
-      }
-      if (path === "/api/v1/admin/danmaku/match-jobs?page=1&pageSize=50&status=FAILED") {
-        return new Response(JSON.stringify({ jobs: [{ id: "danmaku-job-1", libraryId: "library-1", status: "FAILED", processedCount: 3, totalCount: 3 }] }), { status: 200 });
-      }
-      expect(path).toBe("/api/v1/admin/danmaku/match-jobs/danmaku-job-1/retry");
-      expect(init?.method).toBe("POST");
-      return new Response(JSON.stringify({ job: { id: "danmaku-job-2", libraryId: "library-1", status: "PENDING", processedCount: 0, totalCount: 3 } }), { status: 202 });
-    });
-
-    const client = new LuxApiClient();
-    await expect(client.startChapterDetection("library-1")).resolves.toMatchObject({ job: { id: "chapter-job-1" } });
-    await expect(client.adminChapterDetectionJobs("RUNNING")).resolves.toMatchObject({ jobs: [{ id: "chapter-job-1" }] });
-    await expect(client.cancelChapterDetection("chapter-job-1")).resolves.toBeUndefined();
-    await expect(client.retryChapterDetection("chapter-job-1")).resolves.toMatchObject({ job: { id: "chapter-job-2" } });
-    await expect(client.adminDanmakuMatchJobs("FAILED")).resolves.toMatchObject({ jobs: [{ id: "danmaku-job-1" }] });
-    await expect(client.retryDanmakuMatch("danmaku-job-1")).resolves.toMatchObject({ job: { id: "danmaku-job-2" } });
-    expect(fetchMock).toHaveBeenCalledTimes(6);
-  });
-
   it("loads metadata job item details from the existing job detail endpoint", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({
@@ -2026,202 +2000,6 @@ describe("LuxApiClient", () => {
     });
   });
 
-  it("posts invitation credentials only in the JSON body without persisting them", async () => {
-    const input = {
-      token: "invitation-secret",
-      username: "invited-user",
-      displayName: "Invited User",
-      password: "invited-user-password",
-    };
-    const storage = installLocalStorage(null);
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ created: true }), { status: 201 }),
-    );
-    try {
-      await expect(new LuxApiClient().acceptUserInvitation(input)).resolves.toEqual({ created: true });
-      const [path, options] = fetchMock.mock.calls[0] ?? [];
-      expect(path).toBe("/api/v1/auth/invitations/accept");
-      expect(options?.method).toBe("POST");
-      expect(JSON.parse(String(options?.body))).toEqual(input);
-      expect((options?.headers as Headers).get("Content-Type")).toBe("application/json");
-      expect(storage.writes().join("\n")).not.toContain(input.token);
-      expect(storage.writes().join("\n")).not.toContain(input.password);
-    } finally {
-      storage.restore();
-    }
-  });
-
-  it.each([
-    [400, "INVALID_REQUEST"],
-    [409, "INVALID_REQUEST"],
-    [413, "INVALID_REQUEST"],
-    [503, "DATABASE_UNAVAILABLE"],
-    [500, "INTERNAL"],
-  ])("maps invitation acceptance HTTP %i to a structured error", async (status, code) => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
-      error: { code, message: "邀请暂时无法处理", requestId: "invitation-request" },
-    }), { status }));
-    await expect(new LuxApiClient().acceptUserInvitation({
-      token: "invitation-secret",
-      username: "invited-user",
-      password: "invited-user-password",
-    })).rejects.toMatchObject({ name: "ApiError", code, status, requestId: "invitation-request" });
-  });
-
-  it("preserves the invitation deployment path in its API request", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ created: true }), { status: 201 }),
-    );
-    await new LuxApiClient().acceptUserInvitation({ token: "token", username: "user", password: "password" }, "/proxy/lux/");
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("/proxy/lux/api/v1/auth/invitations/accept");
-  });
-
-  it.each(["//other.example.test", "https://other.example.test"])("rejects an external invitation deployment path %s", async (sitePath) => {
-    const fetchMock = vi.spyOn(globalThis, "fetch");
-    await expect(new LuxApiClient().acceptUserInvitation({ token: "token", username: "user", password: "password" }, sitePath))
-      .rejects.toMatchObject({ code: "INVALID_REQUEST", status: 400 });
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("submits public registration as anonymous JSON without caching credentials", async () => {
-    const input = {
-      email: "applicant@example.test",
-      username: "applicant",
-      displayName: "Public Applicant",
-      password: "applicant-password",
-    };
-    const storage = installLocalStorage(null);
-    const cookie = installCookieDocument("");
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({
-        accepted: true,
-        message: "若申请符合条件，我们会发送邮件",
-      }), { status: 202 }),
-    );
-    try {
-      await expect(new LuxApiClient().submitPublicUserRegistration(input, "/proxy/lux/"))
-        .resolves.toEqual({ accepted: true, message: "若申请符合条件，我们会发送邮件" });
-      const [path, options] = fetchMock.mock.calls[0] ?? [];
-      const headers = options?.headers as Headers;
-      expect(path).toBe("/proxy/lux/api/v1/auth/registrations");
-      expect(options?.method).toBe("POST");
-      expect(options?.credentials).toBe("omit");
-      expect(options?.body).toBe(JSON.stringify(input));
-      expect(headers.get("Content-Type")).toBe("application/json");
-      expect(headers.has("X-CSRF-Token")).toBe(false);
-      expect(storage.writes().join("\n")).not.toContain(input.password);
-      expect(storage.writes().join("\n")).not.toContain(input.email);
-      expect(cookie.current()).toBe("");
-    } finally {
-      storage.restore();
-      cookie.restore();
-    }
-  });
-
-  it("reads the public registration mode anonymously with its deployment path", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ registrationMode: "PUBLIC_EMAIL" }), { status: 200 }),
-    );
-    const storage = installLocalStorage(null);
-    const cookie = installCookieDocument("lux_csrf=csrf-secret");
-    try {
-      await expect(new LuxApiClient().publicRegistrationSettings("/proxy/lux/"))
-        .resolves.toEqual({ registrationMode: "PUBLIC_EMAIL" });
-      const [path, options] = fetchMock.mock.calls[0] ?? [];
-      const headers = options?.headers as Headers;
-      expect(path).toBe("/proxy/lux/api/v1/auth/registrations/settings");
-      expect(options?.method).toBeUndefined();
-      expect(options?.credentials).toBe("omit");
-      expect(headers.has("X-CSRF-Token")).toBe(false);
-      expect(headers.has("X-Lux-Device-Id")).toBe(false);
-      expect(storage.writes()).toHaveLength(0);
-      expect(cookie.current()).toBe("lux_csrf=csrf-secret");
-    } finally {
-      storage.restore();
-      cookie.restore();
-    }
-  });
-
-  it.each(["//other.example.test", "https://other.example.test"])(
-    "rejects an external public registration settings path %s",
-    async (sitePath) => {
-      const fetchMock = vi.spyOn(globalThis, "fetch");
-      await expect(new LuxApiClient().publicRegistrationSettings(sitePath))
-        .rejects.toMatchObject({ code: "INVALID_REQUEST", status: 400 });
-      expect(fetchMock).not.toHaveBeenCalled();
-    },
-  );
-
-  it("verifies public registration with a body-only token and no session", async () => {
-    const token = "email-verification-secret";
-    const storage = installLocalStorage(null);
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ verified: true, status: "PENDING_APPROVAL" }), { status: 200 }),
-    );
-    try {
-      await expect(new LuxApiClient().verifyPublicUserRegistrationEmail({ token }, "/proxy/lux"))
-        .resolves.toEqual({ verified: true, status: "PENDING_APPROVAL" });
-      const [path, options] = fetchMock.mock.calls[0] ?? [];
-      const headers = options?.headers as Headers;
-      expect(path).toBe("/proxy/lux/api/v1/auth/registrations/verify-email");
-      expect(options?.method).toBe("POST");
-      expect(options?.credentials).toBe("omit");
-      expect(options?.body).toBe(JSON.stringify({ token }));
-      expect(String(path)).not.toContain(token);
-      expect(headers.has("X-CSRF-Token")).toBe(false);
-      expect(storage.writes().join("\n")).not.toContain(token);
-    } finally {
-      storage.restore();
-    }
-  });
-
-  it("resends a registration email with its idempotency key in an anonymous JSON request", async () => {
-    const input = { email: "applicant@example.test" };
-    const idempotencyKey = "registration-resend-attempt-1";
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({
-        accepted: true,
-        message: "若申请符合条件，我们会发送邮件",
-      }), { status: 202 }),
-    );
-
-    await expect(new LuxApiClient().resendPublicUserRegistrationEmail(
-      input,
-      idempotencyKey,
-      "/proxy/lux",
-    )).resolves.toEqual({ accepted: true, message: "若申请符合条件，我们会发送邮件" });
-    const [path, options] = fetchMock.mock.calls[0] ?? [];
-    const headers = options?.headers as Headers;
-    expect(path).toBe("/proxy/lux/api/v1/auth/registrations/resend");
-    expect(options?.method).toBe("POST");
-    expect(options?.credentials).toBe("omit");
-    expect(options?.body).toBe(JSON.stringify(input));
-    expect(headers.get("Idempotency-Key")).toBe(idempotencyKey);
-    expect(String(path)).not.toContain(idempotencyKey);
-  });
-
-  it.each([
-    [400, "INVALID_REQUEST"],
-    [403, "PERMISSION_DENIED"],
-    [413, "INVALID_REQUEST"],
-    [429, "RATE_LIMITED"],
-    [503, "DATABASE_UNAVAILABLE"],
-  ])("maps public registration HTTP %i to a structured error", async (status, code) => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
-      error: { code, message: "注册请求无效或已失效", requestId: "registration-request" },
-    }), { status }));
-    await expect(new LuxApiClient().submitPublicUserRegistration({
-      email: "applicant@example.test",
-      username: "applicant",
-      password: "applicant-password",
-    })).rejects.toMatchObject({
-      name: "ApiError",
-      code,
-      status,
-      requestId: "registration-request",
-    });
-  });
-
   it("loads the anonymous login background contract", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       expect(String(input)).toBe("/api/v1/auth/login-background");
@@ -2665,157 +2443,6 @@ describe("LuxApiClient", () => {
     }, signal);
 
     expect(fetchMock.mock.calls[0]?.[1]?.signal).toBe(signal);
-  });
-
-  it("reads Lux Web danmaku metadata without using the Emby compatibility route", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({
-        available: true,
-        format: "BILIBILI_XML",
-        sourceId: "source / 4k",
-        rawUrl: "/api/v1/items/item-1/danmaku/raw?sourceId=source%20%2F%204k",
-      }), { status: 200 }),
-    );
-
-    await expect(new LuxApiClient().webDanmaku("item-1", "source / 4k")).resolves.toEqual({
-      available: true,
-      format: "BILIBILI_XML",
-      sourceId: "source / 4k",
-      rawUrl: "/api/v1/items/item-1/danmaku/raw?sourceId=source%20%2F%204k",
-    });
-
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      "/api/v1/items/item-1/danmaku?sourceId=source%20%2F%204k",
-    );
-  });
-
-  it("sends admin invitation list and lifecycle requests through the typed API client", async () => {
-    const invitation = {
-      id: "invitation-1",
-      recipientEmail: "person@example.test",
-      createdByUserId: "admin-1",
-      acceptedUserId: null,
-      status: "PENDING",
-      presetId: "builtin-user",
-      presetName: "普通用户",
-      presetVersion: 1,
-      expiresAt: 1_800_000_000,
-      acceptedAt: null,
-      revokedAt: null,
-      createdAt: 1_790_000_000,
-      updatedAt: 1_790_000_000,
-    };
-    const page = { invitations: [invitation], page: 2, pageSize: 50, totalCount: 61 };
-    const fetchMock = vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(new Response(JSON.stringify(page), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({
-        invitation,
-        invitationUrl: "/register/invitation#token=one-time-token",
-        emailQueued: true,
-      }), { status: 201 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ emailQueued: true }), { status: 202 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ revoked: true }), { status: 200 }));
-    const cookie = installCookieDocument("lux_csrf=csrf-token");
-
-    try {
-      const client = new LuxApiClient();
-      await expect(client.adminUserInvitations({ page: 2, pageSize: 50, status: "pending" }))
-        .resolves.toEqual(page);
-      const [listPath, listOptions] = fetchMock.mock.calls[0] ?? [];
-      const listUrl = new URL(String(listPath), "https://lux.example.test");
-      expect(listUrl.pathname).toBe("/api/v1/admin/user-invitations");
-      expect(listUrl.searchParams.get("page")).toBe("2");
-      expect(listUrl.searchParams.get("pageSize")).toBe("50");
-      expect(listUrl.searchParams.get("status")).toBe("pending");
-      expect(listOptions?.method).toBeUndefined();
-
-      const createInput = { recipientEmail: "person@example.test", presetId: "builtin-user" };
-      await expect(client.createAdminUserInvitation(createInput)).resolves.toMatchObject({
-        invitation,
-        emailQueued: true,
-      });
-      const [createPath, createOptions] = fetchMock.mock.calls[1] ?? [];
-      expect(createPath).toBe("/api/v1/admin/user-invitations");
-      expect(createOptions?.method).toBe("POST");
-      expect(JSON.parse(String(createOptions?.body))).toEqual(createInput);
-      expect((createOptions?.headers as Headers).get("X-CSRF-Token")).toBe("csrf-token");
-
-      await expect(client.resendAdminUserInvitation("invitation/1", "retry-key-1"))
-        .resolves.toEqual({ emailQueued: true });
-      const [resendPath, resendOptions] = fetchMock.mock.calls[2] ?? [];
-      expect(resendPath).toBe("/api/v1/admin/user-invitations/invitation%2F1/resend");
-      expect(resendOptions?.method).toBe("POST");
-      expect((resendOptions?.headers as Headers).get("Idempotency-Key")).toBe("retry-key-1");
-      expect((resendOptions?.headers as Headers).get("X-CSRF-Token")).toBe("csrf-token");
-
-      await client.revokeAdminUserInvitation("invitation/1");
-      const [revokePath, revokeOptions] = fetchMock.mock.calls[3] ?? [];
-      expect(revokePath).toBe("/api/v1/admin/user-invitations/invitation%2F1/revoke");
-      expect(revokeOptions?.method).toBe("POST");
-      expect((revokeOptions?.headers as Headers).get("X-CSRF-Token")).toBe("csrf-token");
-      expect(fetchMock).toHaveBeenCalledTimes(4);
-    } finally {
-      cookie.restore();
-    }
-  });
-
-  it("sends admin registration review list, approval, and rejection through the typed API client", async () => {
-    const permissions = {
-      libraryAccessMode: "SELECTED",
-      libraryIds: ["library-1"],
-      canDownload: false,
-      canPlay: true,
-      maxSimultaneousPlaybacks: 2,
-      allowRemux: true,
-      allowAudioTranscode: true,
-      allowVideoTranscode: false,
-    };
-    const page = {
-      requests: [{
-        id: "registration/1",
-        recipientEmail: "person@example.test",
-        status: "PENDING_APPROVAL",
-        createdAt: 1_790_000_000,
-        emailVerifiedAt: 1_790_000_100,
-        permissions,
-      }],
-      page: 1,
-      pageSize: 20,
-      totalCount: 1,
-    };
-    const fetchMock = vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(new Response(JSON.stringify(page), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ approved: true, userId: "user-1" }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ rejected: true }), { status: 200 }));
-    const cookie = installCookieDocument("lux_csrf=csrf-token");
-
-    try {
-      const client = new LuxApiClient();
-      await expect(client.adminUserRegistrations({ page: 1, pageSize: 20 })).resolves.toEqual(page);
-      const [listPath, listOptions] = fetchMock.mock.calls[0] ?? [];
-      const listUrl = new URL(String(listPath), "https://lux.example.test");
-      expect(listUrl.pathname).toBe("/api/v1/admin/user-registrations");
-      expect(listUrl.searchParams.get("page")).toBe("1");
-      expect(listUrl.searchParams.get("pageSize")).toBe("20");
-      expect(listOptions?.method).toBeUndefined();
-
-      await expect(client.approveAdminUserRegistration("registration/1", { permissions }))
-        .resolves.toEqual({ approved: true, userId: "user-1" });
-      const [approvePath, approveOptions] = fetchMock.mock.calls[1] ?? [];
-      expect(approvePath).toBe("/api/v1/admin/user-registrations/registration%2F1/approve");
-      expect(approveOptions?.method).toBe("POST");
-      expect(JSON.parse(String(approveOptions?.body))).toEqual({ permissions });
-      expect((approveOptions?.headers as Headers).get("X-CSRF-Token")).toBe("csrf-token");
-
-      await expect(client.rejectAdminUserRegistration("registration/1")).resolves.toEqual({ rejected: true });
-      const [rejectPath, rejectOptions] = fetchMock.mock.calls[2] ?? [];
-      expect(rejectPath).toBe("/api/v1/admin/user-registrations/registration%2F1/reject");
-      expect(rejectOptions?.method).toBe("POST");
-      expect((rejectOptions?.headers as Headers).get("X-CSRF-Token")).toBe("csrf-token");
-      expect(fetchMock).toHaveBeenCalledTimes(3);
-    } finally {
-      cookie.restore();
-    }
   });
 
   it("removes an item from continue watching with DELETE and CSRF token", async () => {

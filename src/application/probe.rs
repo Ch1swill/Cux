@@ -1701,7 +1701,7 @@ fn is_strm_path(path: &Path) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case("strm"))
 }
 
-fn media_info_sidecar_path(path: &Path) -> Option<PathBuf> {
+pub(crate) fn media_info_sidecar_path(path: &Path) -> Option<PathBuf> {
     let stem = path.file_stem()?.to_str()?;
     Some(path.with_file_name(format!("{stem}-mediainfo.json")))
 }

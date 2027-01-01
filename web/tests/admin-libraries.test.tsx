@@ -133,7 +133,6 @@ describe("AdminLibrariesPage library cards", () => {
     vi.spyOn(api, "adminLibraries").mockResolvedValue({ libraries: [library] });
     vi.spyOn(api, "libraryOrder").mockResolvedValue({ libraryOrder: [library.id] });
     vi.spyOn(api, "adminPlugins").mockResolvedValue({ plugins: [configuredScraper] });
-    vi.spyOn(api, "adminChapterSources").mockResolvedValue({ sources: [] });
     vi.spyOn(api, "adminLibraryDeletionJobs").mockResolvedValue({ jobs: [], page: 1, pageSize: 20, total: 0 });
     vi.spyOn(api, "adminSettings").mockResolvedValue(adminSettingsFixture);
     container = document.createElement("div");
@@ -166,7 +165,6 @@ describe("AdminLibrariesPage library cards", () => {
 
   it("shows library cards before auxiliary admin data finishes loading", async () => {
     vi.mocked(api.adminPlugins).mockReturnValueOnce(new Promise(() => {}));
-    vi.mocked(api.adminChapterSources).mockReturnValueOnce(new Promise(() => {}));
     vi.mocked(api.adminSettings).mockReturnValueOnce(new Promise(() => {}));
 
     await renderPage();
@@ -800,6 +798,11 @@ describe("AdminLibrariesPage library cards", () => {
 
     expect(dialog?.querySelector(".lux-admin-scraper-list-field")).toBeNull();
     expect(dialog?.querySelector("[aria-label='01每日更新 新增/变化资源自动刮削']")).toBeNull();
+    const limit = dialog?.querySelector<HTMLInputElement>("[aria-label='01每日更新 媒体探测并发上限']")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(limit, "2");
+      limit.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     await act(async () => {
       [...(dialog?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
         .find((button) => button.textContent?.includes("保存修改"))
@@ -810,69 +813,9 @@ describe("AdminLibrariesPage library cards", () => {
     expect(updateLibrary).toHaveBeenCalledWith("library-1", {
       name: "01每日更新",
       kind: "HOMEVIDEOS",
-      chapterSourceId: null,
+      probeConcurrency: 2,
       scrapers: [],
       realtimeMetadataAutoMatchEnabled: false,
-    });
-  });
-
-  it("allows a mixed library to choose an intro and outro source", async () => {
-    vi.mocked(api.adminChapterSources).mockResolvedValue({
-      sources: [{
-        id: "org.lux.intro-outro-detector",
-        name: "片头片尾检测",
-        description: "检测片头片尾",
-        version: "1.0.0",
-        capabilities: ["chapters.detect"],
-        lookup: false,
-        supportedMediaSourceKinds: ["LOCAL_FILE"],
-      }],
-    });
-    await renderPage();
-
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>("[aria-label='打开 01每日更新 操作菜单']")?.click();
-    });
-    await act(async () => {
-      [...document.querySelectorAll<HTMLButtonElement>("[role='menu'] button")]
-        .find((button) => button.textContent?.includes("编辑"))
-        ?.click();
-    });
-
-    const dialog = document.querySelector('[role="dialog"]');
-    const sourceSelect = dialog?.querySelector<HTMLButtonElement>("[aria-label='片头片尾数据源']");
-    expect(sourceSelect?.disabled).toBe(false);
-    await act(async () => {
-      sourceSelect?.click();
-    });
-    expect(document.body.textContent).toContain("片头片尾检测（本地文件）");
-    expect(dialog?.textContent).toContain("选择后，该媒体库的检测任务和章节输出只使用此来源。");
-  });
-
-  it("keeps an unavailable configured source clearable", async () => {
-    vi.mocked(api.adminLibraries).mockResolvedValue({
-      libraries: [{ ...library, chapterSourceId: "org.lux.missing-chapter-source" }],
-    });
-    await renderPage();
-
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>("[aria-label='打开 01每日更新 操作菜单']")?.click();
-    });
-    await act(async () => {
-      [...document.querySelectorAll<HTMLButtonElement>("[role='menu'] button")]
-        .find((button) => button.textContent?.includes("编辑"))
-        ?.click();
-    });
-
-    const dialog = document.querySelector('[role="dialog"]');
-    expect(dialog?.querySelector<HTMLButtonElement>("[aria-label='片头片尾数据源']")?.textContent)
-      .toContain("已配置来源（暂不可用）");
-    const clearButton = dialog?.querySelector<HTMLButtonElement>("[aria-label='清除片头片尾数据源配置']");
-    expect(clearButton).toBeTruthy();
-    const updateLibrary = vi.spyOn(api, "updateAdminLibrary").mockResolvedValue({ library });
-    await act(async () => {
-      clearButton?.click();
-      await vi.waitFor(() => expect(updateLibrary).toHaveBeenCalledWith("library-1", { chapterSourceId: null }));
     });
   });
 
@@ -1572,62 +1515,6 @@ describe("AdminLibrariesPage library cards", () => {
     });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["libraries"] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["home"] });
-  });
-
-  it("hides chapter source clear button on unsupported draft kinds, defers chapter source writes until save, and rolls back failed immediate clears", async () => {
-    vi.mocked(api.adminChapterSources).mockResolvedValue({
-      sources: [{
-        id: "org.lux.intro-outro-detector",
-        name: "片头片尾检测",
-        description: "检测片头片尾",
-        version: "1.0.0",
-        capabilities: ["chapters.detect"],
-        lookup: false,
-        supportedMediaSourceKinds: ["LOCAL_FILE"],
-      }],
-    });
-    vi.mocked(api.adminLibraries).mockResolvedValue({
-      libraries: [{ ...library, kind: "MIXED", chapterSourceId: "org.lux.intro-outro-detector" }],
-    });
-    const updateLibrary = vi.spyOn(api, "updateAdminLibrary").mockRejectedValueOnce(new Error("保存失败"));
-    await renderPage();
-
-    await act(async () => container.querySelector<HTMLButtonElement>("[aria-label='编辑 01每日更新 媒体库']")?.click());
-    const dialog = document.querySelector('[role="dialog"]');
-
-    // Immediate clear when kind is unchanged must roll back on failure
-    const clearButton = dialog?.querySelector<HTMLButtonElement>("[aria-label='清除片头片尾数据源配置']");
-    expect(clearButton).toBeTruthy();
-    await act(async () => {
-      clearButton?.click();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(updateLibrary).toHaveBeenCalledWith("library-1", { chapterSourceId: null });
-    expect(dialog?.querySelector<HTMLButtonElement>("[aria-label='片头片尾数据源']")?.textContent).toContain("片头片尾检测");
-    expect(dialog?.querySelector('[role="alert"]')?.textContent).toContain("保存失败");
-
-    // Switching kind to MOVIE hides the clear button so unsupported kind cannot mutate server prematurely
-    const kindSelect = dialog?.querySelector<HTMLButtonElement>("[aria-label='01每日更新 媒体库类型']");
-    await act(async () => kindSelect?.click());
-    await act(async () => document.querySelector<HTMLButtonElement>("[data-value='MOVIE']")?.click());
-    expect(dialog?.querySelector("[aria-label='清除片头片尾数据源配置']")).toBeNull();
-
-    // Switching kind to SERIES and clearing chapter source must defer until Save (no immediate kind mutation)
-    updateLibrary.mockClear();
-    await act(async () => kindSelect?.click());
-    await act(async () => document.querySelector<HTMLButtonElement>("[data-value='SERIES']")?.click());
-    await act(async () => {
-      dialog?.querySelector<HTMLButtonElement>("[aria-label='清除片头片尾数据源配置']")?.click();
-    });
-    expect(updateLibrary).not.toHaveBeenCalled();
-
-    // Cancelling leaves server untouched
-    await act(async () => {
-      [...(dialog?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
-        .find((button) => button.textContent?.trim() === "取消")
-        ?.click();
-    });
-    expect(updateLibrary).not.toHaveBeenCalled();
   });
 
   it("sets text/plain drag data for Firefox and resets dragging state on dragend in ScraperListEditor", async () => {

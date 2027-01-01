@@ -18,8 +18,8 @@ describe("AdminChangelogPage", () => {
     container?.remove();
   });
 
-  it("places the changelog at the end of the admin navigation", () => {
-    expect(adminNav.at(-1)).toMatchObject({ to: "/admin/changelog", label: "更新日志" });
+  it("places settings at the end of the admin navigation", () => {
+    expect(adminNav.at(-1)).toMatchObject({ to: "/admin/settings", label: "设置" });
   });
 
   it("shows CUX changes without the upstream Lux release history", () => {
@@ -35,7 +35,7 @@ describe("AdminChangelogPage", () => {
       );
     });
 
-    expect(container.querySelector(".lux-admin-page-heading h1")?.textContent).toBe("更新日志");
+    expect(container.querySelector(".lux-admin-page-heading h1")?.textContent).toBe("关于 CUX");
     expect(container.querySelectorAll(".lux-changelog-release")).toHaveLength(changelogReleases.length);
     expect(container.textContent).toContain("CUX");
     expect(container.textContent).toContain("中文简介与集名补全");
@@ -45,7 +45,7 @@ describe("AdminChangelogPage", () => {
 });
 
 describe("AdminLayout changelog route", () => {
-  it("renders the navigation label as an accessible link", () => {
-    expect(adminNav.map((item) => item.label)).toContain("更新日志");
+  it("keeps the changelog out of the primary navigation", () => {
+    expect(adminNav.map((item) => item.label)).not.toContain("更新日志");
   });
 });

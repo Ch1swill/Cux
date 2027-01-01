@@ -18,7 +18,7 @@ CUX 由我个人维护，更新跟着自用需求走。想体验完整功能，�
 | 场景 | CUX 的做法 |
 | --- | --- |
 | 找片 | 手机底栏保留首页、媒体库、收藏和设置。搜索只查自己的媒体库。 |
-| 播放 | 保留本地媒体和已有 `.strm` 的直放、续播及片头片尾跳过。关闭转码设置，播放设备需要支持片源格式。 |
+| 播放 | 保留本地媒体和已有 `.strm` 的直放、续播和已有章节。关闭转码设置，播放设备需要支持片源格式。 |
 | 管理账号 | 管理员手动创建账号并分配权限，去掉公开注册、邀请、审批和邮箱验证。 |
 | 管理片源 | 保留本地 NFO 和图片读取，停用内置云盘管理、资源订阅、求片和转存。 |
 
@@ -41,14 +41,14 @@ CUX 由我个人维护，更新跟着自用需求走。想体验完整功能，�
 
 ## Docker 部署
 
-在仓库根目录用 Docker Buildx 构建 CUX，再启动 [Compose](compose.yaml)。默认使用本地镜像 `cux:local`，不推送到镜像仓库。
+在仓库根目录用 Docker Buildx 从源码构建 CUX，运行层使用 Debian 12 Distroless，再启动 [Compose](compose.yaml)。默认使用本地镜像 `ch1swill/cux:local`，不推送到镜像仓库。
 
 ```bash
-docker buildx bake -f docker-bake.hcl --load --set app.tags=cux:local app
+docker buildx bake -f docker-bake.hcl --load --set app.tags=ch1swill/cux:local app
 docker compose up -d
 ```
 
-首次启动请在可信网络打开 [初始化页面](http://127.0.0.1:8097/)。已有实例请先核对挂载目录并备份数据，详见[部署与升级](docs/DEPLOYMENT.md)。
+首次启动请在可信网络打开 [初始化页面](http://127.0.0.1:8097/)。已有实例请先核对挂载目录，详见[部署与升级](docs/DEPLOYMENT.md)。
 
 ## 许可与版权
 

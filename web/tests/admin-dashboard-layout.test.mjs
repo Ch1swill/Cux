@@ -24,14 +24,13 @@ function extractBlock(source, marker) {
   return "";
 }
 
-test("admin console uses the prototype 1200px editorial container rhythm", () => {
+test("admin console keeps its page gutters and flexible content column", () => {
   const layoutRule = stylesheet.match(/\.lux-admin-layout\s*\{([^}]*)\}/)?.[1] ?? "";
   const sidebarRule = stylesheet.match(/\.lux-admin-sidebar\s*\{([^}]*)\}/)?.[1] ?? "";
   const contentRule = stylesheet.match(/\.lux-admin-content\s*\{([^}]*)\}/)?.[1] ?? "";
   const headingRule = stylesheet.match(/\.lux-admin-page-heading\s*\{([^}]*)\}/)?.[1] ?? "";
 
   assert.match(layoutRule, /width:\s*100%/);
-  assert.match(layoutRule, /max-width:\s*1280px/);
   assert.match(layoutRule, /padding:\s*62px\s+34px\s+72px/);
   assert.match(sidebarRule, /background:\s*transparent/);
   assert.match(sidebarRule, /border-right:\s*0/);

@@ -16,8 +16,6 @@ const JOB_TYPE_LABELS: Record<string, string> = {
   FULL_REFRESH: "元数据完整刷新",
   REIDENTIFY: "元数据匹配",
   STRM_MEDIA_INFO: "STRM 媒体信息",
-  CHAPTER_DETECTION: "片头片尾检测",
-  DANMAKU_MATCH: "弹幕匹配",
   AUTO_LIBRARY_COVER: "媒体库封面",
 };
 
@@ -318,8 +316,6 @@ function cancelTask(job: AdminTaskActivity) {
     case "scan": return api.cancelAdminJob(job.id);
     case "metadata": return api.cancelMetadataReidentify(job.id);
     case "strm": return api.cancelStrmProbeJob(job.id);
-    case "chapter": return api.cancelChapterDetection(job.id);
-    case "danmaku": return api.cancelDanmakuMatch(job.id);
     default: return Promise.reject(new Error("该任务暂不支持取消"));
   }
 }

@@ -166,8 +166,7 @@ export function AdminUserDefaultPermissionsSettings() {
           </>
         ) : null}
         <fieldset className="lux-admin-user-defaults-policy-options lux-users-check-grid">
-          <legend>下载与播放</legend>
-          <LuxCheckbox aria-label="允许下载" checked={currentDraft.canDownload} disabled={update.isPending} onChange={(event) => updateDraft({ canDownload: event.currentTarget.checked })} label="允许下载" />
+          <legend>播放</legend>
           <LuxCheckbox aria-label="允许播放" checked={currentDraft.canPlay} disabled={update.isPending} onChange={(event) => updateDraft({ canPlay: event.currentTarget.checked })} label="允许播放" />
         </fieldset>
         <label className="lux-admin-user-playback-limit">

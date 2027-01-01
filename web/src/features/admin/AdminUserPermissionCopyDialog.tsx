@@ -161,7 +161,7 @@ export function AdminUserPermissionCopyDialog({ targets, onClose, onApplied }: P
   const selectedGroups = [
     groups.library ? "媒体库" : null,
     groups.content ? "内容限制" : null,
-    groups.playback ? "播放与下载" : null,
+    groups.playback ? "播放权限" : null,
   ].filter((group): group is string => group !== null);
   const selectedSourceIsValid = sourceUserId.length > 0
     && !targetIds.includes(sourceUserId)
@@ -214,7 +214,7 @@ export function AdminUserPermissionCopyDialog({ targets, onClose, onApplied }: P
             <legend>复制权限组</legend>
             <LuxCheckbox aria-label="复制媒体库权限" checked={groups.library} onChange={(event) => changeGroup("library", event.target.checked)} label="媒体库访问" />
             <LuxCheckbox aria-label="复制内容限制" checked={groups.content} onChange={(event) => changeGroup("content", event.target.checked)} label="内容分级与标签限制" />
-            <LuxCheckbox aria-label="复制播放权限" checked={groups.playback} onChange={(event) => changeGroup("playback", event.target.checked)} label="播放与下载" />
+            <LuxCheckbox aria-label="复制播放权限" checked={groups.playback} onChange={(event) => changeGroup("playback", event.target.checked)} label="播放权限" />
           </fieldset>
           <p className="lux-admin-muted">至少选择一个权限组；每次最多复制到 100 个账号。</p>
           <LuxButton tone="primary" type="button" aria-label="预览权限复制" onClick={previewCopy} disabled={!selectedSourceIsValid || !selectedGroups.length || preview.isPending || apply.isPending}>
@@ -266,7 +266,7 @@ function PermissionSnapshot({ snapshot, groups, libraryNames }: {
     <dl className="lux-admin-user-permission-copy-snapshot">
       {groups.library && snapshot.library ? <><dt>媒体库</dt><dd>{libraryAccessLabel(snapshot.library.accessMode, snapshot.library.libraryIds, libraryNames)}</dd></> : null}
       {groups.content ? <><dt>内容限制</dt><dd>{contentPolicyLabel(snapshot.content)}</dd></> : null}
-      {groups.playback && snapshot.playback ? <><dt>播放权限</dt><dd>{snapshot.playback.canPlay ? "允许播放" : "禁止播放"} · 下载 {snapshot.playback.canDownload ? "允许" : "禁止"} · 最大同时播放 {snapshot.playback.maxSimultaneousPlaybacks === 0 ? "不限" : `${snapshot.playback.maxSimultaneousPlaybacks} 路`}</dd></> : null}
+      {groups.playback && snapshot.playback ? <><dt>播放权限</dt><dd>{snapshot.playback.canPlay ? "允许播放" : "禁止播放"} · 最大同时播放 {snapshot.playback.maxSimultaneousPlaybacks === 0 ? "不限" : `${snapshot.playback.maxSimultaneousPlaybacks} 路`}</dd></> : null}
     </dl>
   );
 }

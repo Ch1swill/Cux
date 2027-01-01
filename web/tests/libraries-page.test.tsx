@@ -87,7 +87,7 @@ describe("LibrariesPage", () => {
     expect(container.querySelector(".lux-browse-meta")?.textContent).toBe("3 个媒体库");
 
     const cards = Array.from(container.querySelectorAll<HTMLElement>(".lux-libraries-gallery .lux-library-card"));
-    expect(cards[0]?.querySelector(".lux-library-kind-badge")?.textContent).toBe("电影");
+    expect(cards[0]?.querySelector(".lux-library-card-copy .lux-library-kind-badge")?.textContent).toBe("电影");
     expect(cards[0]?.querySelector("img.lux-library-cover-full")).not.toBeNull();
 
     // Library without custom cover should render the automatic poster mosaic using recent items.

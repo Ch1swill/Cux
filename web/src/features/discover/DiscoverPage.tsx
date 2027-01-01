@@ -55,6 +55,7 @@ const HERO_FADE_MS = 560;
 interface PreviousHeroBackdrop {
   id: string;
   src: string;
+  isPoster: boolean;
   token: number;
 }
 
@@ -128,8 +129,10 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
 
   const safeHeroIndex = heroSlides.length ? heroIndex % heroSlides.length : 0;
   const currentHero = heroSlides[safeHeroIndex] ?? heroSlides[0] ?? null;
-  const rawHeroImage = currentHero ? (currentHero.backdropUrl || currentHero.posterUrl || undefined) : undefined;
-  const heroImage = rawHeroImage && !failedHeroImages.has(rawHeroImage) ? rawHeroImage : undefined;
+  const heroImage = [currentHero?.backdropUrl, currentHero?.posterUrl].find(
+    (url) => url && !failedHeroImages.has(url),
+  );
+  const isPoster = Boolean(heroImage && heroImage === currentHero?.posterUrl);
 
   useEffect(() => {
     setHeroIndex(0);
@@ -147,13 +150,14 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
         setPreviousBackdrop({
           id: currentHero.id,
           src: heroImage,
+          isPoster,
           token: backdropTokenRef.current,
         });
       }
       setPausedByDot(false);
       setHeroIndex(wrapped);
     },
-    [currentHero, heroImage, heroSlides.length, safeHeroIndex],
+    [currentHero, heroImage, heroSlides.length, isPoster, safeHeroIndex],
   );
 
   useEffect(() => {
@@ -314,10 +318,14 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
           }}
         >
           <div className="lux-hero-art-stage" aria-hidden="true">
+            {isPoster && heroImage ? (
+              <img className="lux-discover-poster-ambient" src={heroImage} alt="" decoding="async" />
+            ) : null}
             {previousBackdrop && !failedHeroImages.has(previousBackdrop.src) ? (
               <img
                 key={`prev-${previousBackdrop.id}-${previousBackdrop.token}`}
                 src={previousBackdrop.src}
+                data-poster={previousBackdrop.isPoster || undefined}
                 alt=""
                 aria-hidden="true"
                 decoding="async"
@@ -328,6 +336,7 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
             {heroImage ? (
               <img
                 ref={backdropRef}
+                data-poster={isPoster || undefined}
                 key={`backdrop-${currentHero.id}-${heroImage}`}
                 src={heroImage}
                 alt=""
@@ -396,17 +405,14 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
             <div className="lux-hero-meta">
               {currentHero.year ? <span>{currentHero.year}</span> : null}
               {heroTypeWithGenres ? <span>{heroTypeWithGenres}</span> : null}
-            </div>
-
-            {heroRatingText ? (
-              <div className="lux-hero-ratings" aria-label={`评分 ${heroRatingText}`}>
-                <span className="lux-rating-badge">
+              {heroRatingText ? (
+                <span className="lux-hero-rating" aria-label={`评分 ${heroRatingText}`}>
                   <i className="lux-hero-rating-star" aria-hidden="true">★</i>
-                  <strong>{heroRatingText}</strong>
-                  <small>{currentHero.tmdbId ? "TMDB" : "评分"}</small>
+                  {heroRatingText}
+                  {currentHero.tmdbId ? " TMDB" : null}
                 </span>
-              </div>
-            ) : null}
+              ) : null}
+            </div>
 
             {currentHero.overview ? <p>{currentHero.overview}</p> : null}
 
@@ -498,6 +504,13 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
             ))}
           </div>
 
+          {chartsQuery.data && !chartsQuery.data.tmdbConfigured && user.canManageServer ? (
+            <Link className="lux-discover-notice-link" to="/admin/plugins">
+              <Info size={14} aria-hidden="true" />
+              配置 TMDb，查看全球榜单
+            </Link>
+          ) : null}
+
           <div className="lux-discover-toolbar-right">
             {updatedLabel ? (
               <span className="lux-discover-updated">更新于 {updatedLabel}</span>
@@ -517,17 +530,6 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
             </button>
           </div>
         </div>
-
-        {chartsQuery.data && !chartsQuery.data.tmdbConfigured && user.canManageServer ? (
-          <div className="lux-discover-notice" role="status">
-            <span>
-              尚未配置 TMDb API Key，当前仅展示国内平台公开热播榜；配置 TMDb 后将自动解锁全球趋势榜与更完整的海报简介。
-            </span>
-            <Link className="lux-discover-notice-link" to="/admin/plugins">
-              前往插件配置
-            </Link>
-          </div>
-        ) : null}
 
         {chartsQuery.isError && !chartsQuery.data ? (
           <div className="lux-discover-empty" role="alert">

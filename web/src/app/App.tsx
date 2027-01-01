@@ -242,13 +242,15 @@ function AuthenticatedRoutes({ user, serverName }: { user: LuxUser; serverName?:
                 <Route path="libraries" element={<AdminLibrariesPage />} />
                 <Route path="playback" element={<AdminPlaybackPage />} />
                 <Route path="plugins" element={<AdminPluginsPage />} />
-                <Route path="notifications" element={<AdminNotificationsPage />} />
+                <Route path="notifications" element={<Navigate to="/admin/settings/notifications" replace />} />
                 <Route path="users" element={<AdminUsersPage />} />
                 <Route path="users/settings" element={<AdminUserSettingsPage />} />
                 <Route path="users/:userId" element={<AdminUserDetailPage />} />
                 <Route path="jobs" element={<AdminOperationsPage />} />
                 <Route path="settings" element={<AdminSettingsPage />} />
-                <Route path="changelog" element={<AdminChangelogPage />} />
+                <Route path="changelog" element={<Navigate to="/admin/settings/about" replace />} />
+                <Route path="settings/about" element={<AdminChangelogPage />} />
+                <Route path="settings/notifications" element={<AdminNotificationsPage />} />
                 <Route path="p/:pluginId/:mountId" element={<AdminPluginMountPage />} />
               </Route>
             </Route>

@@ -113,7 +113,7 @@ export function AdminUserContentRestrictionEditor({ user }: { user: AdminUser })
             <span className="lux-admin-muted">禁止标签优先，命中后拒绝访问。</span>
           </label>
         </div>
-        <p className="lux-admin-muted">标签按媒体分类索引匹配；每组最多 100 项。已保存的分级和标签限制由服务端用于列表筛选及详情、图片、下载、字幕和播放访问校验；缺少分类索引的条目在受限策略下按不可见处理。</p>
+        <p className="lux-admin-muted">标签按媒体分类索引匹配；每组最多 100 项。已保存的分级和标签限制由服务端用于列表筛选及详情、图片、字幕和播放访问校验；缺少分类索引的条目在受限策略下按不可见处理。</p>
         <div className="lux-admin-user-profile-actions">
           <LuxButton tone="primary" type="submit" disabled={!hasChanges || save.isPending || versionConflict}>
             {save.isPending ? "保存中…" : "保存内容限制"}

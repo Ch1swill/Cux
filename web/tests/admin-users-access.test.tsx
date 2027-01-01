@@ -150,7 +150,7 @@ describe("AdminUserDetailPage library access scope", () => {
       await vi.waitFor(() => expect(apply).toHaveBeenCalledWith("user-1", "preset-family"));
     });
 
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("替换该用户当前的角色、媒体库、下载、播放权限"));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("替换该用户当前的角色、媒体库、播放权限"));
     expect(container.querySelector('[role="status"]')?.textContent).toBe("角色预设已应用，用户资料正在刷新。");
     expect(queryClient.getQueryState(queryKeys.adminUsers)?.isInvalidated).toBe(true);
     expect(vi.mocked(api.adminUserLibraryAccess)).toHaveBeenCalledTimes(2);
@@ -266,32 +266,6 @@ describe("AdminUserDetailPage library access scope", () => {
 
     expect(findRemoteAccessSwitch().checked).toBe(true);
     expect(container.querySelector(".lux-users-detail-tags")?.textContent).toContain("允许远程访问");
-  });
-
-  it("toggles download access via updateAdminUser and preserves cached profile fields", async () => {
-    const queryClient = renderWithRemoteAccess(false);
-    const update = vi.spyOn(api, "updateAdminUser").mockResolvedValue({
-      user: makeUser({ canDownload: true }),
-    });
-    await waitForAccessEditor();
-
-    const toggle = container.querySelector<HTMLInputElement>('input[role="switch"][aria-label="允许下载"]');
-    expect(toggle, "download access switch").toBeTruthy();
-    expect(toggle!.checked).toBe(false);
-    expect(container.querySelector(".lux-users-detail-tags")?.textContent).toContain("禁止下载");
-
-    await act(async () => {
-      toggle!.click();
-      await vi.waitFor(() => expect(update).toHaveBeenCalledWith("user-1", { canDownload: true }));
-    });
-
-    expect(container.querySelector<HTMLInputElement>('input[role="switch"][aria-label="允许下载"]')?.checked).toBe(true);
-    expect(container.querySelector(".lux-users-detail-tags")?.textContent).toContain("允许下载");
-    expect(queryClient.getQueryData<{ user: AdminUser }>(["admin", "user", "user-1"])?.user).toMatchObject({
-      canDownload: true,
-      email: "viewer@example.com",
-      presetSource: "Family",
-    });
   });
 
   it("enables saving immediately when SELECTED mode still references a disabled library", async () => {

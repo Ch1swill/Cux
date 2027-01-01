@@ -48,7 +48,7 @@ describe("Admin users table consolidation", () => {
     vi.restoreAllMocks();
   });
 
-  it("renames 分组与配额 tab to 用户组, renders group badges and IP threshold, and filters 已到期 / 永不过期", async () => {
+  it("renames 分组与配额 tab to 用户组, renders group badges and IP threshold, and omits expiry controls", async () => {
     const alice = makeUser("u-1", "alice", "爱丽丝");
     const bob = makeUser("u-2", "bob", "鲍勃");
     const carol = makeUser("u-3", "carol", "卡罗尔");
@@ -120,36 +120,10 @@ describe("Admin users table consolidation", () => {
     expect(container.textContent).toContain("4 IP");
     expect(container.textContent).toContain("默认 2 IP");
 
-    // Filter chips include 已到期 and 永不过期 with counts.
-    const expiredChip = [...container.querySelectorAll<HTMLButtonElement>(".lux-users-chips button")].find((b) =>
-      b.textContent?.includes("已到期"),
-    );
-    const neverChip = [...container.querySelectorAll<HTMLButtonElement>(".lux-users-chips button")].find((b) =>
-      b.textContent?.includes("永不过期"),
-    );
-    expect(expiredChip?.textContent).toContain("1");
-    expect(neverChip?.textContent).toContain("1");
-
-    await act(async () => {
-      expiredChip?.click();
-      await vi.waitFor(() => {
-        const rows = [...container.querySelectorAll("tbody tr")];
-        expect(rows).toHaveLength(1);
-        expect(rows[0]?.textContent).toContain("爱丽丝");
-      });
-    });
-
-    await act(async () => {
-      neverChip?.click();
-      await vi.waitFor(() => {
-        const rows = [...container.querySelectorAll("tbody tr")];
-        expect(rows).toHaveLength(1);
-        expect(rows[0]?.textContent).toContain("鲍勃");
-      });
-    });
+    expect(container.textContent).not.toMatch(/已到期|永不过期/);
   });
 
-  it("executes batch expiry and IP threshold actions from UserSelectionBar", async () => {
+  it("executes batch IP threshold actions from UserSelectionBar", async () => {
     const alice = makeUser("u-1", "alice", "爱丽丝");
     const bob = makeUser("u-2", "bob", "鲍勃");
     const requests: Array<{ url: string; method: string; body: unknown }> = [];
@@ -195,22 +169,6 @@ describe("Admin users table consolidation", () => {
       container.querySelector<HTMLInputElement>('input[aria-label="选择爱丽丝"]')?.click();
       container.querySelector<HTMLInputElement>('input[aria-label="选择鲍勃"]')?.click();
     });
-    const daysInput = container.querySelector<HTMLInputElement>('input[aria-label="批量增加到期天数"]')!;
-    await act(async () => {
-      setInputValue(daysInput, "30");
-    });
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>('button[aria-label="应用批量增加到期天数"]')?.click();
-      await vi.waitFor(() => expect(requests.some((req) => req.url.includes("/api/hex/users/emby/batch-expiry"))).toBe(true));
-    });
-    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("增加 30 天到期时间"));
-    expect(requests.at(-1)?.body).toEqual({ user_ids: ["u-1", "u-2"], days: 30 });
-    expect(container.textContent).toContain("批量增加 30 天到期时间结果");
-
-    // 2. Batch set IP threshold.
-    await act(async () => {
-      container.querySelector<HTMLInputElement>('input[aria-label="选择爱丽丝"]')?.click();
-    });
     const ipInput = container.querySelector<HTMLInputElement>('input[aria-label="批量设置 IP 阈值"]')!;
     await act(async () => {
       setInputValue(ipInput, "5");
@@ -223,23 +181,9 @@ describe("Admin users table consolidation", () => {
     });
     expect(requests.find((req) => req.url.includes("/ip-threshold"))?.body).toEqual({ ip_threshold: 5 });
 
-    // 3. Batch never expire.
-    await act(async () => {
-      container.querySelector<HTMLInputElement>('input[aria-label="选择鲍勃"]')?.click();
-    });
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>('button[aria-label="批量设为永不过期"]')?.click();
-      await vi.waitFor(() =>
-        expect(requests.some((req) => req.url.includes("/api/hex/users/emby/batch-never-expire"))).toBe(true),
-      );
-    });
-    expect(requests.find((req) => req.url.includes("batch-never-expire"))?.body).toEqual({
-      user_ids: ["u-2"],
-      never_expires: true,
-    });
   });
 
-  it("edits expiry, IP threshold, and user groups inline inside detail AccountValiditySection", async () => {
+  it("edits IP threshold and user groups inline inside detail AccountValiditySection", async () => {
     const requests: Array<{ url: string; method: string; body: unknown }> = [];
     const groups: HexUserGroup[] = [
       { id: "grp-vip", name: "VIP", members: [] },
@@ -307,29 +251,15 @@ describe("Admin users table consolidation", () => {
 
     await act(async () => {
       await vi.waitFor(() => {
+        expect(container.querySelector('input[aria-label="并发 IP 阈值"]')).not.toBeNull();
         const dateInput = container.querySelector<HTMLInputElement>('input[aria-label="账号到期日期"]');
-        expect(dateInput?.value).toBe("2027-01-15");
+        expect(dateInput).toBeNull();
       });
     });
 
     // Old link to redundant subtab is gone; replaced with 管理用户组 -> /admin/users?view=groups.
     expect(container.querySelector('a[href*="subtab=users"]')).toBeNull();
     expect(container.querySelector('a[href="/admin/users?view=groups"]')?.textContent).toContain("管理用户组");
-
-    // Save updated expiry date.
-    const dateInput = container.querySelector<HTMLInputElement>('input[aria-label="账号到期日期"]')!;
-    await act(async () => {
-      setInputValue(dateInput, "2028-06-30");
-    });
-    const saveExpiryBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "保存到期")!;
-    await act(async () => {
-      saveExpiryBtn.click();
-      await vi.waitFor(() => expect(requests.some((r) => r.url.endsWith("/api/hex/users/emby/user-1/expiry"))).toBe(true));
-    });
-    expect(requests.find((r) => r.url.endsWith("/expiry"))?.body).toEqual({
-      expires_at: "2028-06-30",
-      never_expires: false,
-    });
 
     // Save updated IP threshold.
     const ipInput = container.querySelector<HTMLInputElement>('input[aria-label="并发 IP 阈值"]')!;

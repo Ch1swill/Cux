@@ -16,7 +16,6 @@ export type AdminRoot = {
 export type AdminLibrary = Library & {
   scraperId?: string | null;
   scrapers?: AdminLibraryScraper[];
-  chapterSourceId?: string | null;
   isEnabled: boolean;
   realtimeWatchEnabled: boolean;
   realtimeMetadataAutoMatchEnabled: boolean;
@@ -164,16 +163,6 @@ export type AdminPluginHealthReport = {
     message?: string | null;
     details?: unknown;
   } | null;
-};
-
-export type ChapterSource = {
-  id: string;
-  name: string;
-  description: string;
-  version?: string | null;
-  capabilities: string[];
-  lookup: boolean;
-  supportedMediaSourceKinds: string[];
 };
 
 export type AdminPluginStore = {

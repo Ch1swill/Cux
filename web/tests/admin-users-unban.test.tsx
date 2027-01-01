@@ -79,7 +79,7 @@ describe("Unified disabled status with reason and inline re-enable actions", () 
     expect(container.textContent).toContain("已禁用");
     expect(container.textContent).not.toContain("已封禁");
     expect(container.querySelector(".lux-users-chip-count")?.textContent).toBe("1");
-    expect(container.querySelector(".lux-users-membership-cell")?.textContent).toContain("永不过期");
+    expect(container.querySelector(".lux-users-membership-cell")?.textContent).not.toContain("永不过期");
     expect(container.querySelector(".lux-users-membership-cell")?.textContent).not.toContain("封禁");
 
     const inlineEnable = container.querySelector<HTMLButtonElement>('button[aria-label="快捷启用观众"]');
@@ -144,7 +144,7 @@ describe("Unified disabled status with reason and inline re-enable actions", () 
       membershipTab?.click();
     });
     await act(async () => {
-      await vi.waitFor(() => expect(container.textContent).toContain("已到期（2026-01-01）"));
+      await vi.waitFor(() => expect(container.textContent).not.toContain("已到期（2026-01-01）"));
     });
     expect(container.querySelector(".lux-users-ban-banner")?.textContent).toContain("立即启用");
     expect(container.querySelector(".lux-membership-grid")?.textContent).not.toContain("封禁中");

@@ -3,6 +3,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "../src/lib/api/client";
 import { ExternalPlayerButton } from "../src/features/detail/ExternalPlayerButton";
 import { buildExternalPlayerTargets, resolveExternalStreamUrl } from "../src/features/detail/external-player";
 
@@ -15,6 +16,7 @@ describe("external player launch", () => {
   afterEach(() => {
     if (root) act(() => root?.unmount());
     container?.remove();
+    window.localStorage.removeItem("cux.externalPlayer");
     vi.restoreAllMocks();
   });
 
@@ -49,6 +51,46 @@ describe("external player launch", () => {
     expect(targets[2]?.href).toBe(`mpv://${url}`);
     expect(targets[3]?.href).toBe(`potplayer://${url}`);
     expect(targets[4]?.href).toBe(`vlc://${url}`);
+  });
+
+  it("passes progress only on supported schemes and remembers the last choice without storing the URL", async () => {
+    const url = "https://example.invalid/a?one=1&two=2";
+    const targets = buildExternalPlayerTargets(url, 71.9);
+    expect(targets[0].href).toBe("infuse://x-callback-url/play?url=" + encodeURIComponent(url) + "&position=71");
+    expect(targets[1].href).toContain("&mpv_start=71");
+    expect(targets.slice(2)).toEqual(buildExternalPlayerTargets(url).slice(2));
+    expect(buildExternalPlayerTargets(url, -1)).toEqual(buildExternalPlayerTargets(url));
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => root?.render(<ExternalPlayerButton itemId="a" source={{ id:"a", externalUrl:url }} resumeTicks={710000000}/>));
+    const trigger = container.querySelector("button")!;
+    await act(async () => trigger.click());
+    const toggle = document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!;
+    expect(toggle.textContent).toContain("01:11");
+    await act(async () => toggle.click());
+    const link = document.querySelector<HTMLAnchorElement>('[data-external-player="iina"]')!;
+    expect(link.href).toContain("&mpv_start=0");
+    link.addEventListener("click", e => e.preventDefault(), { once: true });
+    await act(async () => link.click());
+    expect(window.localStorage.getItem("cux.externalPlayer")).toBe("iina");
+    await act(async () => trigger.click());
+    expect(document.querySelector("[data-external-player]")?.getAttribute("href")).toContain("&mpv_start=71");
+  });
+
+  it("waits for a signed local source before offering external launch", async () => {
+    let resolve!: (value: { url: string; expiresAt: number }) => void;
+    const signing = vi.spyOn(api, "createExternalPlayUrl").mockReturnValue(new Promise(done => { resolve = done; }));
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => root?.render(<ExternalPlayerButton itemId="item" source={{ id:"local" }}/>));
+    await act(async () => container?.querySelector("button")?.click());
+    expect(signing).toHaveBeenCalledWith("item", "local");
+    expect(document.querySelector("[data-external-player]")).toBeNull();
+    await act(async () => resolve({ url: "/signed/stream", expiresAt: Date.now() / 1000 + 3600 }));
+    const link = document.querySelector<HTMLAnchorElement>("[data-external-player=infuse]")!;
+    expect(new URL(link.href).searchParams.get("url")).toBe(window.location.origin + "/signed/stream");
   });
 
   it("renders external player menu and copies stream link", async () => {

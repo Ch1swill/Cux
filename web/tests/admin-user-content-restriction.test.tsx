@@ -75,7 +75,7 @@ describe("AdminUserDetailPage content restriction index status", () => {
 
     const policyPanel = container.querySelector(".lux-admin-user-content-policy");
     const indexPanel = container.querySelector(".lux-admin-user-content-index");
-    expect(policyPanel?.textContent).toContain("已保存的分级和标签限制由服务端用于列表筛选及详情、图片、下载、字幕和播放访问校验");
+    expect(policyPanel?.textContent).toContain("已保存的分级和标签限制由服务端用于列表筛选及详情、图片、字幕和播放访问校验");
     expect(policyPanel?.textContent).not.toContain("待就绪 2 条");
     expect(indexPanel?.textContent).toContain("正在回填");
     expect(indexPanel?.textContent).toContain("待就绪 2 条");

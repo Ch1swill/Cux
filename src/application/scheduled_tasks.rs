@@ -74,6 +74,7 @@ pub struct ScheduledTaskService {
     ratings_sync: Option<RatingsSyncService>,
     cursors: Arc<Mutex<HashMap<String, TaskCursor>>>,
     cached_schedules: Arc<Mutex<CachedScheduleSnapshot>>,
+    next_integrity_check: Option<Arc<AtomicI64>>,
     last_checked_recommendation_batch_key: Arc<AtomicI64>,
     last_cron_minute: Arc<AtomicI64>,
     plans_dirty: Arc<AtomicBool>,
@@ -258,6 +259,7 @@ impl ScheduledTaskService {
             ratings_sync: None,
             cursors: Arc::new(Mutex::new(HashMap::new())),
             cached_schedules: Arc::new(Mutex::new(CachedScheduleSnapshot::default())),
+            next_integrity_check: None,
             last_checked_recommendation_batch_key: Arc::new(AtomicI64::new(i64::MIN)),
             last_cron_minute: Arc::new(AtomicI64::new(i64::MIN)),
             plans_dirty: Arc::new(AtomicBool::new(true)),
@@ -294,6 +296,24 @@ impl ScheduledTaskService {
     ) -> Self {
         self.library_deletion = Some(library_deletion);
         self
+    }
+
+    pub(crate) fn configure_cux(&mut self) {
+        self.next_integrity_check.get_or_insert_with(|| {
+            Arc::new(AtomicI64::new(
+                OffsetDateTime::now_utc().unix_timestamp() + 600,
+            ))
+        });
+        self.danmaku = None;
+        self.chapter_detection = None;
+    }
+
+    pub(crate) fn supports_task(&self, kind: &str) -> bool {
+        match kind {
+            DANMAKU_MATCH_TASK_TYPE => self.danmaku.is_some(),
+            CHAPTER_DETECTION_TASK_TYPE => self.chapter_detection.is_some(),
+            _ => true,
+        }
     }
 
     pub fn with_danmaku(mut self, danmaku: DanmakuService) -> Self {
@@ -348,6 +368,38 @@ impl ScheduledTaskService {
         let _ = self.run_once_and_next_delay().await;
     }
 
+    async fn enqueue_integrity_backfill(&self, now: i64) {
+        let (Some(next), Some(metadata)) = (&self.next_integrity_check, &self.metadata_reidentify)
+        else {
+            return;
+        };
+        let deadline = next.load(Ordering::Acquire);
+        if now < deadline
+            || next
+                .compare_exchange(deadline, now + 86400, Ordering::AcqRel, Ordering::Acquire)
+                .is_err()
+        {
+            return;
+        }
+        let Ok(rows) = self.database.integrity_backfill_candidates(now).await else {
+            tracing::warn!("could not read missing artwork and overview candidates");
+            return;
+        };
+        let mut libraries: HashMap<String, Vec<String>> = HashMap::new();
+        for (library, id) in rows {
+            libraries.entry(library).or_default().push(id);
+        }
+        for ids in libraries.into_values() {
+            let Ok(job) = metadata.create_fill_missing_job(ids).await else {
+                tracing::warn!("could not prepare missing metadata job");
+                continue;
+            };
+            if metadata.dispatch_job(&job).await.is_err() {
+                tracing::warn!(job_id = %job.id, "could not dispatch missing metadata job");
+            }
+        }
+    }
+
     async fn run_once_and_next_delay(&self) -> Duration {
         let now = OffsetDateTime::now_utc();
         let now_unix = now.unix_timestamp();
@@ -356,6 +408,7 @@ impl ScheduledTaskService {
         } else {
             IDLE_MAX_SLEEP_SQLITE
         };
+        self.enqueue_integrity_backfill(now_unix).await;
         let current_batch_key = crate::storage::recommendation_batch_key_at(now_unix);
         if self
             .last_checked_recommendation_batch_key
@@ -464,6 +517,9 @@ impl ScheduledTaskService {
         }
 
         let mut next_wakeup_unix = now_unix.saturating_add(max_sleep.as_secs() as i64);
+        if let Some(next) = &self.next_integrity_check {
+            next_wakeup_unix = next_wakeup_unix.min(next.load(Ordering::Acquire));
+        }
         let next_rec_batch_unix = current_batch_key
             .saturating_add(1)
             .saturating_mul(86_400)
@@ -561,6 +617,9 @@ impl ScheduledTaskService {
             };
             let page_len = plans.len();
             for plan in plans {
+                if !self.supports_task(&plan.task_type) {
+                    continue;
+                }
                 let Some(schedule) = scheduler_plan_schedule(&plan) else {
                     continue;
                 };
@@ -597,7 +656,7 @@ impl ScheduledTaskService {
             };
             let page_len = tasks.len();
             for task in tasks {
-                if task.plan_id.is_some() {
+                if task.plan_id.is_some() || !self.supports_task(&task.task_type) {
                     continue;
                 }
                 let Some(schedule_text) = task.cron_or_interval.clone() else {
@@ -778,6 +837,9 @@ impl ScheduledTaskService {
         task_type: &str,
         task: &StoredScheduledTaskConfig,
     ) -> Result<ScheduledTaskRun, ScheduledTaskError> {
+        if !self.supports_task(task_type) {
+            return Err(ScheduledTaskError::NotRegistered);
+        }
         match (owner_type, task_type) {
             ("LIBRARY", RECONCILIATION_TASK_TYPE) => self.run_reconciliation(owner_id).await,
             ("LIBRARY", METADATA_TASK_TYPE) => self.run_metadata(owner_id).await,

@@ -7,7 +7,7 @@ import { api } from "../../lib/api/client";
 import { queryKeys, queryRefreshIntervals } from "../../lib/api/query-keys";
 import { GLOBAL_COLLECTION_LIBRARY_ID } from "../../lib/api/types";
 import type { Library, LuxUser, MediaItem, PageResponse } from "../../lib/api/types";
-import { readAccountSettings } from "../account/account-settings";
+import { readAccountSettings, carouselEnabled } from "../account/account-settings";
 import {
   clearHomeCarouselCache,
   heroSlides,
@@ -191,10 +191,16 @@ export function HomePage({ user }: { user: LuxUser }) {
   }, [heroTint, heroTintBlend, theme]);
 
   const continueWatching = continueWatchingQuery.data?.items ?? EMPTY_MEDIA_ITEMS;
+  const showCarousel = carouselEnabled(user.id);
+  const rails = useMemo(() => homeRails(
+    Array.from(latestItemsByLibraryId.values()).flat(),
+    accountSettings.showContinueWatching ? continueWatching : EMPTY_MEDIA_ITEMS,
+    carousel.data?.recommended ?? EMPTY_MEDIA_ITEMS,
+  ), [latestItemsByLibraryId, accountSettings.showContinueWatching, continueWatching, carousel.data?.recommended]);
   const slides = useMemo(() => heroSlides({
     recommended: carousel.data?.recommended ?? EMPTY_MEDIA_ITEMS,
-    continueWatching,
-  }), [carousel.data?.recommended, continueWatching]);
+    continueWatching: accountSettings.showContinueWatching ? continueWatching : EMPTY_MEDIA_ITEMS,
+  }), [accountSettings.showContinueWatching, carousel.data?.recommended, continueWatching]);
   const heroIsLoading = slides.length === 0 && (
     carousel.isPending || carousel.isFetching ||
     librariesQuery.isPending || librariesQuery.isFetching ||
@@ -224,13 +230,13 @@ export function HomePage({ user }: { user: LuxUser }) {
   return (
     <div className={heroTintBlend?.dragging ? "lux-home is-dragging" : "lux-home"} style={homeTintStyle}>
       <div className="lux-home-tint-bg" aria-hidden="true" />
-      <HeroCarousel
+      {showCarousel ? <HeroCarousel
         items={slides}
         isLoading={heroIsLoading}
         showEmptyState={showEmptyHero}
         onTintChange={setHeroTint}
         onTintBlendChange={setHeroTintBlend}
-      />
+      /> : null}
       {carousel.error && !carousel.data ? (
         <div className="lux-editor-error" role="status">
           精选轮播加载失败。<LuxButton tone="secondary" type="button" onClick={() => void carousel.refetch()}>重试</LuxButton>
@@ -245,20 +251,23 @@ export function HomePage({ user }: { user: LuxUser }) {
         ) : null}
         {accountSettings.showContinueWatching && continueWatching.length ? (
           <ContinueWatchingRail
-            items={continueWatching}
-            total={continueWatchingQuery.data?.total}
+            items={rails.progress}
+            total={rails.next.length ? rails.progress.length : continueWatchingQuery.data?.total}
             onRemove={(item) => void handleRemoveContinueWatching(item)}
             removingIds={removingContinueIds}
-            removeError={continueRemoveError}
           />
         ) : null}
-        {accountSettings.showContinueWatching && !continueWatching.length && continueRemoveError ? (
+        {accountSettings.showContinueWatching && continueRemoveError ? (
           <div className="lux-editor-error" role="alert">{continueRemoveError}</div>
         ) : null}
         {accountSettings.showContinueWatching && continueWatchingQuery.error && !continueWatchingQuery.data ? (
           <div className="lux-editor-error" role="alert">
             继续观看加载失败。<LuxButton tone="secondary" type="button" onClick={() => void continueWatchingQuery.refetch()}>重试</LuxButton>
           </div>
+        ) : null}
+        {rails.next.length ? (
+          <ContinueWatchingRail title="下一集" items={rails.next}
+            onRemove={(item) => void handleRemoveContinueWatching(item)} removingIds={removingContinueIds} />
         ) : null}
         {accountSettings.showMediaLibraries ? (
           <section className="lux-section lux-library-section" aria-label="我的媒体库">
@@ -295,62 +304,44 @@ export function HomePage({ user }: { user: LuxUser }) {
             </HorizontalScrollRail>
           </section>
         ) : null}
-        {libraries.map((library) => (
-          <HomeLatestRail
-            key={library.id}
-            library={library}
-            items={latestItemsByLibraryId.get(library.id)}
-            isPending={latestLibrariesQuery.isPending && !latestLibrariesQuery.data}
-            hasError={latestLibrariesQuery.error !== null && !latestLibrariesQuery.data}
-            onRetry={() => void latestLibrariesQuery.refetch()}
-          />
-        ))}
+        {latestLibrariesQuery.isLoading ? <div className="lux-skeleton-row" role="status" aria-label="正在读取最近入库" /> : null}
+        {latestLibrariesQuery.error && !latestLibrariesQuery.data ? (
+          <div className="lux-editor-error" role="alert">最新资源加载失败。
+            <LuxButton tone="secondary" onClick={() => void latestLibrariesQuery.refetch()}>重试</LuxButton>
+          </div>
+        ) : null}
+        <MediaRail title="最近更新的电视剧" items={rails.series} />
+        <MediaRail title="最近添加的电影" items={rails.movies} />
+        <MediaRail title="正在追的剧" items={rails.following} />
+        <MediaRail title="为你推荐" items={rails.recommended} />
       </div>
     </div>
   );
 }
 
-export function homeRefetchInterval(data: unknown, realtimeState: RealtimeConnectionState = "disconnected"): number | false {
-  return data === undefined || realtimeState === "connected" ? false : queryRefreshIntervals.mediaSurface;
+export function homeRails(latest: MediaItem[], watching: MediaItem[], recommended: MediaItem[]) {
+  const progress: MediaItem[] = [];
+  const next: MediaItem[] = [];
+  const following = new Map<string, MediaItem>();
+  const byId = new Map([...latest, ...recommended].map(item => [item.id, item]));
+  for (const item of watching) {
+    const episode = item.itemType === "EPISODE";
+    (episode && !item.userData?.positionTicks ? next : progress).push(item);
+    if (episode && item.seriesId && item.seriesName && !following.has(item.seriesId)) {
+      following.set(item.seriesId, byId.get(item.seriesId) ?? {
+        id: item.seriesId, title: item.seriesName, itemType: "SERIES", posterItemId: item.posterItemId, imageTags: { poster: item.imageTags?.poster },
+      });
+    }
+  }
+  const sorted = [...new Map(latest.map(item => [item.id, item])).values()]
+    .sort((left, right) => (right.addedAt ?? 0) - (left.addedAt ?? 0));
+  const series = sorted.filter(item => item.itemType === "SERIES").slice(0, 20);
+  const movies = sorted.filter(item => item.itemType === "MOVIE").slice(0, 20);
+  return { progress, next, series, movies, following: [...following.values()], recommended };
 }
 
-function HomeLatestRail({
-  library,
-  items,
-  isPending,
-  hasError,
-  onRetry,
-}: {
-  library: Library;
-  items?: MediaItem[];
-  isPending: boolean;
-  hasError: boolean;
-  onRetry: () => void;
-}) {
-  const title = `最新${library.name}`;
-
-  if (isPending) {
-    return (
-      <section className="lux-section" aria-label={title}>
-        <div className="lux-section-heading"><h2>{title}</h2></div>
-        <div className="lux-skeleton-row" />
-      </section>
-    );
-  }
-  if (hasError) {
-    return (
-      <section className="lux-section" aria-label={title}>
-        <div className="lux-section-heading"><h2>{title}</h2></div>
-        <div className="lux-editor-error" role="alert">
-          最新资源加载失败。<LuxButton tone="secondary" type="button" onClick={onRetry}>重试</LuxButton>
-        </div>
-      </section>
-    );
-  }
-  const linkTo = library.id === GLOBAL_COLLECTION_LIBRARY_ID
-    ? `/libraries/${library.id}`
-    : `/libraries/${library.id}?sortBy=DateCreated&sortOrder=Descending`;
-  return <MediaRail title={title} items={items ?? []} linkTo={linkTo} />;
+export function homeRefetchInterval(data: unknown, realtimeState: RealtimeConnectionState = "disconnected"): number | false {
+  return data === undefined || realtimeState === "connected" ? false : queryRefreshIntervals.mediaSurface;
 }
 
 function EmptyLibraries() {

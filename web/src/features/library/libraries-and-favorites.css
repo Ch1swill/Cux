@@ -145,15 +145,15 @@
   box-shadow: var(--lux-poster-shadow-hover);
 }
 
-.lux-libraries-gallery .lux-library-card-gallery .lux-library-card-cover img {
+.lux-libraries-gallery .lux-library-card-gallery .lux-global-collection-library-cover img {
   transition: transform 0.48s var(--lux-ease);
 }
 
-.lux-libraries-gallery .lux-library-card-gallery:hover .lux-library-card-cover img {
+.lux-libraries-gallery .lux-library-card-gallery:hover .lux-global-collection-library-cover img {
   transform: scale(1.035);
 }
 
-.lux-libraries-gallery .lux-library-card-gallery .lux-library-card-cover::before {
+.lux-libraries-gallery .lux-library-card-gallery:not(.has-cover-image) .lux-library-card-cover::before {
   position: absolute;
   z-index: 2;
   inset: 0;
@@ -205,33 +205,21 @@
 }
 
 .lux-library-kind-badge {
-  position: absolute;
-  z-index: 3;
-  left: 10px;
-  bottom: 10px;
-  display: inline-flex;
-  align-items: center;
   padding: 4px 9px;
-  border: 0;
   border-radius: 999px;
-  color: rgba(255, 255, 255, 0.94);
-  background: rgba(12, 12, 16, 0.62);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  color: var(--lux-muted);
+  background: var(--lux-bg-pill);
   font-size: 0.68rem;
   font-weight: 560;
   line-height: 1.1;
-  pointer-events: none;
 }
 
 .lux-library-kind-badge.is-collection {
   color: #f6d598;
-  background: rgba(34, 24, 14, 0.74);
+  background: #362b1d;
 }
 
 .lux-libraries-gallery .lux-library-card-gallery .lux-library-card-copy {
-  display: grid;
-  gap: 4px;
   padding: 12px 2px 0;
 }
 
@@ -243,7 +231,7 @@
 }
 
 .lux-library-card-subtitle {
-  display: block;
+  grid-column: 1 / -1;
   overflow: hidden;
   color: var(--lux-subtle);
   font-size: 0.78rem;

@@ -25,14 +25,10 @@ describe("AdminUsersPage user actions", () => {
     vi.spyOn(api, "adminUsers").mockResolvedValue({ users: [], page: 1, pageSize: 20, totalCount: 0 });
     vi.spyOn(api, "adminLibraries").mockResolvedValue({ libraries: [] });
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ data: [] })));
-    const invitations = vi.spyOn(api, "adminUserInvitations");
-    const registrations = vi.spyOn(api, "adminUserRegistrations");
     renderPage(7, `/admin/users?view=${view}`);
     await act(async () => { await vi.waitFor(() => expect(api.adminUsers).toHaveBeenCalled()); });
     expect(container.textContent).toContain("创建用户");
     expect(container.textContent).not.toMatch(/邀请|注册审批|待审批/);
-    expect(invitations).not.toHaveBeenCalled();
-    expect(registrations).not.toHaveBeenCalled();
   });
 
   it("shows the user list before library access options finish loading", async () => {

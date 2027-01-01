@@ -5,9 +5,6 @@ export interface HexAdminUserSummary {
   emby_user_name: string;
   display_name?: string;
   is_disabled?: boolean;
-  expires_at?: string;
-  never_expires?: boolean;
-  is_expired?: boolean;
   ip_threshold?: number;
   effective_ip_threshold?: number;
   groups?: string[];
@@ -108,18 +105,6 @@ export function resolveUserDisabledState(
   return { isDisabled: true, hasReason: false, reasonText: "" };
 }
 
-export function formatHexExpiry(summary?: HexAdminUserSummary | null): {
-  label: string;
-  tone: "ok" | "warn" | "muted";
-} {
-  if (!summary) return { label: "未同步", tone: "muted" };
-  if (summary.never_expires) return { label: "永不过期", tone: "ok" };
-  if (!summary.expires_at) return { label: "未设到期", tone: "muted" };
-  const dateOnly = summary.expires_at.slice(0, 10);
-  if (summary.is_expired) return { label: `已到期（${dateOnly}）`, tone: "warn" };
-  return { label: `${dateOnly} 到期`, tone: "ok" };
-}
-
 export function formatHexIpThreshold(summary?: HexAdminUserSummary | null): {
   label: string;
   isCustom: boolean;
@@ -129,11 +114,6 @@ export function formatHexIpThreshold(summary?: HexAdminUserSummary | null): {
     return { label: `${summary.ip_threshold} IP`, isCustom: true };
   }
   return { label: `默认 ${summary.effective_ip_threshold || 2} IP`, isCustom: false };
-}
-
-export function formatHexDateInputValue(value?: string | null): string {
-  if (!value) return "";
-  return value.slice(0, 10);
 }
 
 export function formatHexDateTime(value?: string | null): string {
@@ -210,19 +190,6 @@ export async function fetchHexUserGroups(signal?: AbortSignal): Promise<HexUserG
   }
 }
 
-export async function updateHexUserExpiry(
-  userId: string,
-  payload: { expires_at: string; never_expires: boolean },
-): Promise<void> {
-  const res = await fetch(`/api/hex/users/emby/${encodeURIComponent(userId)}/expiry`, {
-    method: "PUT",
-    credentials: "same-origin",
-    headers: hexJsonHeaders(),
-    body: JSON.stringify(payload),
-  });
-  await parseHexMutationResponse(res, "更新到期时间失败");
-}
-
 export async function updateHexUserIpThreshold(userId: string, ipThreshold: number): Promise<void> {
   const res = await fetch(`/api/hex/users/emby/${encodeURIComponent(userId)}/ip-threshold`, {
     method: "PUT",
@@ -260,55 +227,6 @@ export async function syncHexUserGroups(
       await parseHexMutationResponse(res, "移出用户组失败");
     }),
   ]);
-}
-
-export async function batchAddHexUserExpiry(userIds: readonly string[], days: number): Promise<number> {
-  const res = await fetch("/api/hex/users/emby/batch-expiry", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: hexJsonHeaders(),
-    body: JSON.stringify({ user_ids: userIds, days }),
-  });
-  const data = await parseHexMutationResponse<{ updated?: number; success_count?: number }>(res, "批量增加到期天数失败");
-  return Number(data.success_count ?? data.updated ?? userIds.length);
-}
-
-export async function batchSetHexUserNeverExpire(userIds: readonly string[]): Promise<number> {
-  const res = await fetch("/api/hex/users/emby/batch-never-expire", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: hexJsonHeaders(),
-    body: JSON.stringify({ user_ids: userIds, never_expires: true }),
-  });
-  const data = await parseHexMutationResponse<{ updated?: number; success_count?: number }>(res, "批量设为永不过期失败");
-  return Number(data.success_count ?? data.updated ?? userIds.length);
-}
-
-export async function batchClearHexUserExpiry(userIds: readonly string[]): Promise<number> {
-  const res = await fetch("/api/hex/users/emby/batch-clear-expiry", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: hexJsonHeaders(),
-    body: JSON.stringify({ user_ids: userIds }),
-  });
-  const data = await parseHexMutationResponse<{ updated?: number; success_count?: number }>(res, "批量清除到期时间失败");
-  return Number(data.success_count ?? data.updated ?? userIds.length);
-}
-
-export async function batchSetHexUserExpiryDate(
-  userIds: readonly string[],
-  expiresAt: string,
-): Promise<Array<{ userId: string; success: boolean; error?: string }>> {
-  return Promise.all(
-    userIds.map(async (userId) => {
-      try {
-        await updateHexUserExpiry(userId, { expires_at: expiresAt, never_expires: false });
-        return { userId, success: true };
-      } catch (err) {
-        return { userId, success: false, error: err instanceof Error ? err.message : "设置失败" };
-      }
-    }),
-  );
 }
 
 export async function batchSetHexUserIpThreshold(

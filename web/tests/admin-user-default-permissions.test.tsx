@@ -52,7 +52,6 @@ describe("AdminUserSettingsPage new user permission defaults", () => {
     await act(async () => {
       findMode("SELECTED").click();
       libraryCheckboxes()[0]?.click();
-      findInput("允许下载").click();
       expect(container.textContent).not.toContain("视频转码");
       changeNumberInput("3");
     });
@@ -64,7 +63,7 @@ describe("AdminUserSettingsPage new user permission defaults", () => {
           ...defaults(),
           libraryAccessMode: "SELECTED",
           libraryIds: ["library-1"],
-          canDownload: true,
+          canDownload: false,
           maxSimultaneousPlaybacks: 3,
         },
       }));
@@ -135,7 +134,6 @@ describe("AdminUserSettingsPage new user permission defaults", () => {
     await act(async () => findActionButton("编辑预设 Family").click());
     await act(async () => {
       changeTextInput("预设名称", "Friends");
-      findInput("允许下载").click();
       changePresetNumberInput("4");
     });
     await act(async () => {
@@ -145,7 +143,7 @@ describe("AdminUserSettingsPage new user permission defaults", () => {
         description: "A reusable permission snapshot",
         isAdmin: false,
         canManageServer: false,
-        permissions: { ...defaults(), canDownload: true, maxSimultaneousPlaybacks: 4 },
+        permissions: { ...defaults(), canDownload: false, maxSimultaneousPlaybacks: 4 },
       }));
     });
     expect(container.querySelector('[role="status"]')?.textContent).toContain("已更新");

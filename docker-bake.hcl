@@ -1,17 +1,9 @@
 target "runtime" {
-  context    = "."
-  dockerfile = "runtime/Dockerfile"
+  context = "."
+  target  = "runtime"
 }
 
 target "app" {
-  context    = "."
-  dockerfile = "Dockerfile"
-
-  contexts = {
-    "lux-runtime" = "target:runtime"
-  }
-
-  args = {
-    LUX_RUNTIME_IMAGE = "lux-runtime"
-  }
+  context = "."
+  tags    = ["ch1swill/cux:local"]
 }

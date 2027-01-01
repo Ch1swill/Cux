@@ -14,8 +14,6 @@ import {
 import { api } from "../src/lib/api/client";
 import type {
   AccountPreferences,
-  AdminMailSettingsResponse,
-  AdminRegistrationSettings,
   AdminSettings,
   AdminUser,
 } from "../src/lib/api/types";
@@ -286,15 +284,6 @@ describe("admin user management page composition", () => {
   }
 
   function mockSettingsApis() {
-    vi.spyOn(api, "adminRegistrationSettings").mockResolvedValue({
-      registrationMode: "INVITATION_ONLY",
-      version: 1,
-    } satisfies AdminRegistrationSettings);
-    vi.spyOn(api, "adminMailSettings").mockResolvedValue({
-      configured: false,
-      credentialsConfigured: false,
-      settings: null,
-    } satisfies AdminMailSettingsResponse);
     vi.spyOn(api, "adminUserPermissionPresets").mockResolvedValue({ presets: [] });
     vi.spyOn(api, "adminLibraries").mockResolvedValue({ libraries: [] });
     vi.spyOn(api, "adminSettings").mockResolvedValue(makeAdminSettings());

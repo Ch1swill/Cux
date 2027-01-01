@@ -4,6 +4,7 @@ use crate::application::scraper::ScraperFailureCause;
 
 pub(super) fn api_routes() -> Router<ReadyAppState> {
     Router::new()
+        .route("/api/v1/admin/integrity/{item_id}", post(admin_fill_one))
         .route(
             "/api/v1/admin/metadata/pending",
             get(admin_list_pending_metadata),
@@ -362,6 +363,34 @@ pub(crate) async fn admin_list_metadata_reidentify(
         "page": offset / limit + 1,
         "pageSize": limit,
     })))
+}
+
+async fn admin_fill_one(
+    AdminCsrfUser(actor): AdminCsrfUser,
+    headers: HeaderMap,
+    State(state): State<ReadyAppState>,
+    Path(item_id): Path<crate::domain::ids::ItemId>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    // A series or season in this report means exactly that row, never its descendants.
+    let service = state.metadata_reidentify();
+    let job = service
+        .create_fill_missing_job(vec![item_id.to_string()])
+        .await
+        .api_err(&headers)?;
+    service
+        .dispatch_job(&job)
+        .await
+        .map_err(|error| metadata_dispatch_unavailable(&headers, &job.id, error))?;
+    record_audit_event_for_actor(
+        &state,
+        &actor,
+        "METADATA_REIDENTIFY_STARTED",
+        Some("metadata_reidentify_job"),
+        Some(&job.id),
+        "{}",
+    )
+    .await;
+    Ok((StatusCode::ACCEPTED, Json(json!({"queued": true}))))
 }
 
 pub(crate) async fn admin_start_metadata_reidentify(

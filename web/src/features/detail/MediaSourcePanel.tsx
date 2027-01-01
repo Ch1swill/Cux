@@ -136,6 +136,7 @@ function MediaSourceSelector({
         {audioStreams.length ? (
           <MediaTrackSelector
             type="AUDIO"
+            iinaOnly={selectedSource?.sourceKind === "STRM_URL"}
             streams={audioStreams}
             selectedStreamIndex={selectedAudioStreamIndex}
             onSelect={onAudioSelect}
@@ -155,11 +156,13 @@ function MediaSourceSelector({
 }
 
 function MediaTrackSelector({
+  iinaOnly,
   type,
   streams,
   selectedStreamIndex,
   onSelect,
 }: {
+  iinaOnly?: boolean;
   type: "AUDIO" | "SUBTITLE";
   streams: MediaStream[];
   selectedStreamIndex?: string;
@@ -174,7 +177,7 @@ function MediaTrackSelector({
   return (
     <div className="lux-track-selector lux-source-control" data-track-selector={type.toLowerCase()}>
       <div className="lux-section-heading">
-        <h2 id={headingId}>选择{label}</h2>
+        <h2 id={headingId}>{iinaOnly ? "IINA " : "选择"}{label}</h2>
         <span>{streams.length} 条{label}轨</span>
       </div>
       <div className="lux-track-select">

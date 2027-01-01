@@ -354,6 +354,7 @@ async fn build_app_state(
         emby_auth,
         read_network_proxy_url(&config.config_dir),
     )
+    .with_cux_tasks()
     .with_restart_handle(RestartHandle::new(control_tx));
     if requires_database_selection {
         app_state = app_state.require_database_selection();

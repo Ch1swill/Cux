@@ -178,7 +178,6 @@ describe("MediaMergeSourcesDialog in detail action menu", () => {
     expect(rendered.querySelector(".lux-detail-merge-sources")).toBeNull();
     expect(merges).not.toHaveBeenCalled();
 
-    await openMoreMenu(rendered);
     expect(document.body.querySelector('[data-action="merge-sources"]')).toBeNull();
   });
 

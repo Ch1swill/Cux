@@ -182,13 +182,6 @@ impl MetadataSelectionService {
             item_id,
         )
         .await;
-        crate::application::hexgate_bridges::enqueue_episode_for_segment_backfill(
-            hexgate,
-            &self.database,
-            item_id,
-            "lux_manual_selection",
-        )
-        .await;
     }
 
     #[cfg(test)]

@@ -21,14 +21,37 @@ describe("AdminOperationsPage", () => {
     vi.restoreAllMocks();
   });
 
+  it("reports coverage and repairs one title or one source without expanding descendants", async () => {
+    vi.spyOn(api, "adminScheduledTasks").mockResolvedValue({ scheduledTasks: [], total: 0 });
+    vi.spyOn(api, "adminScheduledTaskPlans").mockResolvedValue({ plans: [], total: 0, page: 1, pageSize: 50 });
+    vi.spyOn(api, "adminJobs").mockResolvedValue({ jobs: [] });
+    vi.spyOn(api, "adminMetadataReidentifyJobs").mockResolvedValue({ jobs: [] });
+    const check = vi.spyOn(api,"integrity").mockImplementation(async issue => ({
+      items: [{ id:"a", title:"第1集", itemType:"EPISODE", library:"剧集", sourceId: issue === "media" ? "s1" : undefined }],
+      totalSources: 4, indexedSources: 3, autoNew: true, selectedLibraries: 0, checked: 1, hasNext: false,
+    }));
+    const fill = vi.spyOn(api,"fillIntegrityItem").mockResolvedValue({queued:true});
+    const probe = vi.spyOn(api,"probeMissing").mockResolvedValue({queued:true});
+    renderPage(["/admin/jobs?tab=integrity"]);
+    const click = async (text: string) => {
+      await act(async () => { await vi.waitFor(() => expect(container.textContent).toContain(text)); });
+      await act(async () => [...container.querySelectorAll("button")].find(b=>b.textContent === text)?.click());
+    };
+    await click("仅补缺失");
+    expect(container.textContent).toContain("75%");
+    expect(fill).toHaveBeenCalledWith("a");
+    await click("缺少媒体信息");
+    await click("补提取");
+    expect(check).toHaveBeenLastCalledWith("media",1,"",expect.anything());
+    expect(probe).toHaveBeenCalledWith("a","s1");
+  });
+
   it("shows registered tasks before runtime records, logs, and library names finish loading", async () => {
     vi.spyOn(api, "adminScheduledTasks").mockResolvedValue({ scheduledTasks: [], total: 0 });
     vi.spyOn(api, "adminLibraries").mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, "adminJobs").mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, "adminMetadataReidentifyJobs").mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, "adminStrmProbeJobs").mockReturnValue(new Promise(() => {}));
-    vi.spyOn(api, "adminChapterDetectionJobs").mockReturnValue(new Promise(() => {}));
-    vi.spyOn(api, "adminDanmakuMatchJobs").mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, "adminLibraryCoverJobs").mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, "adminLogs").mockReturnValue(new Promise(() => {}));
     renderPage();
@@ -301,7 +324,7 @@ describe("AdminOperationsPage", () => {
     const nav = container.querySelector<HTMLElement>(".lux-workbench-nav");
     expect(nav).not.toBeNull();
     expect(nav?.textContent).toContain("3/3 库");
-    expect(nav?.textContent).toContain("1/3 库");
+    expect(nav?.textContent).not.toContain("1/3 库");
 
     // Quick-assign 电影库 from default plan into 剧集每日校验
     const movieAssign = container.querySelector<HTMLButtonElement>('button[role="combobox"][aria-label="电影库 所属计划"]');
@@ -316,13 +339,8 @@ describe("AdminOperationsPage", () => {
       }));
     });
 
-    // Switch to 片头片尾检测 in left nav and verify unsupported libraries are isolated
     const chapterNavBtn = container.querySelector<HTMLButtonElement>('button[data-workbench-task="CHAPTER_DETECTION"]');
-    expect(chapterNavBtn).not.toBeNull();
-    act(() => chapterNavBtn?.click());
-    expect(container.querySelector(".lux-workbench-detail")?.textContent).toContain("片头片尾默认计划");
-    expect(container.querySelector(".lux-workbench-unsupported")?.textContent).toContain("另有 2 个媒体库未接入");
-    expect(container.querySelector(".lux-workbench-unsupported")?.textContent).toContain("电影库");
+    expect(chapterNavBtn).toBeNull();
   });
 
   it("toggles plan enabled state directly on the row and allows clearing a library plan schedule", async () => {
@@ -960,8 +978,6 @@ describe("AdminOperationsPage", () => {
       ? Promise.resolve({ jobs: [{ id: "scan-issues", libraryId: "library-1", jobType: "RECONCILE_LIBRARY", status: "COMPLETED", scanPhase: "IDLE", hasPostprocessingIssues: true, canRetry: true }] })
       : unsupportedStatusError(status));
     vi.spyOn(api, "adminStrmProbeJobs").mockImplementation(unsupportedStatusError);
-    vi.spyOn(api, "adminChapterDetectionJobs").mockImplementation(unsupportedStatusError);
-    vi.spyOn(api, "adminDanmakuMatchJobs").mockImplementation(unsupportedStatusError);
     vi.spyOn(api, "adminLibraryCoverJobs").mockImplementation(unsupportedStatusError);
     vi.spyOn(api, "adminMetadataReidentifyJobs").mockResolvedValue({
       jobs: [{
@@ -1367,50 +1383,6 @@ describe("AdminOperationsPage", () => {
     expect(container.textContent).toContain("开始 STRM 媒体信息扫描");
   });
 
-  it("includes chapter detection and danmaku jobs in the common run list", async () => {
-    vi.spyOn(api, "adminJobs").mockResolvedValue({ jobs: [] });
-    vi.spyOn(api, "adminMetadataReidentifyJobs").mockResolvedValue({ jobs: [] });
-    vi.spyOn(api, "adminStrmProbeJobs").mockResolvedValue({ jobs: [] });
-    vi.spyOn(api, "adminChapterDetectionJobs").mockResolvedValue({ jobs: [{
-      id: "chapter-job-1",
-      libraryId: "library-1",
-      pluginId: "org.lux.chapter",
-      status: "RUNNING",
-      processedCount: 1,
-      totalCount: 4,
-    }] });
-    vi.spyOn(api, "adminDanmakuMatchJobs").mockResolvedValue({ jobs: [{
-      id: "danmaku-job-1",
-      libraryId: "library-1",
-      status: "FAILED",
-      processedCount: 4,
-      totalCount: 4,
-    }] });
-    const cancelChapter = vi.spyOn(api, "cancelChapterDetection").mockResolvedValue(undefined);
-    const retryDanmaku = vi.spyOn(api, "retryDanmakuMatch").mockResolvedValue({ job: {
-      id: "danmaku-job-2",
-      libraryId: "library-1",
-      status: "PENDING",
-      processedCount: 0,
-      totalCount: 4,
-    } });
-    vi.spyOn(api, "adminLogs").mockResolvedValue({ events: [] });
-    vi.spyOn(api, "adminScheduledTasks").mockResolvedValue({ scheduledTasks: [], total: 0 });
-    renderPage();
-
-    await act(async () => {
-      await vi.waitFor(() => expect(container.textContent).toContain("已注册任务"));
-    });
-    act(() => container.querySelector<HTMLButtonElement>('button[role="tab"]:nth-child(2)')?.click());
-    expect(container.textContent).toContain("片头片尾检测");
-    expect(container.textContent).toContain("弹幕匹配");
-    expect(container.textContent).toContain("1 / 4");
-    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="取消任务"]')?.click());
-    await act(async () => await vi.waitFor(() => expect(cancelChapter).toHaveBeenCalledWith("chapter-job-1")));
-    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="重试任务"]')?.click());
-    await act(async () => await vi.waitFor(() => expect(retryDanmaku).toHaveBeenCalledWith("danmaku-job-1")));
-  });
-
   it("shows library names and readable metadata for system log events", async () => {
     vi.spyOn(api, "adminJobs").mockResolvedValue({ jobs: [] });
     vi.spyOn(api, "adminMetadataReidentifyJobs").mockResolvedValue({ jobs: [] });
@@ -1429,7 +1401,7 @@ describe("AdminOperationsPage", () => {
     await act(async () => {
       await vi.waitFor(() => expect(container.textContent).toContain("已注册任务"));
     });
-    expect(container.querySelectorAll('button[role="tab"]')).toHaveLength(3);
+    expect(container.querySelectorAll('button[role="tab"]')).toHaveLength(4);
     expect(container.querySelector(".lux-operations-summary")).not.toBeNull();
 
     await openLogsTab("管理审计");
@@ -1525,7 +1497,7 @@ describe("AdminOperationsPage", () => {
       { timeout: 3000 },
     );
     expect(container.querySelector(".lux-operations-summary")).toBeNull();
-    expect(container.querySelector<HTMLButtonElement>('button[role="tab"]:nth-child(3)')?.getAttribute("aria-selected")).toBe("true");
+    expect(container.querySelector<HTMLButtonElement>('button[role="tab"]:nth-child(4)')?.getAttribute("aria-selected")).toBe("true");
 
     act(() => container.querySelector<HTMLButtonElement>('button[aria-label="工具与导出"]')?.click());
     await act(async () => {
@@ -1681,73 +1653,6 @@ describe("AdminOperationsPage", () => {
         ownerType: "GLOBAL",
         ownerId: "global",
         taskType: "STRM_MEDIA_INFO",
-      }));
-    });
-  });
-
-  it("edits and runs the global danmaku task without exposing a task toggle", async () => {
-    vi.spyOn(api, "adminJobs").mockResolvedValue({ jobs: [] });
-    vi.spyOn(api, "adminMetadataReidentifyJobs").mockResolvedValue({ jobs: [] });
-    vi.spyOn(api, "adminLogs").mockResolvedValue({ events: [] });
-    const updateSchedule = vi.spyOn(api, "updateAdminScheduledTask").mockResolvedValue({
-      scheduledTask: {
-        ownerType: "GLOBAL",
-        ownerId: "global",
-        ownerName: "全局",
-        taskType: "DANMAKU_MATCH",
-        name: "弹幕匹配",
-        schedule: "0 2 * * *",
-        isEnabled: true,
-      },
-    });
-    const runScheduledTask = vi.spyOn(api, "runAdminScheduledTask").mockResolvedValue({ status: "ACCEPTED", taskType: "DANMAKU_MATCH" });
-    vi.spyOn(api, "adminScheduledTasks").mockResolvedValue({
-      scheduledTasks: [{
-        id: "GLOBAL:global:DANMAKU_MATCH",
-        ownerType: "GLOBAL",
-        ownerId: "global",
-        ownerName: "全局",
-        taskType: "DANMAKU_MATCH",
-        name: "弹幕匹配",
-        description: "按插件配置匹配选定媒体库的弹幕。",
-        sourceType: "PLUGIN",
-        pluginId: "org.lux.danmaku",
-        schedule: "0 6 * * *",
-        isEnabled: true,
-      }],
-      total: 1,
-      page: 1,
-      pageSize: 100,
-    });
-    renderPage();
-
-    await act(async () => {
-      await vi.waitFor(() => expect(container.textContent).toContain("弹幕匹配"));
-    });
-    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="编辑弹幕匹配"]')?.click());
-    const input = container.querySelector<HTMLInputElement>("input[id^='schedule-GLOBAL']");
-    expect(input).not.toBeNull();
-    expect(container.querySelector<HTMLInputElement>("input[id^='enabled-GLOBAL']")).toBeNull();
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "0 2 * * *");
-      input?.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>(".lux-registered-task-editor button[type='submit']")?.click();
-      await vi.waitFor(() => expect(updateSchedule).toHaveBeenCalledWith({
-        ownerType: "GLOBAL",
-        ownerId: "global",
-        taskType: "DANMAKU_MATCH",
-        schedule: "0 2 * * *",
-        isEnabled: undefined,
-      }));
-    });
-    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="立即执行弹幕匹配"]')?.click());
-    await act(async () => {
-      await vi.waitFor(() => expect(runScheduledTask).toHaveBeenCalledWith({
-        ownerType: "GLOBAL",
-        ownerId: "global",
-        taskType: "DANMAKU_MATCH",
       }));
     });
   });
@@ -2093,7 +1998,7 @@ describe("AdminOperationsPage", () => {
     await act(async () => {
       await vi.waitFor(() => expect(kpiValue("正在运行")).toBe("1"));
     });
-    expect(kpiValue("失败记录")).toBe("1");
+    expect(kpiValue("需留意")).toBe("1");
 
     // Switch to Runs tab and filter to COMPLETED only
     act(() => container.querySelector<HTMLButtonElement>('button[role="tab"]:nth-child(2)')?.click());
@@ -2104,14 +2009,14 @@ describe("AdminOperationsPage", () => {
       await vi.waitFor(() => expect(container.querySelectorAll(".lux-admin-job-row")).toHaveLength(1));
     });
     expect(kpiValue("正在运行")).toBe("1");
-    expect(kpiValue("失败记录")).toBe("1");
+    expect(kpiValue("需留意")).toBe("1");
 
     // Switch to Logs tab: KPI summary cards hide to give logs full height, and returning to task tabs keeps KPIs 1 and 1
-    act(() => container.querySelector<HTMLButtonElement>('button[role="tab"]:nth-child(3)')?.click());
+    act(() => container.querySelector<HTMLButtonElement>('button[role="tab"]:nth-child(4)')?.click());
     expect(container.querySelector(".lux-operations-summary")).toBeNull();
     act(() => container.querySelector<HTMLButtonElement>('button[role="tab"]:nth-child(1)')?.click());
     expect(kpiValue("正在运行")).toBe("1");
-    expect(kpiValue("失败记录")).toBe("1");
+    expect(kpiValue("需留意")).toBe("1");
   });
 
   it("generates unique input IDs across registered task rows without IDs and resets row errors on edit or cancel", async () => {
@@ -2187,7 +2092,7 @@ describe("AdminOperationsPage", () => {
   });
 
   async function openLogsTab(channelLabel?: string) {
-    act(() => container.querySelector<HTMLButtonElement>('button[role="tab"]:nth-child(3)')?.click());
+    act(() => container.querySelector<HTMLButtonElement>('button[role="tab"]:nth-child(4)')?.click());
     await vi.waitFor(
       async () => {
         await act(async () => {
@@ -2203,6 +2108,9 @@ describe("AdminOperationsPage", () => {
       );
       expect(channelButton).toBeDefined();
       act(() => channelButton?.click());
+      await act(async () => {
+        await vi.waitFor(() => expect(container.querySelector(".lux-operations-log-row")).not.toBeNull());
+      });
     }
   }
 
@@ -2224,12 +2132,6 @@ describe("AdminOperationsPage", () => {
     }
     if (!vi.isMockFunction(api.adminStrmProbeJobs)) {
       vi.spyOn(api, "adminStrmProbeJobs").mockResolvedValue({ jobs: [] });
-    }
-    if (!vi.isMockFunction(api.adminChapterDetectionJobs)) {
-      vi.spyOn(api, "adminChapterDetectionJobs").mockResolvedValue({ jobs: [] });
-    }
-    if (!vi.isMockFunction(api.adminDanmakuMatchJobs)) {
-      vi.spyOn(api, "adminDanmakuMatchJobs").mockResolvedValue({ jobs: [] });
     }
     if (!vi.isMockFunction(api.adminLibraryCoverJobs)) {
       vi.spyOn(api, "adminLibraryCoverJobs").mockResolvedValue({ jobs: [] });

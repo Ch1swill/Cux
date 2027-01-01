@@ -102,14 +102,6 @@ export class ApiError extends Error {
   }
 }
 
-export function publicAuthEndpointPath(sitePath: string, endpoint: string): string {
-  const prefix = sitePath.replace(/\/+$/, "");
-  if (!/^(?:\/[^/?#\\\s]+)*$/.test(prefix)) {
-    throw new ApiError("站点路径无效", { code: "INVALID_REQUEST", status: 400 });
-  }
-  return prefix + endpoint;
-}
-
 function readCookie(name: string): string {
   if (typeof document === "undefined") return "";
   try {
@@ -189,29 +181,6 @@ export class LuxApiTransport {
       headers,
     });
     return this.decodeResponse<T>(response);
-  }
-
-  protected async requestPublic<T>(path: string, options: RequestInit = {}): Promise<T> {
-    const headers = new Headers(options.headers);
-    headers.set("Accept", "application/json");
-    if (options.body && !headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
-    }
-    const response = await fetch(path, {
-      ...options,
-      credentials: "omit",
-      headers,
-    });
-    return this.decodeResponse<T>(response);
-  }
-
-  protected async requestPublicAuth<T>(
-    sitePath: string,
-    endpoint: string,
-    options: RequestInit = {},
-  ): Promise<T> {
-    const path = publicAuthEndpointPath(sitePath, endpoint);
-    return this.requestPublic<T>(path, options);
   }
 
   protected async requestBlob(path: string, accept: string): Promise<Blob> {

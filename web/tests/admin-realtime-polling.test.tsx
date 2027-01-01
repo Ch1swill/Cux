@@ -183,16 +183,12 @@ describe("admin fallback polling", () => {
     vi.spyOn(api, "adminJobs").mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, "adminMetadataReidentifyJobs").mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, "adminStrmProbeJobs").mockReturnValue(new Promise(() => {}));
-    vi.spyOn(api, "adminChapterDetectionJobs").mockReturnValue(new Promise(() => {}));
-    vi.spyOn(api, "adminDanmakuMatchJobs").mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, "adminLibraryCoverJobs").mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, "adminLogs").mockReturnValue(new Promise(() => {}));
 
     renderPage(<AdminOperationsPage />, { connection: true });
     const jobKeys = [
       queryKeys.adminStrmProbeJobs(""),
-      queryKeys.adminChapterDetectionJobs(""),
-      queryKeys.adminDanmakuMatchJobs(""),
       queryKeys.adminLibraryCoverJobs(""),
     ];
     for (const key of jobKeys) expect(intervalOf(key)).toBe(queryRefreshIntervals.adminJobs);
@@ -215,8 +211,6 @@ describe("admin fallback polling", () => {
     vi.spyOn(api, "adminJobs").mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, "adminMetadataReidentifyJobs").mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, "adminStrmProbeJobs").mockReturnValue(new Promise(() => {}));
-    vi.spyOn(api, "adminChapterDetectionJobs").mockReturnValue(new Promise(() => {}));
-    vi.spyOn(api, "adminDanmakuMatchJobs").mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, "adminLibraryCoverJobs").mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, "adminLogs").mockReturnValue(new Promise(() => {}));
 

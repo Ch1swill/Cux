@@ -45,7 +45,7 @@ pub(super) fn plugin() -> Option<DiscoveredPlugin> {
     })
 }
 
-fn placeholder(title: &str) -> bool {
+pub(crate) fn placeholder(title: &str) -> bool {
     let lower = title.trim().to_ascii_lowercase();
     let digits = lower
         .strip_prefix('第')

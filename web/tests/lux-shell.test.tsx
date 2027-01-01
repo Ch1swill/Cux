@@ -553,7 +553,7 @@ describe("LuxShell user control", () => {
     act(() => lastSocket().message({ type: "invalidate", channel: "user", scope: "home" }));
     await vi.waitFor(() => expect(latest).toHaveBeenCalledTimes(2));
     await vi.waitFor(() => expect(container.querySelector<HTMLImageElement>(
-      '[aria-label="最新电影库"] .lux-media-card img',
+      '[aria-label="最近添加的电影"] .lux-media-card img',
     )?.src).toContain("tag=local-poster-v1"));
     expect(container.textContent).toContain("首批本地电影");
   });
@@ -603,12 +603,12 @@ describe("LuxShell user control", () => {
     });
 
     await vi.waitFor(() => expect(container.querySelector<HTMLImageElement>(
-      '[aria-label="最新电影库"] .lux-media-card img',
+      '[aria-label="最近添加的电影"] .lux-media-card img',
     )?.src).toContain("tag=poster-v1"));
     act(() => lastSocket().message({ type: "invalidate", channel: "user", scope: "home" }));
     await vi.waitFor(() => expect(latest).toHaveBeenCalledTimes(2));
     await vi.waitFor(() => expect(container.querySelector<HTMLImageElement>(
-      '[aria-label="最新电影库"] .lux-media-card img',
+      '[aria-label="最近添加的电影"] .lux-media-card img',
     )?.src).toContain("tag=poster-v2"));
   });
 

@@ -20,7 +20,7 @@ import { queryKeys } from "../../lib/api/query-keys";
 import { clearSessionCaches } from "../../lib/api/session";
 import type { AccountPreferences, AuthSession, LuxUser } from "../../lib/api/types";
 import { useAvatar } from "../../lib/auth/avatar-context";
-import { moveLibrary, orderLibraries } from "./account-settings";
+import { carouselEnabled, saveCarouselEnabled, moveLibrary, orderLibraries } from "./account-settings";
 import { AccentOption, libraryKindLabel, SettingsSection, ToggleRow } from "./sections/AccountSectionPrimitives";
 import { AvatarEditorSection } from "./sections/AvatarEditorSection";
 import { PasswordChangeForm } from "./sections/PasswordChangeForm";
@@ -33,6 +33,7 @@ export function AccountPage({ user }: { user: LuxUser }) {
   const libraries = useQuery({ queryKey: queryKeys.libraries, queryFn: () => api.libraries() });
   const playbackSettings = useQuery({ queryKey: queryKeys.userSettings, queryFn: () => api.userSettings() });
   const { avatarUrl, setAvatarUrl } = useAvatar();
+  const [carousel, setCarousel] = useState(() => carouselEnabled(user.id));
   const [playedPercent, setPlayedPercent] = useState("95");
   const {
     accountPreferences,
@@ -467,6 +468,10 @@ export function AccountPage({ user }: { user: LuxUser }) {
               disabled={libraryOrderForced || playbackSettings.isPending || saveLibraryOrderPreference.isPending}
               onChange={(checked) => saveLibraryOrderPreference.mutate(checked)}
             />
+            <ToggleRow title="首页轮播" description="仅在这台设备生效。" checked={carousel} onChange={checked => {
+              saveCarouselEnabled(user.id, checked);
+              setCarousel(checked);
+            }} />
             <ToggleRow title="显示媒体库区块" description="在首页展示你有权限访问的媒体库。" checked={settings.showMediaLibraries} disabled={accountPreferencesDisabled} onChange={(checked) => updateSettings({ showMediaLibraries: checked })} />
             <ToggleRow title="显示继续观看区块" description="在首页保留最近播放但尚未看完的内容。" checked={settings.showContinueWatching} disabled={accountPreferencesDisabled} onChange={(checked) => updateSettings({ showContinueWatching: checked })} />
           </SettingsSection>

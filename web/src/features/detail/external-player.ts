@@ -53,20 +53,41 @@ export function resolveExternalStreamUrl(
   return `${base}/api/v1/items/${encodeURIComponent(itemId)}/stream${query}`;
 }
 
-export function buildExternalPlayerTargets(streamUrl: string): ExternalPlayerTarget[] {
+export type ExternalTracks = {
+  streams?: MediaSource["streams"];
+  audio?: string;
+  subtitle?: string;
+};
+
+// mpv numbers embedded tracks separately by type, starting at one. Never pass
+// arbitrary strings, server-side stream indexes or authenticated subtitle URLs.
+function iinaTracks({ streams = [], audio, subtitle }: ExternalTracks): string {
+  function track(type: string, selection?: string) {
+    const index = streams.filter(s => !s.isExternal && s.type?.toUpperCase() === type)
+      .sort((a,b) => a.index - b.index)
+      .findIndex(s => String(s.index) === selection);
+    return index + 1;
+  }
+  const aid = track("AUDIO", audio);
+  const sid = track("SUBTITLE", subtitle);
+  return (aid ? "&mpv_aid=" + aid : "") + (sid ? "&mpv_sid=" + sid : "");
+}
+
+export function buildExternalPlayerTargets(streamUrl: string, seconds?: number, tracks: ExternalTracks = {}): ExternalPlayerTarget[] {
   const encoded = encodeURIComponent(streamUrl);
+  const position = seconds != null && Number.isFinite(seconds) && seconds >= 0 ? Math.floor(seconds) : undefined;
   return [
     {
       id: "infuse",
       label: "Infuse",
       description: "Apple / iOS / macOS / tvOS",
-      href: `infuse://x-callback-url/play?url=${encoded}`,
+      href: `infuse://x-callback-url/play?url=${encoded}${position === undefined ? "" : "&position=" + position}`,
     },
     {
       id: "iina",
       label: "IINA",
       description: "macOS",
-      href: `iina://weblink?url=${encoded}`,
+      href: `iina://weblink?url=${encoded}${position === undefined ? "" : "&mpv_start=" + position}${iinaTracks(tracks)}`,
     },
     {
       id: "mpv",

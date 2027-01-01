@@ -45,7 +45,10 @@ describe("image variant rendering", () => {
 
   it("requests a 360px card variant only when enabled", () => {
     render(<MediaCardVisual item={item} landscape={false} />, true);
-    expect(container.querySelector("img")?.getAttribute("src")).toContain("poster-tag&w=360");
+    const poster = container.querySelector("img");
+    expect(poster?.getAttribute("src")).toContain("poster-tag&w=360");
+    expect(poster?.getAttribute("loading")).toBe("lazy");
+    expect(poster?.hasAttribute("fetchpriority")).toBe(false);
     act(() => root.unmount());
     container.remove();
 

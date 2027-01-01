@@ -19,7 +19,6 @@ describe("Cux public routes", () => {
     vi.spyOn(api, "setupStatus").mockResolvedValue({ initialized: true });
     vi.spyOn(api, "me").mockRejectedValue(new ApiError("需要登录", { status: 401 }));
     vi.spyOn(api, "loginBackground").mockResolvedValue({ source: "STATIC", images: [] });
-    vi.spyOn(api, "publicRegistrationSettings").mockResolvedValue({ registrationMode: "INVITATION_ONLY" });
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     container = document.createElement("div");
     document.body.append(container);
@@ -58,7 +57,7 @@ describe("Cux public routes", () => {
       await render(path);
       expect(container.querySelector("#username")).toBeTruthy();
       expect(container.textContent).not.toMatch(/注册|邀请|邮件验证/);
-      expect(api.publicRegistrationSettings).not.toHaveBeenCalled();
+      expect("publicRegistrationSettings" in api).toBe(false);
     },
   );
 });

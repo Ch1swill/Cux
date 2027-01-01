@@ -12,12 +12,10 @@ type MediaCardOverlayProps = {
   selected: boolean;
   readOnly: boolean;
   canManageMedia?: boolean;
-  canDownload?: boolean;
   children: ReactNode;
   artOverlay?: ReactNode;
   onSelectionChange?: (itemId: string, selected: boolean) => void;
   onEditorChange: (editor: MediaCardEditor) => void;
-  onScrapeDanmaku: () => void;
   contextPoint?: { x: number; y: number } | null;
   onDelete: () => void;
   onRefreshMetadata: () => void;
@@ -33,12 +31,10 @@ export const MediaCardOverlay = memo(function MediaCardOverlay({
   selected,
   readOnly,
   canManageMedia = true,
-  canDownload = true,
   children,
   artOverlay,
   onSelectionChange,
   onEditorChange,
-  onScrapeDanmaku,
   contextPoint,
   onDelete,
   onRefreshMetadata,
@@ -62,12 +58,10 @@ export const MediaCardOverlay = memo(function MediaCardOverlay({
       {canInteract ? (
         <MediaActionMenu
           item={item}
-          canDownload={canDownload}
           contextPoint={contextPoint}
           onEditMetadata={canManageMedia ? () => onEditorChange("metadata") : undefined}
           onEditImages={canManageMedia ? () => onEditorChange("images") : undefined}
           onEditSubtitles={canEditSubtitles ? () => onEditorChange("subtitles") : undefined}
-          onScrapeDanmaku={canManageMedia ? onScrapeDanmaku : undefined}
           onIdentify={canManageMedia ? () => onEditorChange("identify") : undefined}
           onDelete={canManageMedia ? onDelete : undefined}
           onRefreshMetadata={canManageMedia ? onRefreshMetadata : undefined}

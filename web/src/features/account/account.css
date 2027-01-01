@@ -17,8 +17,6 @@
 .lux-account-page {
   --lux-settings-line: var(--lux-hairline);
   --lux-account-settings-gap: 20px;
-  max-width: 920px;
-  margin-inline: auto;
 }
 
 .lux-account-page-heading {

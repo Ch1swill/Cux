@@ -17,7 +17,7 @@ describe("MediaActionMenu", () => {
     container.remove();
   });
 
-  it("shows only the first four requested media actions and keeps the selected source in download links", async () => {
+  it("offers media management without downloads", async () => {
     const onEditMetadata = vi.fn();
     const onEditImages = vi.fn();
     const onEditSubtitles = vi.fn();
@@ -64,10 +64,8 @@ describe("MediaActionMenu", () => {
 
     const actions = [...document.body.querySelectorAll<HTMLElement>("[role=menuitem]")]
       .map((element) => element.textContent?.replace(/\s+/g, " ").trim());
-    expect(actions).toEqual(["下载", "编辑元数据", "编辑图像", "编辑字幕", "删除", "元数据匹配", "刷新元数据", "扫描所在文件夹", "锁定元数据", "解锁元数据"]);
-    expect(document.body.querySelector("[data-action=download-to]")).toBeNull();
-    expect(document.body.querySelector<HTMLAnchorElement>("[data-action=download]")?.getAttribute("href"))
-      .toBe("/api/v1/items/item-1/download?sourceId=source-4k");
+    expect(actions).toEqual(["编辑元数据", "编辑图像", "编辑字幕", "删除", "元数据匹配", "刷新元数据", "扫描所在文件夹", "锁定元数据", "解锁元数据"]);
+    expect(document.body.querySelector("[data-action=download]")).toBeNull();
 
     await act(async () => {
       document.body.querySelector<HTMLElement>("[data-action=edit-metadata]")?.click();
@@ -300,8 +298,7 @@ describe("MediaActionMenu", () => {
     expect(document.body.querySelector("[role=menu]")).toBeNull();
   });
 
-  it("opens at a context-menu point and offers danmaku scraping for movies", async () => {
-    const onScrapeDanmaku = vi.fn();
+  it("opens at a context-menu point without danmaku scraping for movies", async () => {
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -314,7 +311,6 @@ describe("MediaActionMenu", () => {
             contextPoint={{ x: 220, y: 180 }}
             onEditMetadata={() => undefined}
             onEditImages={() => undefined}
-            onScrapeDanmaku={onScrapeDanmaku}
           />
         </MemoryRouter>,
       );
@@ -322,13 +318,10 @@ describe("MediaActionMenu", () => {
 
     const menu = document.body.querySelector<HTMLElement>("[role=menu]");
     expect(menu).not.toBeNull();
-    expect(menu?.textContent).toContain("刮削弹幕");
+    expect(menu?.textContent).not.toContain("刮削弹幕");
     expect(menu?.style.left).toBe("220px");
     expect(menu?.style.position).toBe("fixed");
 
-    await act(async () => document.body.querySelector<HTMLElement>("[data-action=scrape-danmaku]")?.click());
-    expect(onScrapeDanmaku).toHaveBeenCalledOnce();
-    expect(document.body.querySelector("[role=menu]")).toBeNull();
   });
 
   it("hides danmaku scraping for item types without a matchable source", async () => {
@@ -350,7 +343,7 @@ describe("MediaActionMenu", () => {
     });
     await act(async () => container.querySelector<HTMLButtonElement>(".lux-media-actions-trigger")?.click());
 
-    expect(document.body.querySelector("[role=menu]")?.textContent).not.toContain("刮削弹幕");
+    expect(document.body.querySelector("[role=menu]")?.textContent).not.not.toContain("刮削弹幕");
     expect(document.body.querySelector("[data-action=scrape-danmaku]")).toBeNull();
   });
 
@@ -479,7 +472,7 @@ describe("MediaActionMenu", () => {
 
     const menu = document.body.querySelector<HTMLElement>("[role=menu]");
     const items = [...(menu?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
-    expect(items.length).toBe(4);
+    expect(items.length).toBe(3);
     expect(document.activeElement).toBe(items[0]);
 
     await act(async () => {

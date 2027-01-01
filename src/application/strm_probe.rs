@@ -169,8 +169,8 @@ struct ProbeJobTarget<'a> {
 
 #[derive(Clone)]
 pub struct StrmProbeService {
-    database: Database,
-    plugins: PluginService,
+    pub(super) database: Database,
+    pub(super) plugins: PluginService,
     operations: Arc<Mutex<HashMap<String, Arc<Semaphore>>>>,
     /// Caps total concurrent STRM probes across every operation and library.
     global: Arc<Semaphore>,
@@ -185,6 +185,9 @@ pub struct StrmProbeService {
     /// Serializes playback-triggered probes so a burst of plays adds at most one extra plugin
     /// process to whatever bulk job is running.
     playback_probe_slot: Arc<Semaphore>,
+    // Short-lived, bounded cache. Never store the original target or an image.
+    recent_probes:
+        Arc<Mutex<HashMap<[u8; 32], (Instant, crate::application::probe::MediaProbeResult)>>>,
     cancellations: CancelRegistry,
     resources: ResourceMetrics,
 }
@@ -201,6 +204,7 @@ impl StrmProbeService {
             playback_probe_sources: Arc::new(StdMutex::new(HashSet::new())),
             playback_probe_cooldowns: CooldownMap::new(1024),
             host_cooldowns: CooldownMap::new(256),
+            recent_probes: Arc::default(),
             playback_probe_slot: Arc::new(Semaphore::new(1)),
             cancellations: CancelRegistry::new(),
             resources: ResourceMetrics::new(),
@@ -280,7 +284,8 @@ impl StrmProbeService {
         let Some(settings) = self.plugins.enabled_media_info_settings().await? else {
             return Ok(None);
         };
-        if !settings.library_ids.contains(&library_id)
+        if !settings.auto_new
+            || (!settings.library_ids.is_empty() && !settings.library_ids.contains(&library_id))
             || (!settings.media_info_enabled && !settings.thumbnail_enabled)
         {
             return Ok(None);
@@ -334,7 +339,10 @@ impl StrmProbeService {
                     ..ProbeJobTarget::default()
                 },
                 total_count,
-                StrmProbeOptions::from_media_info_settings(&settings),
+                StrmProbeOptions {
+                    include_ready: false,
+                    ..StrmProbeOptions::from_media_info_settings(&settings)
+                },
             )
             .await?;
         Ok(Some(job))
@@ -372,6 +380,13 @@ impl StrmProbeService {
             .await?
             .ok_or(StrmProbeError::JobNotFound)?;
         Ok(strm_probe_job(job))
+    }
+
+    pub(crate) async fn enqueue_missing(&self, item: &str, source: &str) -> bool {
+        self.playback_probe_settings_for_source(item, source)
+            .await
+            .is_ok_and(|v| v.is_some())
+            && self.schedule_playback_probe(item, source, None)
     }
 
     pub fn schedule_playback_probe(
@@ -1013,6 +1028,30 @@ impl StrmProbeService {
         outcome
     }
 
+    async fn existing_probe(
+        &self,
+        source: &StoredStrmMediaSource,
+    ) -> Option<crate::application::probe::MediaProbeResult> {
+        use crate::application::probe::{
+            media_info_sidecar_path, read_media_info_sidecar_from_root,
+        };
+        let relative = media_info_sidecar_path(Path::new(&source.relative_path))?;
+        if let Ok(media) =
+            read_media_info_sidecar_from_root(&source.root_path, relative.to_str()?).await
+            && cacheable_probe(&media)
+        {
+            return Some(media);
+        }
+        let target = source.external_url.as_deref()?;
+        if !Path::new(target).is_absolute() && !target.contains("://") {
+            return None;
+        }
+        let key: [u8; 32] = Sha256::digest(target.as_bytes()).into();
+        let cache = self.recent_probes.lock().await;
+        let (at, media) = cache.get(&key)?;
+        (at.elapsed() < Duration::from_secs(900)).then(|| media.clone())
+    }
+
     async fn probe_source_inner(
         &self,
         source: StoredStrmMediaSource,
@@ -1085,6 +1124,21 @@ impl StrmProbeService {
         if !media_info_needed && !thumbnail_needed {
             return SourceOutcome::skipped(source.source_id, source.has_media_info);
         }
+        let reuse = media_info_needed && !options.include_ready && !thumbnail_needed;
+        if reuse && let Some(media) = self.existing_probe(&source).await {
+            return SourceOutcome::ready(
+                source.source_id,
+                source.item_id,
+                source.root_path,
+                path,
+                MediaProbeOutput {
+                    media,
+                    thumbnail_jpeg: None,
+                },
+                true,
+                &[],
+            );
+        }
         let Some(url) = source.external_url else {
             return SourceOutcome::failed(
                 &source.source_id,
@@ -1092,6 +1146,7 @@ impl StrmProbeService {
                 "STRM file has no stored target; rescan the library to read it again".to_owned(),
             );
         };
+        let cache_key = Sha256::digest(url.as_bytes()).into();
         let url = match probe_target(&url, &source.root_path, &source.relative_path).await {
             Ok(target) => target,
             Err(message) => {
@@ -1125,6 +1180,16 @@ impl StrmProbeService {
             .await;
         match result {
             Ok(result) => {
+                if media_info_needed && cacheable_probe(&result.media) {
+                    let mut cache = self.recent_probes.lock().await;
+                    if cache.len() >= 128 {
+                        cache.retain(|_, (at, _)| at.elapsed() < Duration::from_secs(900));
+                        if cache.len() >= 128 {
+                            cache.clear();
+                        }
+                    }
+                    cache.insert(cache_key, (Instant::now(), result.media.clone()));
+                }
                 self.clear_playback_cooldown(&source.source_id);
                 let mut outcome = SourceOutcome::ready(
                     source.source_id,
@@ -1287,7 +1352,7 @@ impl StrmProbeService {
                 true,
             )
             .await?;
-            let sidecar_result = if job.write_sidecars {
+            let sidecar_result = if job.write_sidecars && outcome.sidecar_context.is_some() {
                 write_media_info_sidecar_with_context(
                     &outcome.path,
                     &result.media,
@@ -1452,6 +1517,13 @@ impl StrmProbeService {
             tokio::time::sleep(duration).await;
         }
     }
+}
+
+fn cacheable_probe(media: &crate::application::probe::MediaProbeResult) -> bool {
+    media
+        .streams
+        .iter()
+        .any(|s| s.stream_type == crate::application::probe::StreamType::Video)
 }
 
 fn extract_url_host(url: &str) -> Option<String> {
@@ -1820,6 +1892,65 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn sidecar_precedes_recent_probe_and_cache_is_target_specific()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let config = Config {
+            http_addr: "127.0.0.1:8097".parse()?,
+            config_dir: root.join("config"),
+        };
+        let db = Database::connect(&config).await?;
+        let service = StrmProbeService::new(
+            db.clone(),
+            PluginService::new(db.clone(), config.config_dir),
+        );
+        let mut source = StoredStrmMediaSource {
+            source_id: "source-1".to_owned(),
+            item_id: "item-1".to_owned(),
+            item_type: "MOVIE".to_owned(),
+            poster_fallback_required: false,
+            has_media_info: false,
+            external_url: Some("https://example.invalid/movie".to_owned()),
+            root_path: root.to_string_lossy().into_owned(),
+            relative_path: "Movie.strm".to_owned(),
+            thumbnail_path: None,
+            has_strm_poster: false,
+            has_strm_thumbnail: false,
+        };
+        let bytes = br#"{"RunTimeTicks":23,"MediaStreams":[{"Type":"Video"}]}"#;
+        let mut cached = crate::application::probe::parse_media_info_json(bytes)?;
+        cached.duration_ticks = Some(17);
+        let key = Sha256::digest(b"https://example.invalid/movie").into();
+        service
+            .recent_probes
+            .lock()
+            .await
+            .insert(key, (Instant::now(), cached));
+        assert_eq!(
+            service
+                .existing_probe(&source)
+                .await
+                .and_then(|m| m.duration_ticks),
+            Some(17)
+        );
+        let file = root.join("Movie-mediainfo.json");
+        fs::write(&file, bytes).await?;
+        assert_eq!(
+            service
+                .existing_probe(&source)
+                .await
+                .and_then(|m| m.duration_ticks),
+            Some(23)
+        );
+        fs::write(&file, br#"{"MediaStreams":[{"Type":"Audio"}]}"#).await?;
+        source.external_url = Some("https://example.invalid/other".into());
+        assert!(service.existing_probe(&source).await.is_none());
+        db.close().await;
+        Ok(())
     }
 
     #[tokio::test]

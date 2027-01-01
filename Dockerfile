@@ -1,4 +1,26 @@
-ARG LUX_RUNTIME_IMAGE=lux-runtime:hex-distroless-v1
+# Stage 1: prepare mount-point directories and fetch tiny PID-1 reaper (tini).
+FROM debian:bookworm-slim AS prep
+
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends tini; \
+    mkdir -p /rootfs/config /rootfs/media /rootfs/strm /rootfs/usr/share/doc/lux; \
+    rm -rf /var/lib/apt/lists/*
+
+# Stage 2: ultra-lean zero-shell Distroless Debian 12 runtime
+# (glibc 2.36 + libgcc_s + ca-certificates + tzdata, exact ABI match with rust:1.94-bookworm).
+FROM gcr.io/distroless/cc-debian12 AS runtime
+
+ARG LUX_RUNTIME_VERSION=hex-distroless-v1
+
+LABEL org.opencontainers.image.title="CUX Distroless runtime" \
+      org.opencontainers.image.version="$LUX_RUNTIME_VERSION" \
+      org.opencontainers.image.description="Zero-shell, zero-FFmpeg Distroless Debian 12 runtime for CUX"
+
+COPY --from=prep /usr/bin/tini /usr/bin/tini
+COPY --from=prep /rootfs /
+
+USER 0:0
 
 FROM node:22-bookworm-slim AS web-builder
 
@@ -173,14 +195,14 @@ RUN touch build.rs \
     && rm -rf target
 
 # Final zero-shell Distroless Debian 12 image (ordered least-changing -> most-changing).
-FROM ${LUX_RUNTIME_IMAGE}
+FROM runtime
 
 ARG LUX_VERSION=dev
 ARG LUX_REVISION=unknown
-LABEL org.opencontainers.image.title="Lux" \
+LABEL org.opencontainers.image.title="CUX" \
       org.opencontainers.image.version="$LUX_VERSION" \
       org.opencontainers.image.revision="$LUX_REVISION" \
-      org.opencontainers.image.description="Pure-Rust zero-FFmpeg Distroless unified Lux media server with built-in cloud, STRM, and subscription engine"
+      org.opencontainers.image.description="CUX personal media server on Debian Distroless"
 
 # Layer 1 (rarely changes): font license, bundled default plugins (~2.7 MB), and static brand assets (~1.6 MB)
 COPY --from=builder /src/assets/fonts/SmileySans-LICENSE.txt /usr/share/doc/lux/SmileySans-LICENSE.txt

@@ -9,16 +9,9 @@ import type {
   AdminScheduledTaskPlan,
   AdminMetadataReidentifyJob,
   AdminStrmProbeJob,
-  AdminChapterDetectionJob,
-  AdminDanmakuMatchJob,
-  ManualDanmakuSearchResponse,
   AdminLibraryCoverJob,
   AdminSettings,
   AdminSettingsPatch,
-  AdminMailSettingsResponse,
-  AdminRegistrationSettings,
-  MailSettings,
-  SmtpCredentialsInput,
   NetworkProxyDiagnostics,
   AdminMetadataCandidate,
   AdminMetadataBatchConfirmation,
@@ -29,6 +22,25 @@ import type {
 import { AdminUsersApiClient } from "./admin-users";
 
 export class AdminOperationsApiClient extends AdminUsersApiClient {
+  integrity(issue: string, page: number, libraryId: string, signal?: AbortSignal) {
+    const params = new URLSearchParams({ issue, page: String(page) });
+    if (libraryId) params.set("libraryId", libraryId);
+    return this.request<{
+      items: Array<{ id: string; title: string; library: string; itemType: string; series?: string; seasonNumber?: number; episodeNumber?: number; sourceId?: string }>;
+      hasNext: boolean; checked: number; totalSources: number; indexedSources: number; autoNew: boolean; selectedLibraries: number;
+    }>(`/api/v1/admin/integrity?${params}`, { signal });
+  }
+
+  fillIntegrityItem(itemId: string) {
+    return this.request<{ queued: boolean }>(
+      `/api/v1/admin/integrity/${encodeURIComponent(itemId)}`, { method: "POST" });
+  }
+
+  probeMissing(itemId: string, sourceId: string) {
+    return this.request<{ queued: boolean }>(
+      `/api/v1/admin/integrity/${encodeURIComponent(itemId)}/${encodeURIComponent(sourceId)}`, { method: "POST" });
+  }
+
   adminJobs(status?: string, filter?: { hasPostprocessingIssues?: boolean }) {
     const params = new URLSearchParams({ page: "1", pageSize: "50" });
     if (status) params.set("status", status);
@@ -171,120 +183,11 @@ export class AdminOperationsApiClient extends AdminUsersApiClient {
     );
   }
 
-  startChapterDetection(libraryId: string) {
-    return this.request<{ job: AdminChapterDetectionJob }>(
-      `/api/v1/admin/libraries/${encodeURIComponent(libraryId)}/chapter-detection`,
-      { method: "POST", body: JSON.stringify({}) },
-    );
-  }
-
-  adminChapterDetectionJobs(status?: string) {
-    const params = new URLSearchParams({ page: "1", pageSize: "50" });
-    if (status) params.set("status", status);
-    return this.request<{ jobs?: AdminChapterDetectionJob[] }>(
-      `/api/v1/admin/chapter-detection-jobs?${params}`,
-    );
-  }
-
-  cancelChapterDetection(jobId: string) {
-    return this.request<void>(
-      `/api/v1/admin/chapter-detection-jobs/${encodeURIComponent(jobId)}/cancel`,
-      { method: "POST" },
-    );
-  }
-
-  retryChapterDetection(jobId: string) {
-    return this.request<{ job: AdminChapterDetectionJob }>(
-      `/api/v1/admin/chapter-detection-jobs/${encodeURIComponent(jobId)}/retry`,
-      { method: "POST" },
-    );
-  }
-
-  adminDanmakuMatchJobs(status?: string) {
-    const params = new URLSearchParams({ page: "1", pageSize: "50" });
-    if (status) params.set("status", status);
-    return this.request<{ jobs?: AdminDanmakuMatchJob[] }>(
-      `/api/v1/admin/danmaku/match-jobs?${params}`,
-    );
-  }
-
   adminLibraryCoverJobs(status?: string) {
     const params = new URLSearchParams({ page: "1", pageSize: "50" });
     if (status) params.set("status", status);
     return this.request<{ jobs?: AdminLibraryCoverJob[] }>(
       `/api/v1/admin/library-cover-jobs?${params}`,
-    );
-  }
-
-  /**
-   * Administrator manual danmaku candidates for one item (ADR-052 P5).
-   *
-   * `query` defaults to the item's own title on the server; `limit` defaults to 20 and is capped at
-   * 50. Every search reaches the upstream provider, so the endpoint is rate limited per session and
-   * answers `429 RATE_LIMITED` when the budget is exhausted.
-   */
-  manualDanmakuSearch(
-    itemId: string,
-    options?: { query?: string; sourceId?: string; limit?: number },
-  ) {
-    const params = new URLSearchParams();
-    if (options?.query) params.set("query", options.query);
-    if (options?.sourceId) params.set("sourceId", options.sourceId);
-    if (options?.limit !== undefined) params.set("limit", String(options.limit));
-    const search = params.toString();
-    return this.request<ManualDanmakuSearchResponse>(
-      `/api/v1/admin/items/${encodeURIComponent(itemId)}/danmaku/search${search ? `?${search}` : ""}`,
-    );
-  }
-
-  /** Queues the single-item manual danmaku match job; answers `202` with the match job. */
-  startManualDanmakuMatch(
-    itemId: string,
-    selection: {
-      sourceId?: string;
-      provider?: string;
-      animeId?: string;
-      episodeId: string;
-      overwrite: boolean;
-    },
-  ) {
-    return this.request<{ job: AdminDanmakuMatchJob }>(
-      `/api/v1/admin/items/${encodeURIComponent(itemId)}/danmaku/match`,
-      { method: "POST", body: JSON.stringify(selection) },
-    );
-  }
-
-  /**
-   * Deletes the registered sidecar file and its danmaku track of one media source.
-   *
-   * A sidecar the user wrote next to the media file (no provider) is only removed with
-   * `confirmUserSidecar: true`; the server answers `409` otherwise.
-   */
-  deleteItemDanmaku(
-    itemId: string,
-    options?: { sourceId?: string; confirmUserSidecar?: boolean },
-  ) {
-    const params = new URLSearchParams();
-    if (options?.sourceId) params.set("sourceId", options.sourceId);
-    if (options?.confirmUserSidecar) params.set("confirmUserSidecar", "true");
-    const query = params.toString();
-    return this.request<void>(
-      `/api/v1/admin/items/${encodeURIComponent(itemId)}/danmaku${query ? `?${query}` : ""}`,
-      { method: "DELETE" },
-    );
-  }
-
-  cancelDanmakuMatch(jobId: string) {
-    return this.request<void>(
-      `/api/v1/admin/danmaku/match-jobs/${encodeURIComponent(jobId)}/cancel`,
-      { method: "POST" },
-    );
-  }
-
-  retryDanmakuMatch(jobId: string) {
-    return this.request<{ job: AdminDanmakuMatchJob }>(
-      `/api/v1/admin/danmaku/match-jobs/${encodeURIComponent(jobId)}/retry`,
-      { method: "POST" },
     );
   }
 
@@ -373,48 +276,6 @@ export class AdminOperationsApiClient extends AdminUsersApiClient {
     return this.request<{ reload_error?: string }>("/api/hex/config", {
       method: "PUT",
       body: JSON.stringify(payload),
-    });
-  }
-
-  adminRegistrationSettings() {
-    return this.request<AdminRegistrationSettings>("/api/v1/admin/settings/registration");
-  }
-
-  updateAdminRegistrationSettings(input: AdminRegistrationSettings) {
-    return this.request<AdminRegistrationSettings>("/api/v1/admin/settings/registration", {
-      method: "PATCH",
-      body: JSON.stringify(input),
-    });
-  }
-
-  adminMailSettings() {
-    return this.request<AdminMailSettingsResponse>("/api/v1/admin/settings/mail");
-  }
-
-  updateAdminMailSettings(input: MailSettings) {
-    return this.request<void>("/api/v1/admin/settings/mail", {
-      method: "PUT",
-      body: JSON.stringify(input),
-    });
-  }
-
-  updateAdminMailCredentials(input: SmtpCredentialsInput) {
-    return this.request<void>("/api/v1/admin/settings/mail/credentials", {
-      method: "PUT",
-      body: JSON.stringify(input),
-    });
-  }
-
-  deleteAdminMailCredentials() {
-    return this.request<void>("/api/v1/admin/settings/mail/credentials", {
-      method: "DELETE",
-    });
-  }
-
-  testAdminMailConnection() {
-    return this.request<{ reachable: boolean }>("/api/v1/admin/settings/mail/test", {
-      method: "POST",
-      body: JSON.stringify({}),
     });
   }
 

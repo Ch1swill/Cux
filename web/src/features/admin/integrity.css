@@ -1,0 +1,11 @@
+.cux-integrity { display: grid; gap: 14px; min-width: 0; }
+.cux-integrity :is(header, footer, article, [role="group"]) {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.cux-integrity :is(header > div:first-child, footer > span, article > a:first-child) { flex: 1 1 220px; min-width: 0; }
+.cux-integrity h2 { margin: 0; font-size: 1.2rem; }
+.cux-integrity :is(p,small,footer) { margin: 0; font-size: .875rem; color: var(--lux-muted); }
+.cux-integrity article { border-bottom: 1px solid var(--lux-border); padding-bottom: 12px; }
+.cux-integrity article a { overflow-wrap: anywhere; }
+.cux-integrity small { display: block; margin-top: 4px; }
+.cux-integrity a:is(:hover,:focus-visible), .cux-integrity p a { color: var(--lux-accent); }

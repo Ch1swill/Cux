@@ -1,110 +1,6 @@
 import type { LoginBackgroundSource } from "./auth";
 import type { AdminUserLibraryAccessMode, MetadataRefreshMode } from "./common";
 
-export type AdminTranscodingSettings = {
-  enabled: boolean;
-  hardwareEncoder: string;
-  remuxSessions: number;
-  hardwareSessions: number;
-  softwareSessions: number;
-  sessionQuotaMb: number;
-  globalBudgetMb: number;
-  minFreeSpaceMb: number;
-  maxVideoBitrateKbps: number;
-  softwarePreset: string;
-  maxOutputHeight: number;
-  audioBitrateKbps: number;
-  hardwareDevice: string;
-  hardwareDecode: boolean;
-};
-
-export type AdminTranscodingStatus = {
-  encoder: string | null;
-  available: boolean;
-  /** Milliseconds since the epoch; 0 means "not checked yet". */
-  checkedAt: number;
-  error: string | null;
-};
-
-export type AdminTranscodingSessionProgress = {
-  fps: number | null;
-  speed: number | null;
-  bitrateKbps: number | null;
-  latestSegmentBitrateKbps: number | null;
-  averageBitrateKbps: number | null;
-  directoryBytes: number | null;
-  outTimeSeconds: number | null;
-  droppedFrames: number | null;
-  finished: boolean;
-  updatedAt: number;
-};
-
-export type AdminTranscodingSession = {
-  sessionId: string;
-  playSessionId: string | null;
-  userId: string;
-  userName: string | null;
-  itemId: string;
-  title: string | null;
-  itemType: string | null;
-  tier: number;
-  state: string;
-  container: string | null;
-  videoCodec: string | null;
-  audioCodec: string | null;
-  audioBitrate: number | null;
-  createdAt: number;
-  updatedAt: number;
-  expiresAt: number;
-  progress: AdminTranscodingSessionProgress | null;
-};
-
-export type AdminTranscodingSessions = {
-  sessions: AdminTranscodingSession[];
-  summary: {
-    activeCount: number;
-    hardwareCount: number;
-    softwareCount: number;
-    streamCopyCount: number;
-    outputBytes: number;
-  };
-};
-
-export type AdminTranscodingOutcome = "COMPLETED" | "FAILED" | "EXPIRED" | string;
-
-export type AdminTranscodingHistoryItem = {
-  id: string;
-  sessionId: string;
-  userId: string;
-  userName: string | null;
-  itemId: string;
-  title: string | null;
-  itemType: string | null;
-  mediaSourceId: string | null;
-  tier: number;
-  outcome: AdminTranscodingOutcome;
-  startedAt: number;
-  finishedAt: number;
-  wallSeconds: number;
-  encodedSeconds: number | null;
-  averageSpeed: number | null;
-  lastFps: number | null;
-  outputBytes: number | null;
-  failureReason: string | null;
-};
-
-export type AdminTranscodingHistoryPage = {
-  page: number;
-  pageSize: number;
-  total: number;
-  items: AdminTranscodingHistoryItem[];
-};
-
-export type AdminTranscodingOptions = {
-  hardwareEncoders: string[];
-  softwarePresets: string[];
-};
-
 export type AdminSettings = {
   serverName?: string;
   publicBaseUrl?: string | null;
@@ -119,9 +15,6 @@ export type AdminSettings = {
   loginBackgroundSource: LoginBackgroundSource;
   loginBackgroundSourceStatus?: string;
   mediaStrategy: MediaStrategySettings;
-  transcoding?: AdminTranscodingSettings;
-  transcodingStatus?: AdminTranscodingStatus | null;
-  transcodingOptions?: AdminTranscodingOptions;
   networkProxy?: AdminNetworkProxySettings;
 };
 
@@ -151,35 +44,6 @@ export type NetworkProxyProbe = {
 
 export type AdminSettingsPatch = Partial<AdminSettings> & {
   networkProxyUrl?: string | null;
-};
-
-export type RegistrationMode = "INVITATION_ONLY" | "PUBLIC_EMAIL";
-
-export type AdminRegistrationSettings = {
-  registrationMode: RegistrationMode;
-  version: number;
-};
-
-export type SmtpTlsMode = "SMTPS" | "STARTTLS";
-
-export type MailSettings = {
-  host: string;
-  port: number;
-  tlsMode: SmtpTlsMode;
-  senderName: string;
-  senderEmail: string;
-  siteUrl: string;
-};
-
-export type AdminMailSettingsResponse = {
-  configured: boolean;
-  credentialsConfigured: boolean;
-  settings: MailSettings | null;
-};
-
-export type SmtpCredentialsInput = {
-  username: string;
-  password: string;
 };
 
 export type NewUserPermissions = {

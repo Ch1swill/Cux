@@ -2,17 +2,7 @@ import type {
   AccountPreferences,
   AccountPreferencesUpdate,
   AccountProfile,
-  AccountEmailVerificationResponse,
-  AccountEmailVerificationResendResponse,
   AuthSession,
-  UserInvitationAcceptanceInput,
-  UserInvitationAcceptanceResponse,
-  PublicUserRegistrationInput,
-  PublicUserRegistrationResponse,
-  PublicUserRegistrationEmailVerificationInput,
-  PublicUserRegistrationEmailVerificationResponse,
-  PublicUserRegistrationResendInput,
-  RegistrationMode,
   AdminApiKey,
   AdminApiTokenListResponse,
   AdminApiTokenResponse,
@@ -32,7 +22,7 @@ import type {
   UserPlaybackSettings,
   UserPlaybackSettingsUpdate,
 } from "../types";
-import { ApiError, LuxApiTransport, csrfCookie, publicAuthEndpointPath, writeClientCookie, writeStoredCsrfToken } from "../transport";
+import { ApiError, LuxApiTransport, csrfCookie, writeClientCookie, writeStoredCsrfToken } from "../transport";
 import { clearStoredRecentSearches } from "../session";
 
 export class AuthApiClient extends LuxApiTransport {
@@ -127,56 +117,6 @@ export class AuthApiClient extends LuxApiTransport {
     return this.request<LoginBackgroundResponse>("/api/v1/auth/login-background");
   }
 
-  async acceptUserInvitation(input: UserInvitationAcceptanceInput, sitePath = "") {
-    const path = publicAuthEndpointPath(sitePath, "/api/v1/auth/invitations/accept");
-    return this.request<UserInvitationAcceptanceResponse>(path, {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
-  }
-
-  submitPublicUserRegistration(input: PublicUserRegistrationInput, sitePath = "") {
-    return this.requestPublicAuth<PublicUserRegistrationResponse>(
-      sitePath,
-      "/api/v1/auth/registrations",
-      { method: "POST", body: JSON.stringify(input) },
-    );
-  }
-
-  publicRegistrationSettings(sitePath = "") {
-    return this.requestPublicAuth<{ registrationMode: RegistrationMode }>(
-      sitePath,
-      "/api/v1/auth/registrations/settings",
-    );
-  }
-
-  verifyPublicUserRegistrationEmail(
-    input: PublicUserRegistrationEmailVerificationInput,
-    sitePath = "",
-  ) {
-    return this.requestPublicAuth<PublicUserRegistrationEmailVerificationResponse>(
-      sitePath,
-      "/api/v1/auth/registrations/verify-email",
-      { method: "POST", body: JSON.stringify(input) },
-    );
-  }
-
-  resendPublicUserRegistrationEmail(
-    input: PublicUserRegistrationResendInput,
-    idempotencyKey: string,
-    sitePath = "",
-  ) {
-    return this.requestPublicAuth<PublicUserRegistrationResponse>(
-      sitePath,
-      "/api/v1/auth/registrations/resend",
-      {
-        method: "POST",
-        headers: { "Idempotency-Key": idempotencyKey },
-        body: JSON.stringify(input),
-      },
-    );
-  }
-
   logout() {
     return this.request<void>("/api/v1/auth/logout", { method: "POST" })
       .catch((error: unknown) => {
@@ -216,20 +156,6 @@ export class AuthApiClient extends LuxApiTransport {
       method: "PATCH",
       body: JSON.stringify(input),
     });
-  }
-
-  resendAccountEmailVerification() {
-    return this.request<AccountEmailVerificationResendResponse>(
-      "/api/v1/auth/profile/email-verification/resend",
-      { method: "POST" },
-    );
-  }
-
-  verifyAccountEmail(input: { token: string }) {
-    return this.request<AccountEmailVerificationResponse>(
-      "/api/v1/auth/profile/email-verification/verify",
-      { method: "POST", body: JSON.stringify(input) },
-    );
   }
 
   userSettings() {

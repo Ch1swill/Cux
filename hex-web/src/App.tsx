@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from "react"
-import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from "react-router-dom"
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
 import { appBasePath, getToken, isEmbeddedBase, probeEmbeddedSession } from "@/lib/utils"
 import { ToastProvider } from "@/components/ui/toast"
 
@@ -31,36 +31,10 @@ function lazyWithReload<T extends React.ComponentType<any>>(loader: () => Promis
 
 const Layout = lazyWithReload(() => import("@/components/Layout"))
 const LoginPage = lazyWithReload(() => import("@/pages/Login"))
-const EmbyInviteRegisterPage = lazyWithReload(() => import("@/pages/EmbyInviteRegister"))
 const DashboardPage = lazyWithReload(() => import("@/pages/Dashboard"))
-const DiscoverHub = lazyWithReload(() => import("@/pages/DiscoverHub"))
 const EmbyHub = lazyWithReload(() => import("@/pages/EmbyHub"))
-const AccountPage = lazyWithReload(() => import("@/pages/Account"))
-const PipelineHub = lazyWithReload(() => import("@/pages/PipelineHub"))
-const DownloaderConsolePage = lazyWithReload(() => import("@/pages/DownloaderConsole"))
+const UserGroups = lazyWithReload(() => import("@/pages/UserList"))
 const LogsPage = lazyWithReload(() => import("@/pages/Logs"))
-const SettingsCenter = lazyWithReload(() => import("@/pages/SettingsCenter"))
-
-function LegacySettingsStorageRedirect() {
-  const [searchParams] = useSearchParams()
-  const qs = searchParams.toString()
-  return <Navigate to={qs ? `/storage?${qs}` : "/storage"} replace />
-}
-
-function LegacySettingsPipelineRedirect() {
-  const [searchParams] = useSearchParams()
-  const qs = searchParams.toString()
-  return <Navigate to={qs ? `/pipeline?${qs}` : "/pipeline"} replace />
-}
-
-function LegacySettingsEmbyRoute() {
-  const [searchParams] = useSearchParams()
-  const tab = searchParams.get("tab")
-  if (tab === "realtime" || tab === "cache" || tab === "segments" || tab === "users") {
-    return <Navigate to={`/emby?tab=${encodeURIComponent(tab)}`} replace />
-  }
-  return <Navigate to="/emby?tab=settings" replace />
-}
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const hasToken = Boolean(getToken())
@@ -121,40 +95,13 @@ export default function App() {
         <Suspense fallback={<PageLoading />}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/invite/:token" element={<EmbyInviteRegisterPage />} />
             <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-              {/* Primary Workspaces (Apple Podcasts Clean Sidebar + Mobile Home Hub) */}
               <Route index element={<DashboardPage />} />
               <Route path="emby" element={<EmbyHub />} />
-              <Route path="discover" element={<DiscoverHub />} />
-              <Route path="storage" element={<AccountPage />} />
-              <Route path="pipeline" element={<PipelineHub />} />
-              <Route path="downloaders" element={<DownloaderConsolePage />} />
-              <Route path="downloaders/:instanceId" element={<DownloaderConsolePage />} />
+              <Route path="groups" element={<UserGroups />} />
               <Route path="logs" element={<LogsPage />} />
-
-              {/* Unified Pure Configuration Center */}
-              <Route path="settings" element={<SettingsCenter />} />
-              <Route path="settings/storage" element={<LegacySettingsStorageRedirect />} />
-              <Route path="settings/pipeline" element={<LegacySettingsPipelineRedirect />} />
-              <Route path="settings/emby" element={<LegacySettingsEmbyRoute />} />
-              <Route path="settings/logs" element={<Navigate to="/logs" replace />} />
-              <Route path="settings/:section" element={<SettingsCenter />} />
-
-              {/* Legacy Route Redirects (100% Backwards Compatible) */}
-              <Route path="files" element={<Navigate to="/storage?tab=files" replace />} />
-              <Route path="monitor" element={<Navigate to="/emby?tab=realtime" replace />} />
-              <Route path="users" element={<Navigate to="/emby?tab=users" replace />} />
-              <Route path="subscriptions" element={<Navigate to="/discover?tab=subs" replace />} />
-              <Route path="hexpool" element={<Navigate to="/settings/hexpool" replace />} />
-              <Route path="playback/strm" element={<Navigate to="/pipeline?tab=strm" replace />} />
-              <Route path="files/organizer" element={<Navigate to="/pipeline?tab=organizer" replace />} />
-              <Route path="upload" element={<Navigate to="/pipeline?tab=upload" replace />} />
-              <Route path="account" element={<Navigate to="/storage" replace />} />
-              <Route path="config" element={<Navigate to="/settings/general" replace />} />
-              <Route path="about" element={<Navigate to="/settings/general" replace />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
       </BrowserRouter>

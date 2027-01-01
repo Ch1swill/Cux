@@ -48,9 +48,7 @@ pub(crate) use playback::{record_lux_playback_event_to_hexgate, schedule_detail_
 pub(crate) use quota::LuxQuotaChargeBridge;
 pub(crate) use scan::{LuxScanBridge, StrmIngestHintCache};
 #[allow(unused_imports)]
-pub(crate) use segments::{
-    EmbyMediaSegmentDto, LuxSegmentsBridge, enqueue_episode_for_segment_backfill,
-};
+pub(crate) use segments::{EmbyMediaSegmentDto, LuxSegmentsBridge};
 pub(crate) use subtitles::{
     CLOUD_SUBTITLE_INDEX_BASE, enrich_item_cloud_subtitles, fetch_cloud_subtitle_bytes,
 };

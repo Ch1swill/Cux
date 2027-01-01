@@ -8,11 +8,11 @@ CUX 保留 `lux` 服务名和 `LUX_` 配置前缀。实际功能范围见 [CUX �
 
 ```bash
 mkdir -p config media strm
-docker buildx bake -f docker-bake.hcl --load --set app.tags=cux:local app
+docker buildx bake -f docker-bake.hcl --load --set app.tags=ch1swill/cux:local app
 docker compose up -d
 ```
 
-默认使用本地 `cux:local`。Bake 会一起构建 `runtime/Dockerfile` 和应用镜像。使用其他镜像时，先在本机加载镜像，再把 `LUX_IMAGE` 设为对应标签。需要从自己的仓库拉取时，可显式设置 `LUX_PULL_POLICY=missing`。
+默认使用本地 `ch1swill/cux:local`。Dockerfile 从源码构建前后端，以 Debian 12 Distroless 为运行环境。发布时统一使用 `ch1swill/cux:<版本>`，不依赖上游应用镜像。内置 TMDb 插件按固定版本下载并校验 SHA-256。
 
 局域网发现使用 UDP `7359`，Compose 已发布该端口。默认响应地址按收到请求的网络接口和 HTTP 端口生成；
 如果 Lux 位于 Docker、反向代理后面或有多张网卡，建议在 `.env` 中设置客户端实际可访问的基地址：
@@ -112,7 +112,7 @@ cp -a config config-ab-normal
 docker run -d --name lux-ab \
   -e LUX_SQLITE_SYNCHRONOUS=full \
   -v "$PWD/config-ab-full:/config" -v "$PWD/media:/media" \
-  -p 8097:8097 -p 7359:7359/udp cux:local
+  -p 8097:8097 -p 7359:7359/udp ch1swill/cux:local
 # 跑完同一套操作序列（连续播放上报，混一次小库扫描）后记录墙钟、CPU、iowait、
 # 播放上报延迟与日志里的写锁等待，然后停掉容器
 docker stop lux-ab && docker rm lux-ab
@@ -120,7 +120,7 @@ docker stop lux-ab && docker rm lux-ab
 docker run -d --name lux-ab \
   -e LUX_SQLITE_SYNCHRONOUS=normal \
   -v "$PWD/config-ab-normal:/config" -v "$PWD/media:/media" \
-  -p 8097:8097 -p 7359:7359/udp cux:local
+  -p 8097:8097 -p 7359:7359/udp ch1swill/cux:local
 
 # 3. 确认连接实际生效：启动日志有一条“sqlite connection durability level”记录，
 #    FULL 显示 synchronous=FULL，NORMAL 显示 synchronous=NORMAL；
@@ -172,7 +172,7 @@ docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' lux | grep -
 修改源码或 Dockerfile 后需重新构建。仅重建容器不会更新镜像。
 
 ```bash
-docker buildx bake -f docker-bake.hcl --load --set app.tags=cux:local app
+docker buildx bake -f docker-bake.hcl --load --set app.tags=ch1swill/cux:local app
 docker compose up -d --force-recreate lux
 ```
 
@@ -286,15 +286,17 @@ http://127.0.0.1:8097
 
 ## 升级与回滚边界
 
-升级前先备份数据，记录当前镜像标签。可以用 Git 提交号区分本地构建。后续启动也要使用相同的 `LUX_IMAGE`，可将其保存在本地 `.env` 文件中。
+在干净的发布提交上构建。为每版设置独立的版本号，保留原来的端口、环境变量、挂载与网络配置。后续启动也要使用相同的 `LUX_IMAGE`，可将其保存在本地 `.env` 文件中。
 
 ```bash
-export LUX_IMAGE="cux:$(git rev-parse --short HEAD)"
-docker buildx bake -f docker-bake.hcl --load --set "app.tags=$LUX_IMAGE" app
-docker compose up -d --force-recreate lux
+source scripts/lux-env.sh
+version=$(python3 -c 'import json; print(json.load(open("web/package.json"))["version"])')
+export LUX_IMAGE="ch1swill/cux:$version"
+docker buildx bake --load --set "app.tags=$LUX_IMAGE" --set "app.args.LUX_VERSION=$version" --set "app.args.LUX_REVISION=$(git rev-parse HEAD)" app
+docker compose up -d --no-build --pull never --no-deps lux
 ```
 
-启动时会自动执行当前已选择数据库的 migrations；升级前应停止写入并同时保留 `/config` 与 `/media` 的宿主机目录。当前版本不提供应用内备份/恢复或跨数据库迁移工具，也不提供 SQLite 与 PostgreSQL 之间的数据迁移；正式 NAS 发布前必须由运维侧完成配置目录、媒体目录和（如使用）PostgreSQL 数据库的快照与恢复演练。
+启动时会自动执行当前已选择数据库的 migrations；升级前应停止写入并同时保留 `/config` 与 `/media` 的宿主机目录。当前版本不提供应用内备份/恢复或跨数据库迁移工具，也不提供 SQLite 与 PostgreSQL 之间的数据迁移。发布时不创建备份。核对新容器的镜像 ID、健康状态、网页、媒体库及 Emby 入口后，仅删除上一版应用镜像并核实结果。
 
 ### 数据库文件缺失时的启动保护
 

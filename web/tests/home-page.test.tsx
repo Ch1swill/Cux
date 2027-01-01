@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HomePage, homeRefetchInterval } from "../src/features/home/HomePage";
+import { HomePage, homeRails, homeRefetchInterval } from "../src/features/home/HomePage";
 import { HERO_CAROUSEL_INTERVAL_MS } from "../src/features/home/carousel";
 import { api } from "../src/lib/api/client";
 import type { HomeResponse } from "../src/lib/api/types";
@@ -127,10 +127,10 @@ describe("HomePage shelves", () => {
     expect(container.querySelector(".lux-skeleton-page")).toBeNull();
     expect(container.querySelector('[aria-label="我的媒体库"] .lux-library-card')?.textContent)
       .toContain("电影库");
-    await waitForHomeUpdate(() => expect(container.querySelector('[aria-label="最新电影库"]')?.textContent)
+    await waitForHomeUpdate(() => expect(container.querySelector('[aria-label="最近添加的电影"]')?.textContent)
       .toContain("刚刮削完成"));
     expect(container.querySelector<HTMLImageElement>(
-      '[aria-label="最新电影库"] .lux-media-card img',
+      '[aria-label="最近添加的电影"] .lux-media-card img',
     )?.src).toContain("tag=poster-v2");
 
     expect(sessionStorage.getItem("lux.home-carousel.v2:user-1")).toBeNull();
@@ -178,16 +178,14 @@ describe("HomePage shelves", () => {
       .toContain("华语电影");
     expect(container.querySelector<HTMLImageElement>(".lux-library-cover")?.getAttribute("decoding")).toBe("async");
     expect(container.querySelector('[aria-label="我的媒体库"] .lux-horizontal-scroll-viewport')).not.toBeNull();
-    await waitForHomeUpdate(() => expect(container.querySelector('[aria-label="最新华语电影"]')?.textContent)
+    await waitForHomeUpdate(() => expect(container.querySelector('[aria-label="最近添加的电影"]')?.textContent)
       .toContain("最新华语片"));
     await waitForHomeUpdate(() => expect(container.querySelector('.lux-continue-card')?.textContent).toContain("继续中的电影"));
-    expect(container.querySelector('[aria-label="最新华语电影"] .lux-horizontal-scroll-viewport')).not.toBeNull();
-    expect(container.querySelector<HTMLAnchorElement>('[aria-label="最新华语电影"] .lux-section-heading h2 a'))
-      .toMatchObject({ href: `${window.location.origin}/libraries/library-1?sortBy=DateCreated&sortOrder=Descending` });
+    expect(container.querySelector('[aria-label="最近添加的电影"] .lux-horizontal-scroll-viewport')).not.toBeNull();
     expect(container.querySelector<HTMLAnchorElement>('[aria-label="我的媒体库"] .lux-library-card a'))
       .toMatchObject({ href: `${window.location.origin}/libraries/library-1` });
     expect([...container.querySelectorAll(".lux-home-content .lux-section h2")].map((heading) => heading.textContent))
-      .toEqual(["继续观看", "我的媒体库", "最新华语电影"]);
+      .toEqual(["继续观看", "我的媒体库", "最近添加的电影"]);
     const loadedHomeQuery = queryClient.getQueryCache().find({ queryKey: queryKeys.homeCarousel });
     expect(homeRefetchInterval(loadedHomeQuery?.state.data)).toBe(queryRefreshIntervals.mediaSurface);
     expect(loadedHomeQuery?.options.refetchIntervalInBackground).toBe(false);
@@ -271,12 +269,12 @@ describe("HomePage shelves", () => {
     expect([...container.querySelectorAll('[aria-label="我的媒体库"] .lux-library-card strong')].map((name) => name.textContent))
       .toEqual(["剧集库", "电影库"]);
     expect([...container.querySelectorAll(".lux-home-content .lux-section h2")].map((heading) => heading.textContent))
-      .toEqual(["我的媒体库", "最新剧集库", "最新电影库"]);
+      .toEqual(["我的媒体库", "最近更新的电视剧", "最近添加的电影"]);
     expect(latest).toHaveBeenCalledTimes(1);
     expect(latest.mock.calls[0]?.[0]).toEqual(["library-2", "library-1"]);
-    await waitForHomeUpdate(() => expect(container.querySelector('[aria-label="最新剧集库"]')?.textContent)
+    await waitForHomeUpdate(() => expect(container.querySelector('[aria-label="最近更新的电视剧"]')?.textContent)
       .toContain("剧集最新"));
-    await waitForHomeUpdate(() => expect(container.querySelector('[aria-label="最新电影库"]')?.textContent)
+    await waitForHomeUpdate(() => expect(container.querySelector('[aria-label="最近添加的电影"]')?.textContent)
       .toContain("电影最新"));
     expect(legacyLatest).not.toHaveBeenCalled();
     const latestQuery = queryClient.getQueryCache().find({
@@ -324,7 +322,7 @@ describe("HomePage shelves", () => {
 
     expect(container.querySelector('[aria-label="我的媒体库"]')).toBeNull();
     expect(container.querySelector('[aria-label="继续观看"]')).toBeNull();
-    expect(container.querySelector('[aria-label="最新电影库"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="最近添加的电影"]')).not.toBeNull();
   });
 
   it("renders every returned continue-watching item and shows the server total", async () => {
@@ -397,9 +395,7 @@ describe("HomePage shelves", () => {
       .toContain("电影库");
     expect(container.querySelector(".lux-continue-card")?.textContent)
       .toContain("继续中的电影");
-    expect(container.querySelector('[aria-label="最新电影库"] [role="alert"]')?.textContent)
-      .toContain("最新资源加载失败");
-    expect(container.querySelector('[aria-label="最新剧集库"] [role="alert"]')?.textContent)
+    expect(container.querySelector('[role="alert"]')?.textContent)
       .toContain("最新资源加载失败");
   });
 
@@ -1351,7 +1347,7 @@ describe("HomePage shelves", () => {
     });
 
     await act(async () => {
-      await waitForHomeUpdate(() => expect(container.querySelector('[aria-label="最新电影库"]')?.textContent)
+      await waitForHomeUpdate(() => expect(container.querySelector('[aria-label="最近添加的电影"]')?.textContent)
         .toContain("新到影片"));
     });
     expect(heroSlidesTracker).not.toHaveBeenCalled();
@@ -1522,4 +1518,18 @@ describe("HomePage shelves", () => {
     expect(afterFetch.savedAt).toBeGreaterThan(initialSavedAt);
     expect(afterFetch.data.recommended[0]?.id).toBe("fresh-1");
   });
+});
+
+it("merges libraries by date, separates next episodes and keeps one poster per followed series", () => {
+  const movie = { id:"a", title:"A", itemType:"MOVIE" as const, addedAt: 20 };
+  const series = { id:"s", title:"S", itemType:"SERIES" as const };
+  const episode = { id:"ep", title:"E", itemType:"EPISODE" as const, seriesId:"s", seriesName:"S" };
+  const rails = homeRails([movie, series, movie, { ...movie, id:"b", addedAt: 30 }], [
+    { ...episode, userData: { positionTicks: 25 } }, { ...episode, id:"next" },
+  ], []);
+  expect(rails.movies.map(m => m.id)).toEqual(["b", "a"]);
+  expect(rails.series).toEqual([series]);
+  expect(rails.following).toEqual([series]);
+  expect(rails.progress.map(m => m.id)).toEqual(["ep"]);
+  expect(rails.next.map(m => m.id)).toEqual(["next"]);
 });

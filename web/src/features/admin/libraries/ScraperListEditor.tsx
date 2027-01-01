@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from "react";
 import { LuxSelect } from "../../../components/ui";
-import type { AdminLibrary, AdminLibraryScraper, AdminPlugin, ChapterSource, LibraryKind } from "../../../lib/api/types";
+import type { AdminLibrary, AdminLibraryScraper, AdminPlugin, LibraryKind } from "../../../lib/api/types";
 
 export const libraryKindOptions: Array<{ value: LibraryKind; label: string }> = [
   { value: "MOVIE", label: "电影" },
@@ -122,35 +122,6 @@ export function ScraperSelect({ id, value, plugins, onChange }: { id: string; va
     <LuxSelect id={id} value={value} options={options} placeholder="未配置刮削器" disabled={options.length === 0} onChange={onChange} aria-label="刮削器" />
     {value ? <button className="lux-library-dialog-icon" type="button" aria-label="清除刮削器配置" onClick={() => onChange("")}>清除配置</button> : null}
   </label>;
-}
-
-export function ChapterSourceSelect({ id, kind, value, sources, onChange }: { id: string; kind: string; value: string; sources: ChapterSource[]; onChange: (value: string) => void }) {
-  const supported = supportsChapterSource(kind);
-  const options = [
-    ...sources.map((source) => ({ value: source.id, label: `${source.name}${chapterSourceKindLabel(source.supportedMediaSourceKinds)}` })),
-    ...(value && !sources.some((source) => source.id === value)
-      ? [{ value, label: "已配置来源（暂不可用）", disabled: true }]
-      : []),
-  ];
-  return <label className="lux-admin-scraper-field" htmlFor={id}>
-    片头片尾数据源
-    <LuxSelect id={id} value={supported ? value : ""} options={options} placeholder={supported ? "不使用片头片尾数据源" : "仅剧集或混合媒体库可用"} disabled={!supported || options.length === 0} onChange={onChange} aria-label="片头片尾数据源" />
-    {supported && value ? <button className="lux-library-dialog-icon" type="button" aria-label="清除片头片尾数据源配置" onClick={() => onChange("")}>清除配置</button> : null}
-    <small>{supported ? "选择后，该媒体库的检测任务和章节输出只使用此来源。" : "电影库不支持片头片尾数据源。"}</small>
-  </label>;
-}
-
-function chapterSourceKindLabel(kinds: string[] | undefined) {
-  const labels = (kinds ?? []).map((kind) => {
-    if (kind === "LOCAL_FILE") return "本地文件";
-    if (kind === "STRM_URL") return ".strm";
-    return kind;
-  }).filter(Boolean);
-  return labels.length > 0 ? `（${labels.join("、")}）` : "（未声明媒体类型）";
-}
-
-export function supportsChapterSource(kind: string) {
-  return kind === "SERIES" || kind === "MIXED";
 }
 
 export function libraryKindLabel(kind: string) {

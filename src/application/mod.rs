@@ -42,6 +42,7 @@ pub(crate) mod identity_merge;
 pub mod image_repairs;
 pub(crate) mod image_variants;
 pub mod images;
+pub(crate) mod integrity;
 pub(crate) mod internal_write;
 pub mod ip_location;
 pub mod item_merge;

@@ -9,18 +9,16 @@ import { MediaEditorBoundary } from "../media/MediaEditorBoundary";
 const MetadataEditor = lazy(() => import("../media/MediaMetadataEditor").then((module) => ({ default: module.MediaMetadataEditor })));
 const ImageEditor = lazy(() => import("../media/MediaImageEditor").then((module) => ({ default: module.MediaImageEditor })));
 const SubtitleEditor = lazy(() => import("../media/MediaSubtitleEditor").then((module) => ({ default: module.MediaSubtitleEditor })));
-const DanmakuDialog = lazy(() => import("../media/MediaDanmakuDialog").then((module) => ({ default: module.MediaDanmakuDialog })));
 const Identifier = lazy(() => import("../media/MediaIdentifier").then((module) => ({ default: module.MediaIdentifier })));
 const DeleteDialog = lazy(() => import("../media/MediaDeleteDialog").then((module) => ({ default: module.MediaDeleteDialog })));
 
-export type MediaCardEditor = "metadata" | "images" | "subtitles" | "danmaku" | "identify";
+export type MediaCardEditor = "metadata" | "images" | "subtitles" | "identify";
 
 type MediaCardEditorsProps = {
   item: MediaItem;
   editor?: MediaCardEditor;
   deleteOpen: boolean;
   onClose: () => void;
-  onDanmakuSubmitted?: () => void;
   onDeleteClose: () => void;
   onDeleted: () => void;
   onVersionDeleted?: () => void;
@@ -40,7 +38,6 @@ export function MediaCardEditors({
   editor,
   deleteOpen,
   onClose,
-  onDanmakuSubmitted,
   onDeleteClose,
   onDeleted,
   onVersionDeleted,
@@ -132,7 +129,6 @@ export function MediaCardEditors({
           onSaved={invalidateItemCaches}
         />
       ) : null}
-      {editor === "danmaku" ? <DanmakuDialog item={item} onClose={onClose} onSubmitted={onDanmakuSubmitted} /> : null}
       {editor === "identify" ? <Identifier item={item} onClose={onClose} onSaved={invalidateItemCaches} /> : null}
       {deleteOpen ? (
         <DeleteDialog

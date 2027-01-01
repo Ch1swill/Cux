@@ -72,7 +72,7 @@ describe("AdminChangelogPage timeline structure", () => {
 
   it("shows the installed web version and CUX release count in the shared heading", () => {
     const heading = container.querySelector(".lux-admin-page-heading");
-    expect(heading?.querySelector("h1")?.textContent).toBe("更新日志");
+    expect(heading?.querySelector("h1")?.textContent).toBe("关于 CUX");
     expect(heading?.querySelector("p")?.textContent).toContain(`CUX v${version}`);
     expect(heading?.querySelector("p")?.textContent).toContain(`${changelogReleases.length} 个版本`);
     expect(heading?.querySelector(".lux-eyebrow")).toBeNull();

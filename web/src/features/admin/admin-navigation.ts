@@ -17,11 +17,11 @@ const adminPageLoaders: Record<string, () => Promise<unknown>> = {
   "/admin/libraries": loadAdminLibrariesPage,
   "/admin/playback": loadAdminPlaybackPage,
   "/admin/plugins": loadAdminPluginsPage,
-  "/admin/notifications": loadAdminNotificationsPage,
+  "/admin/settings/notifications": loadAdminNotificationsPage,
   "/admin/users": loadAdminUsersPage,
   "/admin/jobs": loadAdminOperationsPage,
   "/admin/settings": loadAdminSettingsPage,
-  "/admin/changelog": loadAdminChangelogPage,
+  "/admin/settings/about": loadAdminChangelogPage,
 };
 
 export function preloadAdminPage(to: string): Promise<void> {
@@ -68,7 +68,7 @@ export function prefetchAdminPage(queryClient: QueryClient, to: string): void {
         queryFn: () => api.adminPlugins(),
       });
       break;
-    case "/admin/notifications":
+    case "/admin/settings/notifications":
       void queryClient.prefetchQuery({
         queryKey: queryKeys.adminWebhookDestinations,
         queryFn: () => api.adminWebhookDestinations(),
@@ -96,7 +96,7 @@ export function prefetchAdminPage(queryClient: QueryClient, to: string): void {
         queryFn: () => api.adminSettings(),
       });
       break;
-    case "/admin/changelog":
+    case "/admin/settings/about":
       break;
     default:
       break;

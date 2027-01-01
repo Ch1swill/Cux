@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import type { MediaItem } from "../../lib/api/types";
+import { PosterPriority } from "../../lib/media/poster-priority";
 
 type LibraryGridProps = {
   items: MediaItem[];
@@ -40,10 +41,36 @@ export function useLibraryGridKeepAlive(itemId: string, pinned: boolean) {
   }, [itemId, pinned, setKeepAlive]);
 }
 
+// Schedule once per virtual row. Keep images mounted when a row changes priority.
+function PosterRow({ distance, scrolling, children }: {
+  distance: number;
+  scrolling: boolean;
+  children: ReactNode;
+}) {
+  const visible = distance === 0;
+  const immediate = visible && !scrolling;
+  const [started, setStarted] = useState(immediate);
+
+  useEffect(() => {
+    if (started) return;
+    if (immediate) {
+      setStarted(true);
+      return;
+    }
+    // Ignore brief passes during a fling. Only warm adjacent rows after scrolling stops.
+    if (!visible && (scrolling || distance > 1)) return;
+    const timer = window.setTimeout(() => setStarted(true), visible ? 64 : 150);
+    return () => window.clearTimeout(timer);
+  }, [distance, immediate, scrolling, started, visible]);
+
+  const priority = started || immediate ? (visible ? "high" : "low") : "defer";
+  return <PosterPriority.Provider value={priority}>{children}</PosterPriority.Provider>;
+}
+
 export function LibraryGrid({ items, renderItem, layoutKey }: LibraryGridProps) {
   const gridRef = useRef<HTMLDivElement>(null);
   const mountedRowKeysRef = useRef(new Map<string, Key>());
-  const [layout, setLayout] = useState({ columns: 2, width: 0, gap: 34, margin: 0 });
+  const [layout, setLayout] = useState({ measured: false, columns: 2, width: 0, gap: 34, margin: 0 });
   const [focusedCard, setFocusedCard] = useState<{ id: string; rowKey: Key }>();
   const [pinnedCards, setPinnedCards] = useState<ReadonlyMap<string, Key>>(() => new Map());
 
@@ -146,6 +173,7 @@ export function LibraryGrid({ items, renderItem, layoutKey }: LibraryGridProps) 
       const rect = grid.getBoundingClientRect();
       const columnGap = parseFloat(style.columnGap) || 0;
       const next = {
+        measured: true,
         columns,
         width: Math.max(0, (rect.width - columnGap * (columns - 1)) / columns),
         gap: parseFloat(style.rowGap) || 34,
@@ -169,6 +197,8 @@ export function LibraryGrid({ items, renderItem, layoutKey }: LibraryGridProps) 
   }, [virtualizer, layout.columns, layout.width, layout.margin]);
 
   const virtualRows = virtualizer.getVirtualItems();
+  // Avoid requesting the initial two-column estimate before the grid measures itself.
+  const range = layout.measured ? virtualizer.range : null;
   const nextRowKeys = new Map<string, Key>();
   for (const row of virtualRows) {
     const slice = items.slice(row.index * layout.columns, (row.index + 1) * layout.columns);
@@ -204,27 +234,32 @@ export function LibraryGrid({ items, renderItem, layoutKey }: LibraryGridProps) 
         }}
       >
         {virtualRows.map((row) => (
-          <div
+          <PosterRow
             key={row.key}
-            ref={virtualizer.measureElement}
-            data-index={row.index}
-            className="lux-library-virtual-row"
-            role="presentation"
-            // top preserves viewport positioning of the cards' fixed dialogs.
-            style={{ top: row.start - layout.margin }}
+            distance={range ? Math.max(range.startIndex - row.index, row.index - range.endIndex, 0) : Infinity}
+            scrolling={virtualizer.isScrolling}
           >
-            {items.slice(row.index * layout.columns, (row.index + 1) * layout.columns).map((item, column) => (
-              <div
-                key={item.id}
-                role="listitem"
-                aria-posinset={row.index * layout.columns + column + 1}
-                aria-setsize={items.length}
-                onFocusCapture={() => setFocusedCard((current) => current?.id === item.id && current.rowKey === row.key ? current : { id: item.id, rowKey: row.key })}
-              >
-                {renderItem(item)}
-              </div>
-            ))}
-          </div>
+            <div
+              ref={virtualizer.measureElement}
+              data-index={row.index}
+              className="lux-library-virtual-row"
+              role="presentation"
+              // top preserves viewport positioning of the cards' fixed dialogs.
+              style={{ top: row.start - layout.margin }}
+            >
+              {items.slice(row.index * layout.columns, (row.index + 1) * layout.columns).map((item, column) => (
+                <div
+                  key={item.id}
+                  role="listitem"
+                  aria-posinset={row.index * layout.columns + column + 1}
+                  aria-setsize={items.length}
+                  onFocusCapture={() => setFocusedCard((current) => current?.id === item.id && current.rowKey === row.key ? current : { id: item.id, rowKey: row.key })}
+                >
+                  {renderItem(item)}
+                </div>
+              ))}
+            </div>
+          </PosterRow>
         ))}
       </div>
     </LibraryGridKeepAliveContext.Provider>

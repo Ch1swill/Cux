@@ -190,3 +190,13 @@ function getStorage(): Storage | null {
     return null;
   }
 }
+
+export function carouselEnabled(userId: string) {
+  try { return getStorage()?.getItem("cux.carousel." + userId) !== "off"; }
+  catch { return true; }
+}
+
+export function saveCarouselEnabled(userId: string, enabled: boolean) {
+  try { getStorage()?.setItem("cux.carousel." + userId, enabled ? "on" : "off"); }
+  catch { /* Device storage is optional. */ }
+}

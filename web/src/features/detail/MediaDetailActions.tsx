@@ -1,7 +1,7 @@
 import { createContext, lazy, memo, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Heart, MessageSquareText } from "lucide-react";
+import { ArrowLeft, Check, Heart } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api/client";
 import { queryKeys, queryRefreshIntervals } from "../../lib/api/query-keys";
@@ -20,7 +20,6 @@ import { LuxButton , luxButtonClass } from "../../components/ui";
 const LazyMetadataEditor = lazy(() => import("../media/MediaMetadataEditor").then((module) => ({ default: module.MediaMetadataEditor })));
 const LazyImageEditor = lazy(() => import("../media/MediaImageEditor").then((module) => ({ default: module.MediaImageEditor })));
 const LazySubtitleEditor = lazy(() => import("../media/MediaSubtitleEditor").then((module) => ({ default: module.MediaSubtitleEditor })));
-const LazyDanmakuDialog = lazy(() => import("../media/MediaDanmakuDialog").then((module) => ({ default: module.MediaDanmakuDialog })));
 const LazyIdentifier = lazy(() => import("../media/MediaIdentifier").then((module) => ({ default: module.MediaIdentifier })));
 const LazyDeleteDialog = lazy(() => import("../media/MediaDeleteDialog").then((module) => ({ default: module.MediaDeleteDialog })));
 const LazyMergeSourcesDialog = lazy(() => import("../media/MediaMergeSourcesDialog").then((module) => ({ default: module.MediaMergeSourcesDialog })));
@@ -28,18 +27,16 @@ const LazyMergeSourcesDialog = lazy(() => import("../media/MediaMergeSourcesDial
 const MERGEABLE_ITEM_TYPES = new Set(["MOVIE", "SERIES"]);
 const SUBTITLE_EDITABLE_ITEM_TYPES = new Set(["MOVIE", "EPISODE", "VIDEO"]);
 
-type EditorKind = "metadata" | "images" | "subtitles" | "danmaku" | "identify" | "merges";
+type EditorKind = "metadata" | "images" | "subtitles" | "identify" | "merges";
 type ActionContextValue = {
   item: MediaItem;
   canManageMedia: boolean;
-  canDownloadMedia: boolean;
   source?: MediaSource;
-  sourceId?: string;
   pendingReview: boolean;
   nextPendingItem?: MediaItem;
   favorite: boolean;
   played: boolean;
-  hasResumeProgress: boolean;
+  resumeTicks: number;
   pending: boolean;
   confirmingMetadata: boolean;
   error?: string;
@@ -82,7 +79,6 @@ export function MediaDetailActions({ item, pendingReview, children }: {
   });
   const currentUser = session.data?.user;
   const canManageMedia = Boolean(currentUser?.canManageServer);
-  const canDownloadMedia = Boolean(currentUser && currentUser.canDownload !== false);
   const canManagePendingReview = canManageMedia && pendingReview;
   const pendingItemsQueryKey = queryKeys.library(item.libraryId ?? "", 1, undefined, "Name", "Ascending", "PENDING", 100);
   const pendingItems = useQuery({
@@ -236,21 +232,17 @@ export function MediaDetailActions({ item, pendingReview, children }: {
   const favorite = Boolean(playback.data?.isFavorite ?? item.userData?.isFavorite);
   const played = Boolean(playback.data?.isPlayed ?? item.userData?.isPlayed);
   const resumeTicks = playback.data?.positionTicks ?? item.userData?.positionTicks ?? 0;
-  const hasResumeProgress = !played && resumeTicks > 0;
   const pending = pendingPlaybackAction !== undefined;
-  const sourceId = source?.id;
 
   const value = useMemo<ActionContextValue>(() => ({
     item,
     canManageMedia,
-    canDownloadMedia,
     source,
-    sourceId,
     pendingReview: canManagePendingReview,
     nextPendingItem,
     favorite,
     played,
-    hasResumeProgress,
+    resumeTicks,
     pending,
     confirmingMetadata,
     error,
@@ -269,14 +261,12 @@ export function MediaDetailActions({ item, pendingReview, children }: {
   }), [
     item,
     canManageMedia,
-    canDownloadMedia,
     source,
-    sourceId,
     canManagePendingReview,
     nextPendingItem,
     favorite,
     played,
-    hasResumeProgress,
+    resumeTicks,
     pending,
     confirmingMetadata,
     error,
@@ -352,7 +342,6 @@ export function MediaDetailActions({ item, pendingReview, children }: {
         {editor === "metadata" ? <LazyMetadataEditor item={item} onClose={closeEditor} onSaved={invalidateItemCaches} /> : null}
         {editor === "images" ? <LazyImageEditor item={item} onClose={closeEditor} onSaved={invalidateItemCaches} /> : null}
         {editor === "subtitles" ? <LazySubtitleEditor item={item} sourceId={source?.id} onClose={closeEditor} onSaved={invalidateItemCaches} /> : null}
-        {editor === "danmaku" ? <LazyDanmakuDialog item={item} sourceId={source?.id} onClose={closeEditor} onSubmitted={(job) => setNotice(`弹幕匹配任务已提交 · ${job.totalCount} 项`)} /> : null}
         {deleteOpen ? (
           <LazyDeleteDialog
             item={item}
@@ -406,18 +395,15 @@ export const MediaDetailActionMenu = memo(function MediaDetailActionMenu({ class
   showLabel?: boolean;
 }) {
   const actions = useDetailActions();
-  const { item, canManageMedia, canDownloadMedia } = actions;
+  const { item, canManageMedia } = actions;
   const canEditSubtitles = canManageMedia && SUBTITLE_EDITABLE_ITEM_TYPES.has(item.itemType ?? "");
   return <MediaActionMenu
     item={item}
     className={className}
     showLabel={showLabel}
-    sourceId={actions.sourceId}
-    canDownload={canDownloadMedia}
     onEditMetadata={canManageMedia ? () => actions.setEditor("metadata") : undefined}
     onEditImages={canManageMedia ? () => actions.setEditor("images") : undefined}
     onEditSubtitles={canEditSubtitles ? () => actions.setEditor("subtitles") : undefined}
-    onScrapeDanmaku={canManageMedia ? () => actions.setEditor("danmaku") : undefined}
     onDelete={canManageMedia ? actions.openDelete : undefined}
     onIdentify={canManageMedia ? () => actions.setEditor("identify") : undefined}
     onRefreshMetadata={canManageMedia ? actions.refreshMetadata : undefined}
@@ -432,16 +418,17 @@ export const MediaDetailActionMenu = memo(function MediaDetailActionMenu({ class
 
 export const MediaDetailActionControls = memo(function MediaDetailActionControls() {
   const actions = useDetailActions();
+  const { selectedAudioStreamIndex, selectedSubtitleStreamIndex } = useMediaSource();
   const isEpisodeContainer = actions.item.itemType === "SERIES" || actions.item.itemType === "SEASON";
-  const showDanmakuAction = actions.canManageMedia
-    && (actions.item.itemType === "MOVIE" || actions.item.itemType === "EPISODE");
   return <>
     <div className="lux-hero-actions">
       {actions.source ? (
         <ExternalPlayerButton
           itemId={actions.item.id}
           source={actions.source}
-          label={actions.hasResumeProgress ? "继续播放" : "外部播放"}
+          audio={selectedAudioStreamIndex}
+          subtitle={selectedSubtitleStreamIndex}
+          resumeTicks={actions.played ? 0 : actions.resumeTicks}
           onNotice={actions.setNotice}
         />
       ) : isEpisodeContainer ? (
@@ -463,12 +450,6 @@ export const MediaDetailActionControls = memo(function MediaDetailActionControls
         <span className="lux-detail-action-icon"><Check size={17} strokeWidth={2.4} /></span>
         <span className="lux-detail-action-label">{actions.played ? "已看" : "标记已看"}</span>
       </button>
-      {showDanmakuAction ? (
-        <LuxButton tone="glass" size="large" className="lux-detail-action-control lux-detail-danmaku-control" type="button" data-action="scrape-danmaku" onClick={() => actions.setEditor("danmaku")}>
-          <span className="lux-detail-action-icon"><MessageSquareText size={16} /></span>
-          <span className="lux-detail-action-label">匹配弹幕</span>
-        </LuxButton>
-      ) : null}
       <MediaDetailActionMenu className="lux-detail-inline-menu" showLabel />
       {actions.canManageMedia && actions.pendingReview && actions.nextPendingItem ? <Link className={luxButtonClass({ tone: "glass", size: "large", className: "lux-detail-next-pending" })} data-action="next-pending" to={`/items/${actions.nextPendingItem.id}?metadataStatus=pending`}>下一个待确认</Link> : null}
     </div>

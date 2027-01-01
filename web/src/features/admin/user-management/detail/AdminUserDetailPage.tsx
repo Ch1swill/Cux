@@ -164,7 +164,6 @@ export function AdminUserDetailPage() {
             <div className="lux-users-tags lux-users-detail-tags">
               {[
                 user.canRemoteAccess ? "允许远程访问" : "仅本地访问",
-                user.canDownload ? "允许下载" : "禁止下载",
                 user.presetSource ? `预设：${user.presetSource}` : null,
                 (user.currentPlaybackCount ?? 0) > 0 ? `播放中 ${user.currentPlaybackCount} 路` : null,
               ].filter((tag): tag is string => Boolean(tag)).map((tag) => <span key={tag} className="lux-users-tag">{tag}</span>)}

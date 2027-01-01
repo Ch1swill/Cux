@@ -5,10 +5,10 @@ import { AdminPageHeading } from "../../components/layout/AdminPageHeading";
 export function AdminPlaybackPage() {
   return (
     <div className="lux-admin-page">
-      <AdminPageHeading title="播放与直链" description="302 直链缓存、片头片尾标记与播放审计。" />
+      <AdminPageHeading title="播放与直链" description="查看直链缓存与播放记录。" />
 
       <HexStage variant="grouped">
-        <EmbyHub unifiedLux />
+        <EmbyHub />
       </HexStage>
     </div>
   );

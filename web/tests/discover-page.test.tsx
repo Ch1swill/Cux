@@ -329,7 +329,37 @@ describe("DiscoverPage", () => {
     queryClient.clear();
   });
 
-  it("shows TMDb configuration notice for admins when unconfigured and hides subscribe action for viewers", async () => {
+  it("shows admins the TMDb settings link and falls back to the domestic poster without a backdrop", async () => {
+    const charts = buildMockCharts();
+    charts.tmdbConfigured = false;
+    charts.lists = charts.lists.filter((list) => list.category === "cn");
+    vi.spyOn(api, "discoverCharts").mockResolvedValue(charts);
+
+    const queryClient = new QueryClient();
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={["/discover"]}>
+            <DiscoverPage user={{ id: "admin-1", usernameNormalized: "admin", canManageServer: true }} />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(container.querySelector('a[href="/admin/plugins"]')?.textContent).toContain("TMDb");
+    const hero = container.querySelector('[aria-label="精选热门榜单"]');
+    expect(hero?.querySelector("h1")?.textContent).toBe("山花烂漫时");
+    expect(hero?.querySelector(".lux-hero-backdrop")?.getAttribute("src")).toBe(charts.lists[0].items[0].posterUrl);
+    queryClient.clear();
+  });
+
+  it("hides TMDb settings and subscribe actions for viewers", async () => {
     const mockCharts = buildMockCharts();
     mockCharts.tmdbConfigured = false;
     vi.spyOn(api, "discoverCharts").mockResolvedValue(mockCharts);
@@ -369,7 +399,7 @@ describe("DiscoverPage", () => {
     });
 
     // Viewer should not see admin TMDb notice
-    expect(container.textContent).not.toContain("前往插件配置");
+    expect(container.querySelector('a[href="/admin/plugins"]')).toBeNull();
 
     // Viewer clicking unowned item should not see one-click subscribe button
     const cnCard = [...container.querySelectorAll("button.lux-discover-card")].find((btn) =>
@@ -443,6 +473,14 @@ describe("DiscoverPage", () => {
     expect(container.querySelector(".lux-hero-overlay")).not.toBeNull();
     expect(container.querySelector(".lux-home-content.lux-discover-body")).not.toBeNull();
     expect(container.querySelectorAll(".lux-horizontal-scroll-rail").length).toBe(3);
+
+    // If the landscape still fails, keep the recommendation visible with its poster.
+    const backdrop = container.querySelector<HTMLImageElement>(".lux-hero-backdrop");
+    expect(backdrop?.getAttribute("src")).toContain("dune2_bg.jpg");
+    await act(async () => {
+      backdrop!.dispatchEvent(new Event("error"));
+    });
+    expect(container.querySelector(".lux-hero-backdrop")?.getAttribute("src")).toContain("dune2.jpg");
 
     // Hero slide switch advances cleanly via Home-style arrow control.
     const nextBtn = container.querySelector<HTMLButtonElement>('button[aria-label="下一部推荐"]');

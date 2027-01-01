@@ -18,6 +18,107 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 #[tokio::test]
+async fn cux_integrity_is_admin_only_and_does_not_scan_or_probe_on_read()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let config = Config {
+        http_addr: "127.0.0.1:0".parse()?,
+        config_dir: dir.path().join("config"),
+    };
+    let db = Database::connect(&config).await?;
+    let setup = SetupService::new(db.clone())?;
+    setup.complete("Admin", "Admin", "correct password").await?;
+    let libraries = LibraryService::new(db.clone());
+    let library = libraries
+        .create_library("Movies", luxd::library::LibraryKind::Movie, false)
+        .await?;
+    let root = dir.path().join("Movies");
+    tokio::fs::create_dir_all(&root).await?;
+    tokio::fs::write(
+        root.join("Sample.2024.strm"),
+        "https://example.invalid/test.mkv",
+    )
+    .await?;
+    libraries
+        .add_root(library.id, root.to_str().ok_or("root")?)
+        .await?;
+    LibraryScanner::new(db.clone())
+        .scan_movie_library(library.id)
+        .await?;
+    let app = luxd::api::cux_app_with_state(AppState::ready(
+        config,
+        db.clone(),
+        setup,
+        WebAuthService::new(db.clone())?,
+        EmbyAuthService::new(db.clone())?,
+    ));
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let base = format!("http://{}/api/v1", listener.local_addr()?);
+    let server = tokio::spawn(async move { axum::serve(listener, app).await });
+    let client = reqwest::Client::builder().no_proxy().build()?;
+    let query = format!(
+        "{base}/admin/integrity?issue=media&libraryId={}&page=1",
+        library.id
+    );
+    assert_eq!(
+        client.get(&query).send().await?.status(),
+        reqwest::StatusCode::UNAUTHORIZED
+    );
+    let login = client
+        .post(format!("{base}/auth/login"))
+        .json(&json!({"username":"admin","password":"correct password"}))
+        .send()
+        .await?;
+    let cookie = cookie_pair(login.headers());
+    let page = client
+        .get(&query)
+        .header(COOKIE, &cookie)
+        .send()
+        .await?
+        .error_for_status()?
+        .json::<Value>()
+        .await?;
+    assert_eq!(page["totalSources"], 1);
+    assert_eq!(page["indexedSources"], 0);
+    assert_eq!(page["autoNew"], true);
+    assert_eq!(page["selectedLibraries"], 0);
+    let id = page["items"][0]["id"].as_str().ok_or("no item")?;
+    let source = page["items"][0]["sourceId"].as_str().ok_or("no source")?;
+    for path in [
+        format!("items/{id}/download"),
+        format!("items/{id}/danmaku"),
+        "admin/chapter-sources".to_string(),
+    ] {
+        assert_eq!(
+            client
+                .get(format!("{base}/{path}"))
+                .header(COOKIE, &cookie)
+                .send()
+                .await?
+                .status(),
+            reqwest::StatusCode::NOT_FOUND
+        );
+    }
+    for suffix in [id.to_string(), format!("{id}/{source}")] {
+        let response = client
+            .post(format!("{base}/admin/integrity/{suffix}"))
+            .header(COOKIE, &cookie)
+            .send()
+            .await?;
+        assert_eq!(response.status(), reqwest::StatusCode::FORBIDDEN);
+    }
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM strm_probe_jobs")
+            .fetch_one(db.pool())
+            .await?,
+        0
+    );
+    server.abort();
+    db.close().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn admin_can_start_and_list_strm_probe_jobs() -> Result<(), Box<dyn std::error::Error>> {
     let temp_dir = tempfile::tempdir()?;
     let config_dir = temp_dir.path().join("config");

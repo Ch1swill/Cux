@@ -1,3 +1,4 @@
+import { GLOBAL_COLLECTION_LIBRARY_ID } from "../types";
 import type {
   AdminJob,
   AdminMetadataReidentifyStart,
@@ -26,6 +27,11 @@ import type {
 } from "../types";
 import { AuthApiClient } from "./auth";
 import { withHomeRequestTimeout } from "../transport";
+
+function visibleLibraries(data: LibrariesResponse): LibrariesResponse {
+  return { ...data, libraries: data.libraries?.filter(library =>
+    library.id !== GLOBAL_COLLECTION_LIBRARY_ID || library.itemCount !== 0) };
+}
 
 export class CatalogApiClient extends AuthApiClient {
   home(signal?: AbortSignal) {
@@ -95,13 +101,13 @@ export class CatalogApiClient extends AuthApiClient {
 
   homeLibraries(signal?: AbortSignal) {
     return withHomeRequestTimeout(
-      (requestSignal) => this.request<LibrariesResponse>("/api/v1/libraries", { signal: requestSignal }),
+      (requestSignal) => this.request<LibrariesResponse>("/api/v1/libraries", { signal: requestSignal }).then(visibleLibraries),
       signal,
     );
   }
 
   homeContinueWatching(signal?: AbortSignal) {
-    const params = new URLSearchParams({ page: "1", pageSize: "10" });
+    const params = new URLSearchParams({ page: "1", pageSize: "30" });
     return withHomeRequestTimeout(
       (requestSignal) => this.request<PageResponse<MediaItem>>(
         `/api/v1/continue-watching?${params}`,
@@ -153,7 +159,7 @@ export class CatalogApiClient extends AuthApiClient {
   }
 
   libraries() {
-    return this.request<LibrariesResponse>("/api/v1/libraries");
+    return this.request<LibrariesResponse>("/api/v1/libraries").then(visibleLibraries);
   }
 
   libraryItems(

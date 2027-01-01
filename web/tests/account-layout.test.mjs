@@ -8,12 +8,10 @@ const accountStyles = stylesheet.slice(stylesheet.indexOf("/* Account settings")
 const accountPageSource = readFileSync(new URL("../src/features/account/AccountPage.tsx", import.meta.url), "utf8");
 
 test("account settings uses single-column Apple Settings layout without nested sidebar", () => {
-  const pageRule = accountStyles.match(/\.lux-account-page\s*\{([^}]*)\}/)?.[1] ?? "";
   const headingRule = accountStyles.match(/\.lux-account-page-heading\s*\{([^}]*)\}/)?.[1] ?? "";
   const settingsGridRule = accountStyles.match(/\.lux-account-settings-grid\s*\{([^}]*)\}/)?.[1] ?? "";
   const sidebarRule = accountStyles.match(/\.lux-account-settings-sidebar\s*\{([^}]*)\}/)?.[1] ?? "";
 
-  assert.match(pageRule, /max-width:\s*920px/);
   assert.match(headingRule, /border-bottom:\s*1px solid var\(--lux-hairline\)/);
   assert.match(settingsGridRule, /grid-template-columns:\s*minmax\(0,\s*1fr\)/);
   assert.match(settingsGridRule, /transform:\s*none/);

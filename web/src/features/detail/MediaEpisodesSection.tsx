@@ -122,7 +122,7 @@ export function MediaEpisodePlayButton({ item, onNotice }: { item: MediaItem; on
     <ExternalPlayerButton
       itemId={nextId}
       source={nextSource}
-      label={hasResumeProgress ? "继续播放" : "外部播放"}
+      resumeTicks={hasResumeProgress && nextEpisode ? playbackPositionTicks(nextEpisode) : 0}
       onNotice={onNotice}
       onUnavailable={() => {
         if (!isContainer) {

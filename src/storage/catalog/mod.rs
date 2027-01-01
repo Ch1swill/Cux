@@ -1434,6 +1434,7 @@ fn nfo_reconciliation_lock_clause(postgres: bool) -> &'static str {
 
 #[cfg(test)]
 mod catalog_tests;
+mod integrity;
 mod media_sources;
 mod queries;
 mod resume_and_facets;

@@ -1,3 +1,4 @@
+import { IntegrityPanel } from "./IntegrityPanel";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, ClipboardList, RefreshCw } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -33,11 +34,6 @@ import { Pagination, RegisteredTasksSection } from "./operations/RegisteredTasks
 
 export function AdminOperationsPage() {
   const queryClient = useQueryClient();
-  // LUX-898: the four runtime-record lists only *slow down* while the admin channel is connected.
-  // Only the scanner and the metadata reidentify service publish `jobs` frames; STRM probe, chapter
-  // detection, danmaku matching and library cover write progress to the database without an event,
-  // so stopping the timers would leave those rows at RUNNING. The badge counts keep coming from the
-  // same queries either way.
   const adminRealtimeState = useAdminRealtimeConnectionState();
   const jobsFallbackInterval = adminRealtimeState === "connected"
     ? queryRefreshIntervals.adminJobsConnected
@@ -46,16 +42,9 @@ export function AdminOperationsPage() {
     ? false
     : queryRefreshIntervals.adminJobs;
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTabState] = useState<OperationsTab>(() => resolveOperationsTab(searchParams.get("tab")));
-  useEffect(() => {
-    const raw = searchParams.get("tab");
-    if (raw === "runs" || raw === "logs" || raw === "hex-logs" || raw === "registered") {
-      setTabState(resolveOperationsTab(raw));
-    }
-  }, [searchParams]);
+  const tab = resolveOperationsTab(searchParams.get("tab"));
   const initialLogChannel = resolveLogChannel(searchParams.get("channel"));
   const setTab = (next: OperationsTab) => {
-    setTabState(next);
     const nextParams = new URLSearchParams(searchParams);
     if (next === "registered") nextParams.delete("tab");
     else nextParams.set("tab", next);
@@ -138,16 +127,6 @@ export function AdminOperationsPage() {
     queryFn: () => api.adminStrmProbeJobs(undefined),
     refetchInterval: jobsFallbackInterval,
   });
-  const allChapterJobs = useQuery({
-    queryKey: queryKeys.adminChapterDetectionJobs(""),
-    queryFn: () => api.adminChapterDetectionJobs(undefined),
-    refetchInterval: jobsFallbackInterval,
-  });
-  const allDanmakuJobs = useQuery({
-    queryKey: queryKeys.adminDanmakuMatchJobs(""),
-    queryFn: () => api.adminDanmakuMatchJobs(undefined),
-    refetchInterval: jobsFallbackInterval,
-  });
   const allLibraryCoverJobs = useQuery({
     queryKey: queryKeys.adminLibraryCoverJobs(""),
     queryFn: () => api.adminLibraryCoverJobs(undefined),
@@ -179,25 +158,13 @@ export function AdminOperationsPage() {
     enabled: hasStatusFilter && !isMetadataOnlyJobStatus(status),
     refetchInterval: hasStatusFilter ? jobsFallbackInterval : false,
   });
-  const filteredChapterJobs = useQuery({
-    queryKey: hasStatusFilter ? queryKeys.adminChapterDetectionJobs(status) : ["admin", "chapter-detection-jobs", "filtered-idle"],
-    queryFn: () => api.adminChapterDetectionJobs(status || undefined),
-    enabled: hasStatusFilter && !isMetadataOnlyJobStatus(status),
-    refetchInterval: hasStatusFilter ? jobsFallbackInterval : false,
-  });
-  const filteredDanmakuJobs = useQuery({
-    queryKey: hasStatusFilter ? queryKeys.adminDanmakuMatchJobs(status) : ["admin", "danmaku-match-jobs", "filtered-idle"],
-    queryFn: () => api.adminDanmakuMatchJobs(status || undefined),
-    enabled: hasStatusFilter && !isMetadataOnlyJobStatus(status),
-    refetchInterval: hasStatusFilter ? jobsFallbackInterval : false,
-  });
   const filteredLibraryCoverJobs = useQuery({
     queryKey: hasStatusFilter ? queryKeys.adminLibraryCoverJobs(status) : ["admin", "library-cover-jobs", "filtered-idle"],
     queryFn: () => api.adminLibraryCoverJobs(status || undefined),
     enabled: hasStatusFilter && !isMetadataOnlyJobStatus(status),
     refetchInterval: hasStatusFilter ? jobsFallbackInterval : false,
   });
-  const logs = useQuery({ queryKey: queryKeys.adminLogs, queryFn: () => api.adminLogs() });
+  const logs = useQuery({ queryKey: queryKeys.adminLogs, enabled: tab === "logs", queryFn: () => api.adminLogs() });
   const cancel = useMutation({
     mutationFn: (jobId: string) => api.cancelAdminJob(jobId),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.adminJobsRoot }),
@@ -228,29 +195,11 @@ export function AdminOperationsPage() {
     mutationFn: (jobId: string) => api.retryStrmProbeJob(jobId),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.adminStrmProbeJobsRoot }),
   });
-  const cancelChapter = useMutation({
-    mutationFn: (jobId: string) => api.cancelChapterDetection(jobId),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.adminChapterDetectionJobsRoot }),
-  });
-  const retryChapter = useMutation({
-    mutationFn: (jobId: string) => api.retryChapterDetection(jobId),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.adminChapterDetectionJobsRoot }),
-  });
-  const cancelDanmaku = useMutation({
-    mutationFn: (jobId: string) => api.cancelDanmakuMatch(jobId),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.adminDanmakuMatchJobsRoot }),
-  });
-  const retryDanmaku = useMutation({
-    mutationFn: (jobId: string) => api.retryDanmakuMatch(jobId),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.adminDanmakuMatchJobsRoot }),
-  });
 
   const allJobItems: OperationsJob[] = combineOperationsJobs({
     scan: allJobs.data?.jobs,
     metadata: allMetadataJobs.data?.jobs,
     strm: allStrmJobs.data?.jobs,
-    chapter: allChapterJobs.data?.jobs,
-    danmaku: allDanmakuJobs.data?.jobs,
     cover: allLibraryCoverJobs.data?.jobs,
   });
   const visibleJobItems: OperationsJob[] = hasStatusFilter
@@ -258,14 +207,14 @@ export function AdminOperationsPage() {
         scan: status !== "DEFERRED" ? filteredJobs.data?.jobs : undefined,
         metadata: filteredMetadataJobs.data?.jobs,
         strm: !isMetadataOnlyJobStatus(status) ? filteredStrmJobs.data?.jobs : undefined,
-        chapter: !isMetadataOnlyJobStatus(status) ? filteredChapterJobs.data?.jobs : undefined,
-        danmaku: !isMetadataOnlyJobStatus(status) ? filteredDanmakuJobs.data?.jobs : undefined,
         cover: !isMetadataOnlyJobStatus(status) ? filteredLibraryCoverJobs.data?.jobs : undefined,
       })
     : allJobItems;
-  const registeredTasks = tasks.data?.scheduledTasks ?? [];
+  const registeredTasks = (tasks.data?.scheduledTasks ?? []).filter(task => !retiredTask(task.taskType));
+  const hiddenTaskCount = (tasks.data?.scheduledTasks?.length ?? 0) - registeredTasks.length;
+  const registeredTaskTotal = Math.max(registeredTasks.length, (tasks.data?.total ?? 0) - hiddenTaskCount);
   const allRegisteredPlans = taskPlans.data?.plans ?? [];
-  const registeredPlans = allRegisteredPlans.filter((plan) => !isEmptyDefaultLibraryPlan(plan));
+  const registeredPlans = allRegisteredPlans.filter((plan) => !retiredTask(plan.taskType) && !isEmptyDefaultLibraryPlan(plan));
   const hiddenPlanCount = allRegisteredPlans.length - registeredPlans.length;
   const registeredPlanTotal = taskPlans.data?.total == null
     ? registeredPlans.length
@@ -305,24 +254,24 @@ export function AdminOperationsPage() {
   }, [libraryNames, logLevel, logSearch, logs.data?.events]);
 
   const usingPlans = Boolean(taskPlans.data);
-  if (!usingPlans && taskPlans.isLoading && tasks.isLoading) return <AdminOperationsState label="正在读取注册任务…" />;
-  if (!usingPlans && !taskPlans.isLoading && tasks.error && !tasks.data) return <AdminOperationsState label={tasks.error.message || "注册任务加载失败"} error />;
-  if (!usingPlans && tasks.isLoading) return <AdminOperationsState label="正在读取注册任务…" />;
+  if (tab === "registered" && !usingPlans && taskPlans.isLoading && tasks.isLoading) return <AdminOperationsState label="正在读取注册任务…" />;
+  if (tab === "registered" && !usingPlans && !taskPlans.isLoading && tasks.error && !tasks.data) return <AdminOperationsState label={tasks.error.message || "注册任务加载失败"} error />;
+  if (tab === "registered" && !usingPlans && tasks.isLoading) return <AdminOperationsState label="正在读取注册任务…" />;
 
   const runningCount = allJobItems.filter(isActiveJob).length;
-  const failedCount = allJobItems.filter((job) => job.status === "FAILED").length;
+  const failedCount = allJobItems.filter((job) => ["FAILED", "COMPLETED_WITH_ISSUES", "DEFERRED"].includes(job.status)).length;
   const enabledCount = usingPlans
     ? registeredPlans.filter((plan) => plan.isEnabled && Boolean(plan.schedule)).length
     : registeredTasks.filter((task) => task.isEnabled && Boolean(task.schedule)).length;
   const libraryKinds = new Map((libraries.data?.libraries ?? []).map((library) => [library.id, library.kind]));
   const runtimeLoading = hasStatusFilter
-    ? (filteredJobs.isLoading || filteredMetadataJobs.isLoading || filteredStrmJobs.isLoading || filteredChapterJobs.isLoading || filteredDanmakuJobs.isLoading || filteredLibraryCoverJobs.isLoading)
-    : (allJobs.isLoading || allMetadataJobs.isLoading || allStrmJobs.isLoading || allChapterJobs.isLoading || allDanmakuJobs.isLoading || allLibraryCoverJobs.isLoading);
+    ? (filteredJobs.isLoading || filteredMetadataJobs.isLoading || filteredStrmJobs.isLoading || filteredLibraryCoverJobs.isLoading)
+    : (allJobs.isLoading || allMetadataJobs.isLoading || allStrmJobs.isLoading || allLibraryCoverJobs.isLoading);
   const runtimeError = (hasStatusFilter
-    ? (filteredJobs.error || filteredMetadataJobs.error || filteredStrmJobs.error || filteredChapterJobs.error || filteredDanmakuJobs.error || filteredLibraryCoverJobs.error)
+    ? (filteredJobs.error || filteredMetadataJobs.error || filteredStrmJobs.error || filteredLibraryCoverJobs.error)
     : null)
-    || allJobs.error || allMetadataJobs.error || allStrmJobs.error || allChapterJobs.error || allDanmakuJobs.error || allLibraryCoverJobs.error;
-  const jobActionError = cancel.error || cancelMetadata.error || cancelStrm.error || cancelChapter.error || cancelDanmaku.error || retry.error || retryMetadata.error || retryStrm.error || retryChapter.error || retryDanmaku.error;
+    || allJobs.error || allMetadataJobs.error || allStrmJobs.error || allLibraryCoverJobs.error;
+  const jobActionError = cancel.error || cancelMetadata.error || cancelStrm.error || retry.error || retryMetadata.error || retryStrm.error;
   const logsLoading = logs.isLoading;
   async function exportLogs() {
     setLogExportError("");
@@ -356,21 +305,22 @@ export function AdminOperationsPage() {
       <AdminPageHeading title="任务与日志" description="管理定时任务，查看运行记录和系统日志。" />
       {libraries.isLoading ? <p className="lux-admin-muted" role="status">注册任务已加载，正在读取媒体库名称…</p> : null}
       {libraries.error ? <p className="lux-error-copy" role="alert">媒体库名称加载失败：{libraries.error.message}</p> : null}
-      {runtimeError ? <p className="lux-error-copy" role="alert">部分运行记录加载失败：{runtimeError.message}</p> : null}
-      {logs.error ? <p className="lux-error-copy" role="alert">系统日志加载失败：{logs.error.message}</p> : null}
+      {runtimeError && tab !== "integrity" && tab !== "logs" ? <p className="lux-error-copy" role="alert">部分运行记录加载失败：{runtimeError.message}</p> : null}
+      {logs.error && tab === "logs" ? <p className="lux-error-copy" role="alert">系统日志加载失败：{logs.error.message}</p> : null}
 
-      {tab !== "logs" ? (
+      {tab !== "logs" && tab !== "integrity" ? (
         <section className="lux-operations-summary" aria-label="任务概览">
-          <OperationsStat label="已注册任务" value={usingPlans ? registeredPlanTotal : tasks.data?.total ?? registeredTasks.length} detail="系统与插件提供" icon={<ClipboardList size={18} />} />
+          <OperationsStat label="已注册任务" value={usingPlans ? registeredPlanTotal : registeredTaskTotal} detail="系统与插件提供" icon={<ClipboardList size={18} />} />
           <OperationsStat label="已启用" value={enabledCount} detail="已配置执行计划" icon={<CheckCircle2 size={18} />} />
           <OperationsStat label="正在运行" value={runningCount} detail="实时运行记录" icon={<RefreshCw size={18} />} />
-          <OperationsStat label="失败记录" value={failedCount} detail="需要关注" icon={<AlertTriangle size={18} />} tone={failedCount ? "warn" : "default"} />
+          <OperationsStat label="需留意" value={failedCount} detail="失败、部分完成或延后" icon={<AlertTriangle size={18} />} tone={failedCount ? "warn" : "default"} />
         </section>
       ) : null}
 
       <nav ref={tabsRef} className="lux-operations-tabs" aria-label="任务与日志分区" role="tablist">
-        <OperationsTabButton active={tab === "registered"} onClick={() => setTab("registered")} label="已注册任务" count={usingPlans ? registeredPlanTotal : tasks.data?.total ?? 0} />
+        <OperationsTabButton active={tab === "registered"} onClick={() => setTab("registered")} label="已注册任务" count={usingPlans ? registeredPlanTotal : registeredTaskTotal} />
         <OperationsTabButton active={tab === "runs"} onClick={() => setTab("runs")} label="运行记录" count={allJobItems.length} />
+        <OperationsTabButton active={tab === "integrity"} onClick={() => setTab("integrity")} label="媒体完整性" />
         <OperationsTabButton active={tab === "logs"} onClick={() => setTab("logs")} label="日志" />
       </nav>
 
@@ -402,6 +352,7 @@ export function AdminOperationsPage() {
           onRefresh={() => void tasks.refetch()}
         />
       ) : null}
+      {tab === "integrity" ? <IntegrityPanel libraries={libraries.data?.libraries ?? []} /> : null}
       {tab === "runs" ? (
         runtimeLoading ? <AdminOperationsState label="正在读取运行记录…" /> : <>
         {jobActionError ? <p className="lux-error-copy" role="alert">任务操作失败：{jobActionError.message}</p> : null}
@@ -411,9 +362,9 @@ export function AdminOperationsPage() {
           libraryKinds={libraryKinds}
           status={status}
           onStatusChange={setStatus}
-          onCancel={(job) => job.kind === "cover" ? undefined : job.kind === "metadata" ? cancelMetadata.mutate(job.id) : job.kind === "strm" ? cancelStrm.mutate(job.id) : job.kind === "chapter" ? cancelChapter.mutate(job.id) : job.kind === "danmaku" ? cancelDanmaku.mutate(job.id) : cancel.mutate(job.id)}
-          onRetry={(job) => job.kind === "cover" ? undefined : job.kind === "metadata" ? retryMetadata.mutate(job.id) : job.kind === "strm" ? retryStrm.mutate(job.id) : job.kind === "chapter" ? retryChapter.mutate(job.id) : job.kind === "danmaku" ? retryDanmaku.mutate(job.id) : retry.mutate(job.id)}
-          busy={cancel.isPending || cancelMetadata.isPending || cancelStrm.isPending || cancelChapter.isPending || cancelDanmaku.isPending || retry.isPending || retryMetadata.isPending || retryStrm.isPending || retryChapter.isPending || retryDanmaku.isPending}
+          onCancel={(job) => job.kind === "cover" ? undefined : job.kind === "metadata" ? cancelMetadata.mutate(job.id) : job.kind === "strm" ? cancelStrm.mutate(job.id) : cancel.mutate(job.id)}
+          onRetry={(job) => job.kind === "cover" ? undefined : job.kind === "metadata" ? retryMetadata.mutate(job.id) : job.kind === "strm" ? retryStrm.mutate(job.id) : retry.mutate(job.id)}
+          busy={cancel.isPending || cancelMetadata.isPending || cancelStrm.isPending || retry.isPending || retryMetadata.isPending || retryStrm.isPending}
         />
         </>
       ) : null}
@@ -449,7 +400,12 @@ export function AdminOperationsPage() {
   );
 }
 
+function retiredTask(type: string) {
+  return type === "CHAPTER_DETECTION" || type === "DANMAKU_MATCH";
+}
+
 function resolveOperationsTab(raw: string | null): OperationsTab {
+  if (raw === "integrity") return "integrity";
   if (raw === "runs") return "runs";
   if (raw === "logs" || raw === "hex-logs") return "logs";
   return "registered";
@@ -478,15 +434,11 @@ function combineOperationsJobs({
   scan,
   metadata,
   strm,
-  chapter,
-  danmaku,
   cover,
 }: {
   scan?: Array<Extract<OperationsJob, { kind: "scan" }> extends infer T ? Omit<T, "kind" | "jobType"> & { jobType: string } : never>;
   metadata?: Array<Omit<Extract<OperationsJob, { kind: "metadata" }>, "kind" | "jobType">>;
   strm?: Array<Omit<Extract<OperationsJob, { kind: "strm" }>, "kind" | "jobType">>;
-  chapter?: Array<Omit<Extract<OperationsJob, { kind: "chapter" }>, "kind" | "jobType">>;
-  danmaku?: Array<Omit<Extract<OperationsJob, { kind: "danmaku" }>, "kind" | "jobType">>;
   cover?: Array<Omit<Extract<OperationsJob, { kind: "cover" }>, "kind" | "jobType">>;
 }): OperationsJob[] {
   return [
@@ -500,16 +452,6 @@ function combineOperationsJobs({
       ...job,
       kind: "strm",
       jobType: "STRM_MEDIA_INFO",
-    })),
-    ...(chapter ?? []).map((job): OperationsJob => ({
-      ...job,
-      kind: "chapter",
-      jobType: "CHAPTER_DETECTION",
-    })),
-    ...(danmaku ?? []).map((job): OperationsJob => ({
-      ...job,
-      kind: "danmaku",
-      jobType: "DANMAKU_MATCH",
     })),
     ...(cover ?? []).map((job): OperationsJob => ({
       ...job,

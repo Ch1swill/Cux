@@ -1,7 +1,6 @@
 export const SCHEDULE_TASK_TYPE_OPTIONS: Array<[string, string]> = [
   ["RECONCILIATION_SCAN", "全量校验媒体库"],
   ["METADATA_PARSE", "元数据刮削"],
-  ["CHAPTER_DETECTION", "片头片尾检测"],
   ["AUTO_LIBRARY_COVER", "自动生成媒体库封面"],
 ];
 

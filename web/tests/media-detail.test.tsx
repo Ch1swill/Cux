@@ -1760,7 +1760,7 @@ describe("MediaDetailPage series hierarchy", () => {
     ).toBe("/collections/col-uuid-1");
   });
 
-  it("hides audio track selection and omits audioStreamIndex for STRM sources", async () => {
+  it("sends embedded STRM tracks to IINA while leaving the stream URL unchanged", async () => {
     const strmMovie: MediaItem = {
       id: "movie-strm-multi-audio",
       title: "远程流电影",
@@ -1779,11 +1779,15 @@ describe("MediaDetailPage series hierarchy", () => {
       }],
     };
     const rendered = await renderDetail(strmMovie, []);
-    expect(rendered.querySelector("[data-track-selector=audio]")).toBeNull();
+    expect(rendered.querySelector("[data-track-selector=audio]")?.textContent).toContain("IINA 音频");
     expect(rendered.querySelector("[data-track-selector=subtitle]")).not.toBeNull();
     await act(async () => rendered.querySelector<HTMLButtonElement>("button[data-action='external-play']")?.click());
     expect(document.body.querySelector<HTMLAnchorElement>("[data-external-player='infuse']")?.getAttribute("href"))
       .toBe(`infuse://x-callback-url/play?url=${encodeURIComponent("https://example.invalid/multi-audio.mkv")}`);
+    const url = new URL(document.body.querySelector<HTMLAnchorElement>("[data-external-player='iina']")!.href);
+    expect(url.searchParams.get("url")).toBe("https://example.invalid/multi-audio.mkv");
+    expect(url.searchParams.get("mpv_aid")).toBe("2");
+    expect(url.searchParams.get("mpv_sid")).toBe("1");
   });
 
   it("shows the targeted sourceLabel when deleting one version of a multi-version detail item", async () => {

@@ -2,7 +2,6 @@ import type {
   AdminDashboard,
   AdminHealth,
   AdminJob,
-  AdminDanmakuMatchJob,
   AdminLibraryDeletionJob,
   AdminLibraryDeletionJobsPage,
   AdminLibrary,
@@ -29,7 +28,6 @@ import type {
   AdminWebhookDestination,
   AdminWecomCallbackConfig,
   AdminWecomCallbackUpdateResult,
-  ChapterSource,
   MetadataRefreshMode,
   AdminDirectoryPage,
   PluginUiMountView,
@@ -125,12 +123,6 @@ export class AdminLibrariesApiClient extends PlaybackApiClient {
 
   adminLibraries() {
     return this.request<{ libraries?: AdminLibrary[] }>("/api/v1/admin/libraries");
-  }
-
-  adminChapterSources() {
-    return this.request<{ sources?: ChapterSource[]; total?: number; page?: number; pageSize?: number }>(
-      "/api/v1/admin/chapter-sources?page=1&pageSize=100",
-    );
   }
 
   adminPlugins() {
@@ -398,7 +390,6 @@ export class AdminLibrariesApiClient extends PlaybackApiClient {
     kind: string;
     scraperId?: string | null;
     scrapers?: Array<{ scraperId: string; role: string }>;
-    chapterSourceId?: string | null;
     realtimeWatchEnabled?: boolean;
     realtimeMetadataAutoMatchEnabled?: boolean;
   }) {
@@ -485,19 +476,4 @@ export class AdminLibrariesApiClient extends PlaybackApiClient {
     );
   }
 
-  startLibraryDanmakuMatch(
-    libraryId: string,
-    options?: { concurrency?: number; overwrite?: boolean },
-  ) {
-    return this.request<{ job: AdminDanmakuMatchJob }>(
-      `/api/v1/admin/libraries/${encodeURIComponent(libraryId)}/danmaku/match`,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          concurrency: options?.concurrency ?? 2,
-          overwrite: options?.overwrite ?? false,
-        }),
-      },
-    );
-  }
 }

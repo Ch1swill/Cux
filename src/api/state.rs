@@ -1190,6 +1190,13 @@ impl AppState {
         watch_service.spawn_managed();
     }
 
+    pub fn with_cux_tasks(mut self) -> Self {
+        if let Some(services) = self.ready_services_mut() {
+            services.scheduled_tasks.configure_cux();
+        }
+        self
+    }
+
     pub async fn start_scheduled_tasks(&self) {
         if let Some(database) = self.core.database.as_ref() {
             crate::application::catalog_read_model::spawn_startup_catalog_read_model(
@@ -1205,6 +1212,9 @@ impl AppState {
             tracing::error!(%error, "failed to synchronize STRM scheduled task");
         }
         if let Some(plugins) = self.plugins()
+            && self
+                .scheduled_tasks()
+                .is_some_and(|service| service.supports_task("CHAPTER_DETECTION"))
             && let Err(error) = plugins.sync_chapter_detection_scheduled_tasks().await
         {
             tracing::error!(%error, "failed to synchronize chapter detection scheduled tasks");

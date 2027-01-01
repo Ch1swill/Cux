@@ -440,7 +440,8 @@ printf '%s' '{"format":{"format_name":"matroska","duration":"12.5","bit_rate":"5
             "category": "MEDIA",
             "capabilities": ["media.probe"],
             "configFields": [
-                {"key": "libraryIds", "label": "媒体库", "type": "select", "multiple": true, "required": true, "optionsSource": "media-libraries"},
+                {"key": "autoNew", "label": "新增时提取", "type": "toggle", "defaultValue": true},
+                {"key": "libraryIds", "label": "媒体库", "type": "select", "multiple": true, "required": false, "optionsSource": "media-libraries"},
                 {"key": "concurrency", "label": "并发数", "type": "number", "required": true, "defaultValue": 2, "minimum": 1, "maximum": 64},
                 {"key": "mediaInfoEnabled", "label": "提取媒体信息", "type": "toggle", "defaultValue": true},
                 {"key": "thumbnailEnabled", "label": "补全 STRM 缩略图", "type": "toggle", "defaultValue": false},
@@ -470,7 +471,7 @@ printf '%s' '{"format":{"format_name":"matroska","duration":"12.5","bit_rate":"5
     let library = libraries
         .create_library("Movies", LibraryKind::Movie, false)
         .await?;
-    sqlx::query("UPDATE libraries SET realtime_metadata_auto_match_enabled = 1 WHERE id = ?")
+    sqlx::query("UPDATE libraries SET realtime_metadata_auto_match_enabled = 0 WHERE id = ?")
         .bind(library.id.to_string())
         .execute(database.pool())
         .await?;
@@ -495,7 +496,7 @@ printf '%s' '{"format":{"format_name":"matroska","duration":"12.5","bit_rate":"5
         .update_dynamic_config(
             MEDIA_INFO_PLUGIN_ID,
             serde_json::Map::from_iter([
-                ("libraryIds".to_owned(), json!([library.id.to_string()])),
+                ("libraryIds".to_owned(), json!([])),
                 ("concurrency".to_owned(), json!(2)),
                 ("mediaInfoEnabled".to_owned(), json!(true)),
                 ("thumbnailEnabled".to_owned(), json!(false)),
@@ -514,6 +515,8 @@ printf '%s' '{"format":{"format_name":"matroska","duration":"12.5","bit_rate":"5
     )
     .await?;
     let strm_probe = StrmProbeService::new(database.clone(), plugins.clone());
+    // Empty scope permits new sources only, never a scheduled scan of the old library.
+    assert!(strm_probe.create_configured_jobs().await?.is_empty());
     let scan_jobs = ScanJobService::new(database.clone()).with_strm_probe(strm_probe.clone());
     let scan_job = scan_jobs
         .enqueue_incremental_changes(
@@ -817,6 +820,18 @@ async fn playback_probe_fills_only_missing_info_even_when_policy_overwrites()
     .bind(&existing_source_id)
     .execute(database.pool())
     .await?;
+    sqlx::query(
+        "INSERT INTO media_streams(id,media_source_id,stream_index,stream_type,codec)
+         VALUES ('ready-video', ?, 0, 'VIDEO','hevc')",
+    )
+    .bind(&existing_source_id)
+    .execute(database.pool())
+    .await?;
+    // An NFO duration without a video track must still qualify for a missing-only probe.
+    sqlx::query("UPDATE media_sources SET duration_ticks=120000000 WHERE id=?")
+        .bind(&missing_source_id)
+        .execute(database.pool())
+        .await?;
 
     let plugins = PluginService::new(database.clone(), config_dir);
     plugins.install(MEDIA_INFO_PLUGIN_ID).await?;
@@ -1010,7 +1025,7 @@ async fn playback_probe_fills_only_missing_info_even_when_policy_overwrites()
         .collect::<std::collections::HashMap<_, _>>();
     assert_eq!(
         metadata_by_source.get(&existing_source_id),
-        Some(&(Some("matroska".to_owned()), 0))
+        Some(&(Some("matroska".to_owned()), 1))
     );
     assert_eq!(
         metadata_by_source.get(&missing_source_id),

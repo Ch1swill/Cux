@@ -574,10 +574,8 @@ impl Database {
                         mi.item_type, mi.poster_fallback_required,
                         CASE WHEN EXISTS (
                             SELECT 1 FROM media_streams mt
-                            WHERE mt.media_source_id = ms.id AND mt.is_external = 0
-                        ) OR ms.duration_ticks IS NOT NULL
-                            OR ms.bitrate IS NOT NULL
-                            OR (ms.container IS NOT NULL AND lower(ms.container) <> 'strm')
+                            WHERE mt.media_source_id = ms.id AND mt.is_external = 0 AND mt.stream_type = 'VIDEO'
+                        )
                         THEN 1 ELSE 0 END AS has_media_info,
                         CASE WHEN EXISTS (
                             SELECT 1 FROM item_images screenshot
@@ -618,10 +616,8 @@ impl Database {
                         mi.item_type, mi.poster_fallback_required,
                         CASE WHEN EXISTS (
                             SELECT 1 FROM media_streams mt
-                            WHERE mt.media_source_id = ms.id AND mt.is_external = 0
-                        ) OR ms.duration_ticks IS NOT NULL
-                            OR ms.bitrate IS NOT NULL
-                            OR (ms.container IS NOT NULL AND lower(ms.container) <> 'strm')
+                            WHERE mt.media_source_id = ms.id AND mt.is_external = 0 AND mt.stream_type = 'VIDEO'
+                        )
                         THEN 1 ELSE 0 END AS has_media_info,
                         CASE WHEN EXISTS (
                             SELECT 1 FROM item_images screenshot
@@ -670,10 +666,8 @@ impl Database {
                     mi.item_type, mi.poster_fallback_required,
                     CASE WHEN EXISTS (
                         SELECT 1 FROM media_streams mt
-                        WHERE mt.media_source_id = ms.id AND mt.is_external = 0
-                    ) OR ms.duration_ticks IS NOT NULL
-                        OR ms.bitrate IS NOT NULL
-                        OR (ms.container IS NOT NULL AND lower(ms.container) <> 'strm')
+                        WHERE mt.media_source_id = ms.id AND mt.is_external = 0 AND mt.stream_type = 'VIDEO'
+                        )
                     THEN 1 ELSE 0 END AS has_media_info,
                     CASE WHEN EXISTS (
                         SELECT 1 FROM item_images screenshot
@@ -753,10 +747,8 @@ impl Database {
                     mi.item_type, mi.poster_fallback_required,
                     CASE WHEN EXISTS (
                         SELECT 1 FROM media_streams mt
-                        WHERE mt.media_source_id = ms.id AND mt.is_external = 0
-                    ) OR ms.duration_ticks IS NOT NULL
-                        OR ms.bitrate IS NOT NULL
-                        OR (ms.container IS NOT NULL AND lower(ms.container) <> 'strm')
+                        WHERE mt.media_source_id = ms.id AND mt.is_external = 0 AND mt.stream_type = 'VIDEO'
+                        )
                     THEN 1 ELSE 0 END AS has_media_info,
                     CASE WHEN EXISTS (
                         SELECT 1 FROM item_images screenshot

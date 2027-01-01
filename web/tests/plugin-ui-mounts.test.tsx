@@ -192,7 +192,7 @@ describe("AdminLayout dynamic plugin navigation", () => {
     expect(subnavLinks.some((a) => a.getAttribute("href")?.startsWith("/admin/p/"))).toBe(false);
   });
 
-  it("merges active admin_nav plugin mounts into console navigation", async () => {
+  it("keeps extension links in the plugin library without adding console tabs", async () => {
     vi.spyOn(api, "adminPluginUiMounts").mockResolvedValue({
       mounts: [
         {
@@ -225,10 +225,10 @@ describe("AdminLayout dynamic plugin navigation", () => {
       root.render(
         <QueryClientProvider client={queryClient}>
           <ShellContext.Provider value={{ hasUnifiedSidebar: true }}>
-            <MemoryRouter initialEntries={["/admin"]}>
+            <MemoryRouter initialEntries={["/admin/plugins"]}>
               <Routes>
                 <Route path="/admin" element={<AdminLayout />}>
-                  <Route index element={<div>dash</div>} />
+                  <Route path="plugins" element={<div>plugins</div>} />
                 </Route>
               </Routes>
             </MemoryRouter>
@@ -238,7 +238,8 @@ describe("AdminLayout dynamic plugin navigation", () => {
     });
     await flushMicrotasks();
 
-    const subnavLinks = [...container.querySelectorAll("nav.lux-admin-subnav a")];
+    const subnavLinks = [...container.querySelectorAll('nav[aria-label="插件扩展"] a')];
+    expect(container.querySelector("nav.lux-admin-subnav")).toBeNull();
     const pluginLink = subnavLinks.find((a) => a.getAttribute("href") === "/admin/p/org.example.ext/console");
     expect(pluginLink).toBeDefined();
     expect(pluginLink?.textContent).toContain("扩展控制台");
@@ -277,7 +278,9 @@ describe("AdminLayout dynamic plugin navigation", () => {
         </QueryClientProvider>,
       );
     });
-    await flushMicrotasks();
+    await act(async () => {
+      await vi.waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
+    });
 
     expect(container.textContent).not.toContain("插件页面不可用");
     expect(container.querySelector("iframe")?.getAttribute("src")).toBe(

@@ -1,7 +1,5 @@
 import {
   Activity,
-  BellRing,
-  BookOpen,
   Database,
   FileClock,
   PackageOpen,
@@ -15,9 +13,7 @@ export const adminNav = [
   { to: "/admin/libraries", label: "媒体库", icon: Database },
   { to: "/admin/playback", label: "播放", icon: Radio },
   { to: "/admin/plugins", label: "插件库", icon: PackageOpen },
-  { to: "/admin/notifications", label: "通知", icon: BellRing },
-  { to: "/admin/users", label: "用户与权限", icon: Users },
-  { to: "/admin/jobs", label: "任务与日志", icon: FileClock },
-  { to: "/admin/settings", label: "服务器设置", icon: Settings2 },
-  { to: "/admin/changelog", label: "更新日志", icon: BookOpen },
+  { to: "/admin/users", label: "用户", icon: Users },
+  { to: "/admin/jobs", label: "任务", icon: FileClock },
+  { to: "/admin/settings", label: "设置", icon: Settings2 },
 ];

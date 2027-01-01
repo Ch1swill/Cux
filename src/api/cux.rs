@@ -5,7 +5,7 @@ use axum::{Extension, Router, extract::Request, http::StatusCode, middleware, re
 pub(crate) struct Cux;
 
 pub fn cux_app_with_state(state: super::AppState) -> Router {
-    super::app_with_state(state)
+    super::app_with_state(state.with_cux_tasks())
         .layer(Extension(Cux))
         .layer(middleware::from_fn(filter_routes))
 }
@@ -23,6 +23,27 @@ fn enabled(path: &str) -> bool {
     {
         return false;
     }
+    if under(path, "/api/v1/items")
+        && (path.ends_with("/download") || path.split('/').nth(5) == Some("danmaku"))
+    {
+        return false;
+    }
+    if under(path, "/api/v1/admin/items") || under(path, "/api/v1/admin/libraries") {
+        let action = path.split('/').nth(6);
+        if matches!(action, Some("danmaku" | "chapter-detection")) {
+            return false;
+        }
+    }
+    if let Some(rest) = path.strip_prefix("/api/hex/users/emby/") {
+        return matches!(
+            rest.split('/').collect::<Vec<_>>().as_slice(),
+            ["groups"]
+                | ["groups", _]
+                | ["groups", _, "members"]
+                | ["groups", _, "members", _]
+                | [_, "ip-threshold"]
+        );
+    }
     // Only expose the embedded services used by playback, user groups and diagnostics.
     if under(path, "/api/hex") {
         return [
@@ -32,7 +53,6 @@ fn enabled(path: &str) -> bool {
             "/api/hex/emby/event",
             "/api/hex/emby/monitor/status",
             "/api/hex/emby/client-candidates",
-            "/api/hex/emby/segments",
             "/api/hex/logs",
             "/api/hex/events",
         ]
@@ -40,6 +60,10 @@ fn enabled(path: &str) -> bool {
         .any(|allowed| under(path, allowed));
     }
     ![
+        "/api/v1/admin/danmaku",
+        "/api/v1/admin/users/batch/status",
+        "/api/v1/admin/chapter-detection-jobs",
+        "/api/v1/admin/chapter-sources",
         "/api/v1/auth/invitations",
         "/api/v1/auth/registrations",
         "/api/v1/auth/profile/email-verification",
@@ -73,6 +97,16 @@ mod tests {
     #[test]
     fn cux_limits_extensions_without_blocking_library_clients() {
         for path in [
+            "/api/hex/emby/segments",
+            "/api/hex/users/emby/groups/1/disabled",
+            "/api/hex/users/emby/1/expiry",
+            "/api/hex/users/emby/batch-expiry",
+            "/api/v1/admin/users/batch/status",
+            "/api/v1/admin/libraries/abc/chapter-detection",
+            "/api/v1/admin/items/abc/danmaku/search",
+            "/api/v1/admin/danmaku/match-jobs",
+            "/api/v1/items/abc/danmaku/raw",
+            "/api/v1/items/abc/download",
             "/api/hex/subscriptions/prepare",
             "/api/hex/subscription-rules",
             "/api/v1/admin/notification-destinations/1/wecom-callback/sync-menu",
@@ -94,6 +128,9 @@ mod tests {
             assert!(!enabled(path), "{path}");
         }
         for path in [
+            "/api/hex/users/emby/groups/1/members",
+            "/api/v1/admin/items/abc/subtitles/download",
+            "/api/v1/items/abc/stream",
             "/api/v1/auth/login",
             "/api/v1/admin/users",
             "/api/v1/admin/api-tokens",

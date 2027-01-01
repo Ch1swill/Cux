@@ -7,23 +7,15 @@ import {
   fetchHexAdminUsers,
   fetchHexUserGroups,
   findHexUserSummary,
-  formatHexDateInputValue,
-  formatHexExpiry,
   formatHexIpThreshold,
   hexAdminUsersQueryKey,
   hexUserGroupsQueryKey,
   syncHexUserGroups,
-  updateHexUserExpiry,
   updateHexUserIpThreshold,
 } from "../../users/hex-membership";
 
 export function AdminUserAccountValiditySection({ user }: { user: AdminUser }) {
   const queryClient = useQueryClient();
-
-  const [expiryDate, setExpiryDate] = useState("");
-  const [neverExpires, setNeverExpires] = useState(false);
-  const [expiryNotice, setExpiryNotice] = useState("");
-  const [expiryError, setExpiryError] = useState("");
 
   const [ipThresholdInput, setIpThresholdInput] = useState("");
   const [ipNotice, setIpNotice] = useState("");
@@ -49,15 +41,8 @@ export function AdminUserAccountValiditySection({ user }: { user: AdminUser }) {
 
   const summary = findHexUserSummary(hexUsersQuery.data, user.id, user.usernameNormalized);
   const groups = useMemo(() => groupsQuery.data ?? [], [groupsQuery.data]);
-  const expiry = formatHexExpiry(summary);
   const ipThreshold = formatHexIpThreshold(summary);
   const effectiveDefaultIp = summary?.effective_ip_threshold || 2;
-
-  const summaryExpiryKey = `${user.id}|${summary?.expires_at ?? ""}|${Boolean(summary?.never_expires)}`;
-  useEffect(() => {
-    setExpiryDate(formatHexDateInputValue(summary?.expires_at));
-    setNeverExpires(Boolean(summary?.never_expires));
-  }, [summaryExpiryKey, summary?.expires_at, summary?.never_expires]);
 
   const summaryIpKey = `${user.id}|${summary?.ip_threshold ?? 0}`;
   useEffect(() => {
@@ -79,30 +64,6 @@ export function AdminUserAccountValiditySection({ user }: { user: AdminUser }) {
       queryClient.invalidateQueries({ queryKey: hexAdminUsersQueryKey }),
       queryClient.invalidateQueries({ queryKey: hexUserGroupsQueryKey }),
     ]);
-
-  const expiryMutation = useMutation({
-    mutationFn: (vars: { expires_at: string; never_expires: boolean; cleared?: boolean }) =>
-      updateHexUserExpiry(user.id, { expires_at: vars.expires_at, never_expires: vars.never_expires }),
-    onSuccess: async (_data, vars) => {
-      setExpiryError("");
-      setExpiryNotice(
-        vars.cleared
-          ? "已清除到期设置。"
-          : vars.never_expires
-            ? "已设为永不过期。"
-            : `到期时间已更新为 ${vars.expires_at}。`,
-      );
-      if (vars.cleared) {
-        setExpiryDate("");
-        setNeverExpires(false);
-      }
-      await invalidateMembership();
-    },
-    onError: (err) => {
-      setExpiryNotice("");
-      setExpiryError(err instanceof Error ? err.message : "更新到期时间失败");
-    },
-  });
 
   const ipMutation = useMutation({
     mutationFn: (threshold: number) => updateHexUserIpThreshold(user.id, threshold),
@@ -129,29 +90,6 @@ export function AdminUserAccountValiditySection({ user }: { user: AdminUser }) {
       setGroupsError(err instanceof Error ? err.message : "更新所属用户组失败");
     },
   });
-
-  function handleExpirySubmit(event: FormEvent) {
-    event.preventDefault();
-    if (expiryMutation.isPending) return;
-    if (!neverExpires && !expiryDate.trim()) {
-      setExpiryNotice("");
-      setExpiryError("请选择到期日期，或勾选「永不过期」。");
-      return;
-    }
-    setExpiryError("");
-    setExpiryNotice("");
-    expiryMutation.mutate({
-      expires_at: neverExpires ? "" : expiryDate.trim(),
-      never_expires: neverExpires,
-    });
-  }
-
-  function handleClearExpiry() {
-    if (expiryMutation.isPending) return;
-    setExpiryError("");
-    setExpiryNotice("");
-    expiryMutation.mutate({ expires_at: "", never_expires: false, cleared: true });
-  }
 
   function handleIpSubmit(event: FormEvent) {
     event.preventDefault();
@@ -190,7 +128,7 @@ export function AdminUserAccountValiditySection({ user }: { user: AdminUser }) {
       <div className="lux-users-card-heading">
         <div>
           <h2 id="lux-user-validity-heading">有效期与分组</h2>
-          <p>管理该用户的账号到期时间、并发 IP 阈值与所属用户组。</p>
+          <p>管理该用户的并发 IP 阈值与所属用户组。</p>
         </div>
         <div className="lux-membership-head-actions">
           <Link className={luxButtonClass({ tone: "secondary", size: "compact" })} to="/admin/users?view=groups">
@@ -200,10 +138,6 @@ export function AdminUserAccountValiditySection({ user }: { user: AdminUser }) {
       </div>
       <div className="lux-users-card-body lux-membership-body">
         <div className="lux-membership-grid">
-          <div className="lux-membership-metric">
-            <span className="lux-membership-metric-label">账号到期</span>
-            <strong className={`lux-membership-metric-value is-${expiry.tone}`}>{expiry.label}</strong>
-          </div>
           <div className="lux-membership-metric">
             <span className="lux-membership-metric-label">并发 IP 阈值</span>
             <strong className="lux-membership-metric-value">{ipThreshold.label}</strong>
@@ -216,44 +150,6 @@ export function AdminUserAccountValiditySection({ user }: { user: AdminUser }) {
         </div>
 
         <div className="lux-membership-editors">
-          <form className="lux-membership-editor-panel" onSubmit={handleExpirySubmit}>
-            <h3 className="lux-membership-editor-title">账号到期设置</h3>
-            <div className="lux-membership-editor-controls">
-              <LuxTextField
-                type="date"
-                aria-label="账号到期日期"
-                value={expiryDate}
-                disabled={neverExpires || expiryMutation.isPending}
-                onChange={(event) => setExpiryDate(event.target.value)}
-              />
-              <label className="lux-membership-check">
-                <input
-                  type="checkbox"
-                  aria-label="永不过期"
-                  checked={neverExpires}
-                  disabled={expiryMutation.isPending}
-                  onChange={(event) => setNeverExpires(event.target.checked)}
-                />
-                <span>永不过期</span>
-              </label>
-            </div>
-            <div className="lux-membership-editor-actions">
-              <LuxButton tone="primary" size="compact" type="submit" disabled={expiryMutation.isPending}>
-                {expiryMutation.isPending ? "保存中…" : "保存到期"}
-              </LuxButton>
-              <LuxButton
-                tone="secondary"
-                size="compact"
-                type="button"
-                disabled={expiryMutation.isPending}
-                onClick={handleClearExpiry}
-              >
-                清除到期
-              </LuxButton>
-            </div>
-            {expiryNotice ? <p className="lux-membership-notice is-ok" role="status">{expiryNotice}</p> : null}
-            {expiryError ? <p className="lux-error-copy" role="alert">{expiryError}</p> : null}
-          </form>
 
           <form className="lux-membership-editor-panel" onSubmit={handleIpSubmit}>
             <h3 className="lux-membership-editor-title">并发 IP 阈值</h3>

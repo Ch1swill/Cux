@@ -29,7 +29,6 @@ import type {
   AdminLibraryDeletionJobsPage,
   AdminLibraryScraper,
   AdminPlugin,
-  ChapterSource,
   LibraryKind,
   MediaStrategySettings,
   MetadataRefreshMode,
@@ -38,24 +37,20 @@ import { DirectoryPicker } from "../DirectoryPicker";
 import { ArtworkSettings } from "./ArtworkSettings";
 import { StrategySelect, StrategyToggle } from "./GlobalStrategyPanel";
 import {
-  ChapterSourceSelect,
   libraryKindLabel,
   libraryKindOptions,
   normalizeLibraryScrapers,
   ScraperListEditor,
-  supportsChapterSource,
 } from "./ScraperListEditor";
 
 export function LibraryAdminCard({
   library,
   plugins,
-  chapterSources,
   globalStrategy,
   onDeleteAccepted,
 }: {
   library: AdminLibrary;
   plugins: AdminPlugin[];
-  chapterSources: ChapterSource[];
   globalStrategy?: MediaStrategySettings;
   onDeleteAccepted: (libraryName: string) => void;
 }) {
@@ -73,10 +68,10 @@ export function LibraryAdminCard({
   directoryPickerOpenRef.current = directoryPickerOpen;
   const [scrapers, setScrapers] = useState(() => normalizeLibraryScrapers(library));
   const [scrapersDirty, setScrapersDirty] = useState(false);
-  const [chapterSourceId, setChapterSourceId] = useState(library.chapterSourceId ?? "");
   const [menuOpen, setMenuOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [probeLimit, setProbeLimit] = useState("");
   const [editName, setEditName] = useState(library.name);
   const [editKind, setEditKind] = useState(library.kind);
   const [editError, setEditError] = useState("");
@@ -242,6 +237,7 @@ export function LibraryAdminCard({
     setMenuOpen(false);
     setEditOpen(true);
     setEditName(library.name);
+    setProbeLimit(String(library.probeConcurrency ?? ""));
     setEditKind(library.kind);
     setEditError("");
     setRootError("");
@@ -250,7 +246,6 @@ export function LibraryAdminCard({
     setDirectoryPickerOpen(false);
     setScrapers(normalizeLibraryScrapers(library));
     setScrapersDirty(false);
-    setChapterSourceId(library.chapterSourceId ?? "");
     update.reset();
     updateStrategy.reset();
     addRoot.reset();
@@ -275,15 +270,6 @@ export function LibraryAdminCard({
       onRollback: () => setScrapers(previous),
     });
   };
-  const updateChapterSource = (value: string) => {
-    const previous = chapterSourceId;
-    setChapterSourceId(value);
-    if (editKind !== library.kind) return;
-    update.mutate({
-      values: { chapterSourceId: value || null },
-      onRollback: () => setChapterSourceId(previous),
-    });
-  };
   const saveDetails = (event: FormEvent) => {
     event.preventDefault();
     const nextName = editName.trim();
@@ -291,12 +277,16 @@ export function LibraryAdminCard({
       setEditError("请输入媒体库名称");
       return;
     }
+    if (probeLimit !== "" && (!Number.isInteger(Number(probeLimit)) || Number(probeLimit) < 1 || Number(probeLimit) > 512)) {
+      setEditError("媒体探测并发上限应为 1 到 512 之间的整数");
+      return;
+    }
     setEditError("");
     update.mutate({
       values: {
         name: nextName,
         kind: editKind,
-        chapterSourceId: supportsChapterSource(editKind) ? chapterSourceId || null : null,
+        ...(probeLimit && Number(probeLimit) !== library.probeConcurrency ? { probeConcurrency: Number(probeLimit) } : {}),
         ...(editKind === "HOMEVIDEOS"
           ? { scrapers: [], realtimeMetadataAutoMatchEnabled: false }
           : scrapersDirty
@@ -362,13 +352,19 @@ export function LibraryAdminCard({
                 媒体库类型
                 <LuxSelect id={`library-kind-${library.id}`} value={editKind} options={libraryKindOptions} onChange={(value) => setEditKind(value as LibraryKind)} aria-label={`${library.name} 媒体库类型`} />
               </label>
+              <label htmlFor={`library-probe-${library.id}`}>
+                <span>媒体探测并发上限</span>
+                <LuxTextField id={`library-probe-${library.id}`} type="number" min={1} max={512} step={1}
+                  aria-label={`${library.name} 媒体探测并发上限`} value={probeLimit}
+                  onChange={event => setProbeLimit(event.currentTarget.value)} />
+                <small>STRM 批量提取还受插件和全局并发上限约束。</small>
+              </label>
               <LuxSwitch className="lux-admin-toggle" checked={library.isEnabled} onChange={(event) => update.mutate({ values: { isEnabled: event.target.checked } })} label="启用媒体库" />
               <LuxSwitch className="lux-admin-toggle" aria-label={`${library.name} 启用实时文件监控`} checked={library.realtimeWatchEnabled} onChange={(event) => update.mutate({ values: { realtimeWatchEnabled: event.target.checked } })} label="启用实时文件监控" />
               {editKind === "HOMEVIDEOS" ? null : <>
                 <LuxSwitch className="lux-admin-toggle" aria-label={`${library.name} 新增/变化资源自动刮削`} checked={library.realtimeMetadataAutoMatchEnabled} onChange={(event) => update.mutate({ values: { realtimeMetadataAutoMatchEnabled: event.target.checked } })} label="新增/变化资源自动刮削" />
                 <ScraperListEditor value={scrapers} plugins={plugins} onChange={updateScrapers} />
               </>}
-              <ChapterSourceSelect id={`library-chapter-source-${library.id}`} kind={editKind} value={chapterSourceId} sources={chapterSources} onChange={updateChapterSource} />
               {settingsError ? <p className="lux-error-copy" role="alert">{settingsError}</p> : null}
               <div className="lux-library-dialog-actions">
                 <button className="lux-library-toolbar-button is-primary" type="submit" disabled={update.isPending}><Save size={15} /> 保存修改</button>

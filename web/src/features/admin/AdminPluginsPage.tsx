@@ -25,6 +25,11 @@ function classifyLuxPlugin(plugin: AdminPlugin): Exclude<UnifiedCategoryFilter, 
   return "other";
 }
 
+function pluginPriority(plugin: AdminPlugin) {
+  const common = /tmdb|strm-media-info|text-repair/.test(plugin.id) || plugin.category === "NOTIFICATION";
+  return (plugin.installed ? 0 : 2) + (common ? 0 : 1);
+}
+
 export function AdminPluginsPage() {
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<"store" | "installed">("store");
@@ -113,7 +118,6 @@ export function AdminPluginsPage() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.userPluginUiMounts });
     void queryClient.invalidateQueries({ queryKey: queryKeys.adminLibraries });
     void queryClient.invalidateQueries({ queryKey: queryKeys.adminNotificationProviders });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.adminChapterSources });
     void queryClient.invalidateQueries({ queryKey: queryKeys.adminScheduledTaskPlansRoot });
     void queryClient.invalidateQueries({ queryKey: queryKeys.adminScheduledTasksRoot });
   }, [queryClient]);
@@ -181,7 +185,10 @@ export function AdminPluginsPage() {
 
   const activePlugins = mode === "store" ? plugins : installedPlugins;
   const activeLuxList = useMemo(
-    () => activePlugins.data?.plugins ?? [],
+    () => (activePlugins.data?.plugins ?? [])
+      .filter((plugin) => !/danmaku|chapter-detector|chapter-source|intro-outro/i.test(plugin.id)
+        && !plugin.capabilities?.some(cap => /^(danmaku\.|chapters\.detect)/i.test(cap)))
+      .sort((left, right) => pluginPriority(left) - pluginPriority(right)),
     [activePlugins.data?.plugins],
   );
 
