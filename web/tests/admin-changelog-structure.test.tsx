@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { version } from "../package.json";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -69,21 +70,12 @@ describe("AdminChangelogPage timeline structure", () => {
     });
   });
 
-  it("summarizes the latest release in the header and the release count in the intro", () => {
-    const latest = changelogReleases[0];
-    const currentVersion = latest.version.includes("~")
-      ? (latest.version.split("~").at(-1) ?? latest.version)
-      : latest.version;
-    const current = container.querySelector(".lux-changelog-current");
-    expect(current?.getAttribute("aria-label")).toBe(`当前版本 ${currentVersion}`);
-    expect(current?.querySelector("strong")?.textContent).toBe(`v${currentVersion}`);
-    expect(current?.querySelector("small")?.textContent).toBe(latest.date);
-
-    expect(container.querySelector(".lux-changelog-header h1")?.textContent).toBe("更新日志");
-    expect(container.querySelector(".lux-changelog-header .lux-eyebrow")?.textContent).toBe("项目历史");
-    expect(container.querySelector(".lux-changelog-intro > span")?.textContent).toBe(`${changelogReleases.length} 个版本`);
-    expect(container.querySelector(".lux-changelog-note")?.textContent)
-      .toBe("日志根据仓库源码版本记录整理，日期不等同于各渠道的正式发布日期。");
+  it("shows the installed web version and CUX release count in the shared heading", () => {
+    const heading = container.querySelector(".lux-admin-page-heading");
+    expect(heading?.querySelector("h1")?.textContent).toBe("更新日志");
+    expect(heading?.querySelector("p")?.textContent).toContain(`CUX v${version}`);
+    expect(heading?.querySelector("p")?.textContent).toContain(`${changelogReleases.length} 个版本`);
+    expect(heading?.querySelector(".lux-eyebrow")).toBeNull();
     expect(container.querySelectorAll(".lux-admin-page.lux-changelog-page")).toHaveLength(1);
     expect(container.querySelector("main")).toBeNull();
     expect(container.querySelectorAll(".lux-changelog-section")).toHaveLength(

@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
 import type { ReactNode } from "react";
+import { AdminPageHeading } from "../../../components/layout/AdminPageHeading";
 
 export type UsersViewKey = "users" | "groups" | "deleted";
 
@@ -33,13 +34,11 @@ export function UsersWorkspace({ activeView, activeSection, actions, children }:
 
   return (
     <div className="lux-users-shell">
-      <header className="lux-admin-page-heading lux-users-heading">
-        <div>
-          <h1>用户与权限</h1>
-          <p>{subtitle}</p>
-        </div>
-        {actions ? <div className="lux-users-heading-actions">{actions}</div> : null}
-      </header>
+      <AdminPageHeading
+        title="用户与权限"
+        description={subtitle}
+        actions={actions ? <div className="lux-users-heading-actions">{actions}</div> : null}
+      />
       <div className="lux-users-nav-stack">
         <nav className="lux-users-tabs" aria-label="用户与权限分区">
           {VIEW_TABS.map(({ key, label, href }) => (

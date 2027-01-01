@@ -1,6 +1,5 @@
 .lux-notifications-page { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
 .lux-notifications-page > * { min-width: 0; }
-.lux-notifications-heading { margin-bottom: 0; }
 .lux-notifications-panel { display: grid; gap: 16px; padding-inline: 0; }
 
 /* 表单与弹窗通用样式 */
@@ -347,8 +346,6 @@
 }
 
 @media (max-width: 720px) {
-  .lux-notifications-heading { flex-direction: row; flex-wrap: nowrap; align-items: flex-start; justify-content: space-between; }
-  .lux-notifications-heading > .lux-admin-panel-icon { flex: 0 0 auto; margin-top: 6px; }
   .lux-notification-stats { grid-template-columns: 1fr; }
   .lux-notification-stat + .lux-notification-stat { border-left: 0; border-top: 1px solid var(--lux-line-soft); }
   .lux-notification-target-grid, .lux-notification-config-grid { grid-template-columns: 1fr; }

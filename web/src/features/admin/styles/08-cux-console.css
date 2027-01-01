@@ -20,7 +20,9 @@
 .lux-app .lux-admin-subnav .lux-admin-subnav-link:hover { color: var(--lux-text); }
 .lux-app .lux-admin-subnav .lux-admin-subnav-link.is-active { border-color: var(--lux-accent); color: var(--lux-accent); }
 .lux-app .lux-admin-page-heading h1 { font-size: clamp(24px,2vw,30px); font-weight: 680; letter-spacing: -.025em; }
-.lux-app .lux-admin-dashboard-page .lux-admin-page-heading { border-bottom: 0; padding-bottom: 0; }
+.lux-admin-page-heading.lux-console-heading { margin-bottom: 16px; }
+/* Grid pages already supply the gap between the heading and the first row. */
+:is(.lux-notifications-page, .lux-users-shell, .lux-admin-operations-page) > .lux-console-heading { margin-bottom: 0; }
 .lux-app .lux-admin-dashboard-page :is(.lux-kpi-card,.lux-inset-group) {
   background: var(--lux-canvas-card);
   border: 1px solid var(--lux-hairline);

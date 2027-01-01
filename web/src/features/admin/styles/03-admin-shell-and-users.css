@@ -482,7 +482,7 @@ html[data-lux-theme="light"] .lux-admin-job-details { background: rgba(28,28,34,
 
 .lux-registered-task-editor > label:not(.lux-admin-toggle) { display: grid; gap: 7px; color: var(--lux-muted); font-size: .7rem; }
 
-.lux-admin-settings-panel { max-width: 760px; }
+.lux-admin-settings-panel { width: 100%; }
 
 .lux-admin-settings-panel + .lux-admin-settings-panel { margin-top: 16px; }
 
@@ -542,7 +542,6 @@ html[data-lux-theme="light"] .lux-admin-job-details { background: rgba(28,28,34,
   .lux-admin-page-heading:has(> .lux-button) { align-items: flex-end; flex-direction: row; margin-bottom: 20px; }
   .lux-admin-panel { padding: var(--lux-panel-padding); }
   .lux-admin-monitor-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
-  .lux-admin-overview-card { margin: 0 -2px; }
   .lux-bento-card-hero .lux-admin-overview-server-name { font-size: 1.05rem; }
   .lux-admin-server-identity { grid-template-columns: 1fr; gap: 14px; padding: 18px; }
   .lux-admin-server-form { grid-column: auto; align-items: stretch; flex-direction: column; }

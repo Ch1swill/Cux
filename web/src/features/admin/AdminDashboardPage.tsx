@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom";
 import { AdminDashboardActivity } from "./AdminDashboardActivity";
 import { AdminDashboardNowPlaying } from "./AdminDashboardNowPlaying";
+import { AdminPageHeading } from "../../components/layout/AdminPageHeading";
 import { api } from "../../lib/api/client";
 import { queryKeys, queryRefreshIntervals } from "../../lib/api/query-keys";
 import type { AdminDashboard } from "../../lib/api/types";
@@ -98,12 +99,7 @@ export function AdminDashboardPage() {
     .slice(0, 10);
   return (
     <div className="lux-admin-page lux-admin-dashboard-page">
-      <header className="lux-admin-page-heading">
-        <div>
-          <h1>控制台</h1>
-          <p>服务器概况、实时播放与系统资源。</p>
-        </div>
-      </header>
+      <AdminPageHeading title="控制台" description="服务器概况、实时播放与系统资源。" />
 
       <section className="lux-admin-overview-card" aria-labelledby="server-overview-heading">
         <h2 className="lux-sr-only" id="server-overview-heading">服务器概况</h2>

@@ -38,6 +38,9 @@ describe("AdminOperationsPage", () => {
     });
 
     expect(container.querySelector(".lux-admin-page-state")).toBeNull();
+    const header = container.querySelector(".lux-admin-page-heading");
+    expect(header?.querySelector("h1")?.textContent).toBe("任务与日志");
+    expect(header?.querySelector(".lux-eyebrow")).toBeNull();
     expect(container.textContent).toContain("还没有注册任务");
   });
 

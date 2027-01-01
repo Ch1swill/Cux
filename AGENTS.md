@@ -31,7 +31,10 @@
 4. For every CUX release or published update, push the complete release source to GitHub
    (`origin`, `Ch1swill/Cux`) and verify that the remote release branch points to the intended
    commit. Include the release tag if one was created. Keep `upstream` (`Qoo-330ml/Lux`) read-only.
-5. Report changed files, verification results, and remaining risks when finished.
+5. Do not create release backups for production deployments. Once the new CUX version is healthy
+   and verified, remove the previous CUX application image from the production host. Target that
+   image only, preserve shared base images and persistent data, and verify the removal.
+6. Report changed files, verification results, and remaining risks when finished.
 
 ## Architecture and engineering boundaries
 

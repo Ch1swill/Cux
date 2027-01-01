@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { BellRing, Link2, Plus, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { AdminPageHeading } from "../../components/layout/AdminPageHeading";
 import { api } from "../../lib/api/client";
 import { queryKeys, queryRefreshIntervals } from "../../lib/api/query-keys";
 import type { AdminWebhookDestination } from "../../lib/api/types";
@@ -205,13 +206,7 @@ export function AdminNotificationsPage() {
 
   return (
     <div className="lux-admin-page lux-notifications-page">
-      <header className="lux-admin-page-heading lux-notifications-heading">
-        <div>
-          <h1>通知</h1>
-          <p>管理媒体与播放通知，查看投递记录。</p>
-        </div>
-        <BellRing size={20} className="lux-admin-panel-icon" />
-      </header>
+      <AdminPageHeading title="通知" description="管理媒体与播放通知，查看投递记录。" />
 
       {saveNotice ? (
         <div className="lux-notification-save-banner" role="status">

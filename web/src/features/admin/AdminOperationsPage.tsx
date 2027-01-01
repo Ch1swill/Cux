@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { AlertTriangle, CheckCircle2, ClipboardList, RefreshCw } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
+import { AdminPageHeading } from "../../components/layout/AdminPageHeading";
 import { api } from "../../lib/api/client";
 import { queryKeys, queryRefreshIntervals } from "../../lib/api/query-keys";
 import { RegisteredPlansWorkbench } from "./RegisteredPlansWorkbench";
@@ -352,9 +353,7 @@ export function AdminOperationsPage() {
   }
   return (
     <div className="lux-admin-page lux-admin-operations-page">
-      <header className="lux-admin-page-heading lux-operations-heading">
-        <div><span className="lux-eyebrow">任务总览</span><h1>任务与日志</h1><p>所有后台工作都从系统或插件注册开始。</p></div>
-      </header>
+      <AdminPageHeading title="任务与日志" description="管理定时任务，查看运行记录和系统日志。" />
       {libraries.isLoading ? <p className="lux-admin-muted" role="status">注册任务已加载，正在读取媒体库名称…</p> : null}
       {libraries.error ? <p className="lux-error-copy" role="alert">媒体库名称加载失败：{libraries.error.message}</p> : null}
       {runtimeError ? <p className="lux-error-copy" role="alert">部分运行记录加载失败：{runtimeError.message}</p> : null}

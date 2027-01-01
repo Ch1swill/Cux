@@ -2,9 +2,7 @@
 
 .lux-users-page { display: grid; }
 
-.lux-users-shell { display: grid; gap: 18px; }
-
-.lux-users-heading { margin-bottom: 0; }
+.lux-users-shell { display: grid; gap: 16px; }
 
 .lux-users-heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
 
@@ -614,7 +612,7 @@ html[data-lux-theme="light"] .lux-users-avatar { background: linear-gradient(145
 }
 
 @media (max-width: 639px) {
-  .lux-users-heading { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .lux-users-shell > .lux-console-heading { flex-direction: column; align-items: flex-start; gap: 12px; }
   .lux-users-heading-actions { width: 100%; }
   .lux-users-heading-actions .lux-button { flex: 1; }
     .lux-users-cards { grid-template-columns: minmax(0, 1fr); }

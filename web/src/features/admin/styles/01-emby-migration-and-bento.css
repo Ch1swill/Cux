@@ -237,28 +237,6 @@
 
 .lux-registered-plan-create-grid input:not([type="checkbox"]) { min-height: 38px; padding: 0 var(--lux-control-padding-x); border: 1px solid var(--lux-hairline); border-radius: 11px; outline: 0; color: var(--lux-text); background: var(--lux-input-bg); font-size: .74rem; }
 
-.lux-changelog-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 4px 0 26px; border-bottom: 1px solid var(--lux-hairline); }
-
-.lux-changelog-header-mark { display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid color-mix(in srgb, var(--lux-accent) 32%, var(--lux-hairline)); border-radius: 14px; color: var(--lux-accent); background: color-mix(in srgb, var(--lux-accent) 12%, transparent); }
-
-.lux-changelog-header h1 { margin: 7px 0 5px; color: var(--lux-text); font-family: var(--lux-editorial-font-family); font-size: clamp(1.75rem, 3vw, 2.45rem); font-weight: 760; letter-spacing: -.038em; }
-
-.lux-changelog-header p { margin: 0; color: var(--lux-muted); font-size: .84rem; }
-
-.lux-changelog-current { display: grid; justify-items: end; gap: 3px; padding-left: 26px; border-left: 1px solid var(--lux-hairline); color: var(--lux-subtle); font-size: .7rem; }
-
-.lux-changelog-current strong { color: var(--lux-text); font-size: 1.06rem; font-weight: 700; letter-spacing: -.025em; }
-
-.lux-changelog-current small { color: var(--lux-subtle); font-size: .66rem; }
-
-.lux-changelog-intro { display: flex; align-items: center; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--lux-hairline); color: var(--lux-muted); font-size: .76rem; }
-
-.lux-changelog-intro p { flex: 1; margin: 0; }
-
-.lux-changelog-intro strong { color: var(--lux-text); font-weight: 660; }
-
-.lux-changelog-intro > span { flex: 0 0 auto; color: var(--lux-subtle); font-size: .68rem; }
-
 .lux-changelog-release { display: grid; grid-template-columns: 46px minmax(0, 1fr); min-width: 0; }
 
 .lux-changelog-release-rail { position: relative; display: flex; justify-content: center; border-right: 1px solid var(--lux-hairline); }
@@ -270,6 +248,12 @@
 .lux-changelog-release-rail span { position: relative; z-index: 1; width: 9px; height: 9px; margin-top: 30px; border: 2px solid var(--lux-canvas-grouped); border-radius: 50%; background: var(--lux-accent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--lux-accent) 62%, transparent), 0 0 18px color-mix(in srgb, var(--lux-accent) 25%, transparent); }
 
 .lux-changelog-release-body { min-width: 0; padding: 28px 0 34px 25px; border-bottom: 1px solid var(--lux-hairline); }
+
+.lux-changelog-release:first-child .lux-changelog-release-body { padding-top: 0; }
+
+.lux-changelog-release:first-child .lux-changelog-release-rail span { margin-top: 2px; }
+
+.lux-changelog-release:first-child .lux-changelog-release-rail::before { top: 6px; }
 
 .lux-changelog-release-header { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 
@@ -463,9 +447,6 @@ html[data-lux-theme="light"] .lux-registered-plans-search input,
 html[data-lux-theme="light"] .lux-registered-plan-library-field,
 html[data-lux-theme="light"] .lux-registered-plan-create-grid input:not([type="checkbox"]) { color: var(--lux-text); background: var(--lux-input-bg); }
 
-html[data-lux-theme="light"] .lux-changelog-header h1,
-html[data-lux-theme="light"] .lux-changelog-current strong,
-html[data-lux-theme="light"] .lux-changelog-intro strong,
 html[data-lux-theme="light"] .lux-changelog-release-header h2 { color: var(--lux-text); }
 
 html[data-lux-theme="light"] .lux-changelog-section { border-color: var(--lux-hairline); background: var(--lux-canvas-card); box-shadow: 0 2px 10px rgba(0,0,0,.045); }

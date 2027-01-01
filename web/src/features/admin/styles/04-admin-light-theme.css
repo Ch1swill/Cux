@@ -237,14 +237,6 @@ html[data-lux-theme="light"] .lux-library-settings-form .lux-admin-schedule-fiel
 
 @media (max-width: 560px) {
   .lux-registered-task-edit { min-width: var(--lux-button-height-compact); width: var(--lux-button-height-compact); min-height: var(--lux-button-height-compact); height: var(--lux-button-height-compact); }
-  .lux-changelog-header { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px; padding-bottom: 20px; }
-  .lux-changelog-header-mark { width: 42px; height: 42px; border-radius: 12px; }
-  .lux-changelog-header h1 { font-size: 1.75rem; }
-  .lux-changelog-header p { font-size: .72rem; line-height: 1.5; }
-  .lux-changelog-current { grid-column: 2; justify-items: start; padding: 12px 0 0; border-top: 1px solid var(--lux-line-soft); border-left: 0; }
-  .lux-changelog-intro { align-items: flex-start; flex-wrap: wrap; padding: 13px 0; }
-  .lux-changelog-intro p { flex-basis: calc(100% - 30px); }
-  .lux-changelog-intro > span { margin-left: 26px; }
   .lux-changelog-release { grid-template-columns: 27px minmax(0, 1fr); }
   .lux-changelog-release-rail::before { top: 28px; }
   .lux-changelog-release-rail span { margin-top: 25px; }

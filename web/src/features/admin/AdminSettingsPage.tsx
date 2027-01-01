@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Save, Settings2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
+import { AdminPageHeading } from "../../components/layout/AdminPageHeading";
 import { api } from "../../lib/api/client";
 import { queryKeys } from "../../lib/api/query-keys";
 import { AdminApiKeyPanel } from "./AdminApiKeyPanel";
@@ -169,12 +170,7 @@ export function AdminSettingsPage() {
 
   return (
     <div className="lux-admin-page">
-      <header className="lux-admin-page-heading">
-        <div>
-          <h1>服务器设置</h1>
-          <p>调整 API 密钥、播放与登录展示、全局网络与公网访问。</p>
-        </div>
-      </header>
+      <AdminPageHeading title="服务器设置" description="管理 API 令牌、播放行为、登录背景与网络访问。" />
 
       <section className="lux-admin-panel lux-admin-settings-panel" aria-labelledby="admin-api-key-heading">
         <AdminApiKeyPanel />
