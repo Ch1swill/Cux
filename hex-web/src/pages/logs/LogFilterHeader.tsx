@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
-  Bug,
   Maximize2,
   Minimize2,
   Pause,
@@ -43,7 +42,6 @@ interface LogFilterHeaderProps {
   auditChannel?: AuditChannelConfig
   page: number
   paused: boolean
-  debug115Enabled: boolean
   total: number
   fullscreen: boolean
   levelScope: LevelScope
@@ -72,7 +70,6 @@ export default function LogFilterHeader({
   auditChannel,
   page,
   paused,
-  debug115Enabled,
   total,
   fullscreen,
   levelScope,
@@ -213,9 +210,9 @@ export default function LogFilterHeader({
       <Button
         variant="secondary"
         size="xs"
-        className={cn("rounded-full", debug115Enabled && "bg-warning/15 text-warning hover:bg-warning/20")}
+        className="rounded-full"
         onClick={onOpenTools}
-        title="导出日志、视图偏好、115 调试与清理"
+        title="导出日志、视图偏好与清理"
         aria-label="工具与导出"
       >
         <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
@@ -402,17 +399,6 @@ export default function LogFilterHeader({
       <div className="hg-inset-group space-y-2.5 p-3">
         <div className="flex flex-wrap items-center gap-2">
           {statusPill}
-          {debug115Enabled && (
-            <button
-              type="button"
-              onClick={onOpenTools}
-              className="inline-flex items-center gap-1 rounded-full border border-warning/35 bg-warning/12 px-2 py-0.5 text-[11px] font-medium text-warning transition-colors hover:bg-warning/18"
-              title="115 详细调试已开启，点击管理"
-            >
-              <Bug className="h-3 w-3" />
-              115 调试中
-            </button>
-          )}
           {levelControl}
           {searchControl}
           {showReset && (
@@ -444,17 +430,6 @@ export default function LogFilterHeader({
 
           {statusPill}
 
-          {debug115Enabled && (
-            <button
-              type="button"
-              onClick={onOpenTools}
-              className="inline-flex items-center gap-1 rounded-full border border-warning/35 bg-warning/12 px-2 py-0.5 text-[11px] font-medium text-warning transition-colors hover:bg-warning/18"
-              title="115 详细调试已开启，点击管理"
-            >
-              <Bug className="h-3 w-3" />
-              115 调试中
-            </button>
-          )}
 
           {!isAudit && (
             <span className="hidden text-xs text-muted-foreground tabular-nums sm:inline">

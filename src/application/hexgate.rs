@@ -119,6 +119,12 @@ impl EmbeddedHexgateHandle {
         })
     }
 
+    pub(crate) async fn start_playback_maintenance(&self) {
+        if let Some(runtime) = self.runtime.lock().await.as_mut() {
+            runtime.start_playback_maintenance();
+        }
+    }
+
     /// Phase 2 of two-phase embedded boot: starts the cooperative Hexgate scheduler and optional
     /// `:2083` compatibility playback listener after all Lux host bridges have been wired.
     pub async fn start_background_tasks(&self) -> Result<(), String> {

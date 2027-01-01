@@ -68,6 +68,25 @@ describe("HomePage shelves", () => {
     vi.restoreAllMocks();
   });
 
+  it.each([[true, "/admin/libraries"], [false, "/discover"]] as const)(
+    "shows the appropriate empty library action for admin=%s",
+    async (canManageServer, href) => {
+      mockHomeSections({ libraries: [], recommended: [], continueWatching: [], recentlyAdded: [] });
+      container = document.createElement("div");
+      document.body.append(container);
+      root = createRoot(container);
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      await act(async () => root?.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter><HomePage user={{ ...user, canManageServer }} /></MemoryRouter>
+        </QueryClientProvider>,
+      ));
+      await waitForHomeUpdate(() => expect(container?.querySelector(".cux-welcome a")?.getAttribute("href")).toBe(href));
+      expect(container.textContent).toContain("欢迎使用 Cux");
+      expect(container.querySelector(".lux-hero")).toBeNull();
+    },
+  );
+
   it("renders independent library shelves when the carousel request times out", async () => {
     vi.spyOn(api, "homeCarousel").mockRejectedValue(new Error("轮播请求超时"));
     vi.spyOn(api, "homeLibraries").mockResolvedValue({

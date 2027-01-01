@@ -578,19 +578,19 @@ impl MetadataSelectionService {
     }
 
     pub(crate) fn should_schedule_thumbnail_scraper_retry(
+        item_type: &str,
         request_plan: FillMissingRequestPlan,
     ) -> bool {
         let Some(image_policy) = request_plan.requestable.image_policy else {
             return false;
         };
-        if image_policy.thumbnail_scraping_mode != ThumbnailScrapingMode::ScraperFirst {
+        if image_policy.thumbnail_scraping_mode_for_item_type(item_type)
+            != ThumbnailScrapingMode::ScraperFirst
+        {
             return false;
         }
         let mut thumbnail_mask = 0_u16;
-        for image_type in image_policy
-            .enabled_types()
-            .filter(|image_type| matches!(*image_type, "POSTER" | "THUMB"))
-        {
+        for image_type in image_policy.retry_image_types(item_type) {
             if let Some(bit) = image_type_bit(image_type) {
                 thumbnail_mask |= bit;
             }
@@ -1220,9 +1220,18 @@ impl MetadataSelectionService {
                 options.prefetch.writeback_context,
             )
             .await?;
-        let has_primary_artwork = if image_types
-            .iter()
-            .any(|image_type| matches!(*image_type, "POSTER" | "THUMB"))
+        let episode_has_still = current.item_type == "EPISODE"
+            && (image_types.contains(&"FANART")
+                || options
+                    .prefetch
+                    .local_image_types
+                    .is_some_and(|types| types.contains("FANART"))
+                || (options.prefetch.local_image_types.is_none()
+                    && self.images.has_local_image(item_id, "FANART").await?));
+        let has_primary_artwork = if episode_has_still
+            || image_types
+                .iter()
+                .any(|image_type| matches!(*image_type, "POSTER" | "THUMB"))
             || !screenshot_fallback_types.is_empty()
             || options
                 .prefetch
@@ -1801,7 +1810,8 @@ impl MetadataSelectionService {
         };
         let scraper_allowed = |image_type: &str| {
             let cell = image_policy.type_policy_for_item_type(item_type, image_type);
-            cell.sources.scraper
+            cell.enabled
+                && cell.sources.scraper
                 && source_role
                     .as_deref()
                     .is_none_or(|role| cell.scraper_roles.allows(role))
@@ -1812,9 +1822,6 @@ impl MetadataSelectionService {
                 if !urls.is_empty()
                     && !screenshot_fallback_types.contains($image_type)
                     && scraper_allowed($image_type)
-                    && image_policy
-                        .type_policy_for_item_type(item_type, $image_type)
-                        .enabled
                 {
                     specs.push(($image_type, urls, 0_i64));
                 }

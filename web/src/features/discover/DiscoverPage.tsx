@@ -1,11 +1,9 @@
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   Film,
   Info,
   Play,
-  Plus,
   RefreshCw,
   Tv,
 } from "lucide-react";
@@ -26,7 +24,6 @@ import { queryKeys } from "../../lib/api/query-keys";
 import type {
   DiscoverChartItem,
   DiscoverChartList,
-  DiscoverChartsResponse,
   LuxUser,
 } from "../../lib/api/types";
 import {
@@ -247,35 +244,6 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
     }
   };
 
-  const handleSubscribed = (
-    tmdbId: number,
-    kind: DiscoverChartItem["kind"],
-    subscriptionId?: number,
-  ) => {
-    queryClient.setQueryData<DiscoverChartsResponse | undefined>(
-      queryKeys.discoverCharts("zh-CN"),
-      (current) => {
-        if (!current) return current;
-        return {
-          ...current,
-          lists: current.lists.map((list) => ({
-            ...list,
-            items: list.items.map((entry) =>
-              entry.tmdbId === tmdbId && entry.kind === kind
-                ? { ...entry, subscribed: true, subscriptionId: subscriptionId ?? entry.subscriptionId }
-                : entry,
-            ),
-          })),
-        };
-      },
-    );
-    setSelectedItem((current) =>
-      current && current.tmdbId === tmdbId && current.kind === kind
-        ? { ...current, subscribed: true, subscriptionId: subscriptionId ?? current.subscriptionId }
-        : current,
-    );
-  };
-
   const handleHeroKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (heroSlides.length < 2) return;
     if (event.target instanceof Element && event.target.closest("input, textarea, select")) return;
@@ -451,19 +419,6 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
                 >
                   <Play size={13} fill="currentColor" aria-hidden="true" />
                   <span>立即查看</span>
-                </button>
-              ) : user.canManageServer ? (
-                <button
-                  type="button"
-                  className="lux-button lux-button-compact lux-button-primary lux-discover-hero-action"
-                  onClick={() => setSelectedItem(currentHero)}
-                >
-                  {currentHero.subscribed ? (
-                    <Check size={14} aria-hidden="true" />
-                  ) : (
-                    <Plus size={14} aria-hidden="true" />
-                  )}
-                  <span>{currentHero.subscribed ? "已订阅" : "订阅追更"}</span>
                 </button>
               ) : null}
 
@@ -788,9 +743,7 @@ export function DiscoverPage({ user }: { user: LuxUser }) {
 
       <DiscoverDetailModal
         item={selectedItem}
-        canManageServer={user.canManageServer === true}
         onClose={() => setSelectedItem(null)}
-        onSubscribed={handleSubscribed}
       />
     </div>
   );
@@ -881,11 +834,6 @@ function DiscoverCard({
           <span className="lux-discover-status-badge is-owned">
             <span className="lux-discover-status-dot" aria-hidden="true" />
             <span>已入库</span>
-          </span>
-        ) : item.subscribed ? (
-          <span className="lux-discover-status-badge is-subscribed">
-            <span className="lux-discover-status-dot" aria-hidden="true" />
-            <span>已订阅</span>
           </span>
         ) : null}
       </div>

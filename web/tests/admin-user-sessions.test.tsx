@@ -211,7 +211,7 @@ describe("AdminUserDetailPage Web session management", () => {
 
     const stopButton = findButton("停止播放");
     act(() => stopButton.click());
-    expect(confirm).toHaveBeenCalledWith("将停止此用户通过 Lux 服务端 HLS 进行的播放。用户登录仍然有效。确定停止吗？");
+    expect(confirm).toHaveBeenCalledWith("将停止此用户通过 Cux 服务端 HLS 进行的播放。用户登录仍然有效。确定停止吗？");
     expect(stop).not.toHaveBeenCalled();
 
     confirm.mockReturnValue(true);

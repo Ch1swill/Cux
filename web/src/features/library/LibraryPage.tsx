@@ -1,3 +1,4 @@
+import { browserTitle } from "../../lib/brand";
 import "./libraries-and-favorites.css";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownWideNarrow, ArrowLeft, ArrowUpNarrowWide, ListChecks } from "lucide-react";
@@ -43,7 +44,6 @@ import { LibrarySelectionToolbar } from "./LibrarySelectionToolbar";
 
 export { libraryItemTypeFilter };
 
-const DEFAULT_BROWSER_TITLE = "Lux Server - Lux";
 
 function LibraryPageLoadingState({ libraryName }: { libraryName?: string }) {
   return (
@@ -201,9 +201,8 @@ export function LibraryPage({ serverName }: { serverName?: string | null } = {})
     if (typeof document === "undefined") return;
 
     const libraryName = library?.name.trim();
-    const serverNameValue = serverName?.trim();
-    const serverTitle = serverNameValue ? `${serverNameValue} - Lux` : DEFAULT_BROWSER_TITLE;
-    document.title = libraryName ? `${libraryName} - Lux` : serverTitle;
+    const serverTitle = browserTitle(serverName);
+    document.title = libraryName ? `${libraryName} - Cux` : serverTitle;
     return () => {
       document.title = serverTitle;
     };

@@ -477,7 +477,7 @@ describe("account settings", () => {
     expect(document.documentElement.dataset.luxAccent).toBe("ocean");
     expect(JSON.parse(localStorage.getItem(accountSettingsStorageKey(user.id)) ?? "{}")).toMatchObject({ accentColor: "ocean" });
 
-    const silverOption = container.querySelector<HTMLButtonElement>('[aria-label="选择强调色 银灰"]');
+    const silverOption = container.querySelector<HTMLButtonElement>('[aria-label="选择强调色 湖青"]');
     expect(silverOption).not.toBeNull();
     await act(async () => { silverOption?.click(); });
     expect(silverOption?.getAttribute("aria-pressed")).toBe("true");
@@ -971,7 +971,7 @@ describe("account settings", () => {
       );
     });
     await waitForPreferencesLoaded();
-    await waitForText("待验证邮箱：pending@example.test");
+    expect(container.querySelector('input[type="email"]')).toBeNull();
 
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     const thresholdInput = container.querySelector<HTMLInputElement>('[aria-label="自动标记已看百分比"]');

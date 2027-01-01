@@ -1223,6 +1223,7 @@ impl MetadataReidentifyService {
                                             if matches!(mode, MetadataRefreshMode::FillMissing) {
                                                 self.schedule_thumbnail_scraper_retry_if_needed(
                                                     item_id,
+                                                    &item.item_type,
                                                     resolved.plan,
                                                 )
                                                 .await;
@@ -1498,9 +1499,13 @@ impl MetadataReidentifyService {
     pub(super) async fn schedule_thumbnail_scraper_retry_if_needed(
         &self,
         item_id: &str,
+        item_type: &str,
         request_plan: FillMissingRequestPlan,
     ) {
-        if !MetadataSelectionService::should_schedule_thumbnail_scraper_retry(request_plan) {
+        if !MetadataSelectionService::should_schedule_thumbnail_scraper_retry(
+            item_type,
+            request_plan,
+        ) {
             return;
         }
         let first_attempt_at = unix_now();

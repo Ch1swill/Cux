@@ -19,7 +19,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { LuxButton, LuxRadio, LuxSelect, LuxSelectField, LuxSwitch, LuxTextField } from "../../../components/ui";
+import { LuxButton, LuxRadio, LuxSelect, LuxSwitch, LuxTextField } from "../../../components/ui";
 import { api } from "../../../lib/api/client";
 import { queryKeys } from "../../../lib/api/query-keys";
 import { positionPopoverForTrigger, usePopoverPosition } from "../../media/usePopoverPosition";
@@ -35,9 +35,8 @@ import type {
   MetadataRefreshMode,
 } from "../../../lib/api/types";
 import { DirectoryPicker } from "../DirectoryPicker";
-import { ImageLevelPolicyEditor } from "../ImageLevelPolicyEditor";
-import { flatCountOptions } from "../image-policy-presets";
-import { StrategySelect, StrategyToggle, ThumbnailScrapingModeControl } from "./GlobalStrategyPanel";
+import { ArtworkSettings } from "./ArtworkSettings";
+import { StrategySelect, StrategyToggle } from "./GlobalStrategyPanel";
 import {
   ChapterSourceSelect,
   libraryKindLabel,
@@ -469,27 +468,14 @@ function LibraryStrategyOverride({ library, globalStrategy, saving, onSave }: { 
       <LuxRadio name={`strategy-mode-${library.id}`} checked={mode === "custom"} onChange={() => { setMode("custom"); setSaved(false); setError(""); }} label=<><strong>自定义覆盖</strong><small>只对这个媒体库使用独立的内容策略。</small></> />
     </div>
     {mode === "custom" ? <>
-      <div className="lux-library-override-toggles">
-        <StrategyToggle label="背景图" checked={draft.images.backdrop !== false} onChange={(checked) => updateImages("backdrop", checked)} />
-        <StrategyToggle label="艺术图 Art" checked={draft.images.artwork} onChange={(checked) => updateImages("artwork", checked)} />
-        <StrategyToggle label="横幅图" checked={draft.images.banner} onChange={(checked) => updateImages("banner", checked)} />
-        <StrategyToggle label="徽标" checked={draft.images.logo} onChange={(checked) => updateImages("logo", checked)} />
-        <StrategyToggle label="光盘封面" checked={draft.images.disc} onChange={(checked) => updateImages("disc", checked)} />
-        <StrategyToggle label="壁纸" checked={draft.images.wallpaper} onChange={(checked) => updateImages("wallpaper", checked)} />
-        <StrategyToggle label="额外保存元数据到 metadata" checked={draft.images.writeToMetadata} onChange={(checked) => updateImages("writeToMetadata", checked)} />
-      </div>
-      <ThumbnailScrapingModeControl
-        value={draft.images.thumbnailScrapingMode ?? "SCRAPER_FIRST"}
-        onChange={(thumbnailScrapingMode) => updateImages("thumbnailScrapingMode", thumbnailScrapingMode)}
-      />
       <div className="lux-library-override-fields">
         <StrategySelect label="元数据语言" value={draft.metadataLanguage} options={[["zh-CN", "简体中文"], ["en-US", "English"], ["ja-JP", "日本語"]]} onChange={(value) => { setSaved(false); setError(""); setDraft((current) => ({ ...current, metadataLanguage: value })); }} />
-        <label>最大背景图数量<LuxSelectField aria-label="媒体库最大背景图数量" value={String(draft.images.maxBackdropCount)} onChange={(event) => updateImages("maxBackdropCount", Number(event.target.value))}>{flatCountOptions(draft.images.maxBackdropCount).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</LuxSelectField></label>
+        <div className="lux-library-override-toggles">
+          <StrategyToggle label="额外保存元数据到 metadata" checked={draft.images.writeToMetadata} onChange={(checked) => updateImages("writeToMetadata", checked)} />
+        </div>
       </div>
-      <ImageLevelPolicyEditor
-        images={draft.images}
-        inheritLabel="跟随本库"
-        emptySummary="全部跟随本库"
+      <h4>图片刮削设置</h4>
+      <ArtworkSettings images={draft.images}
         onChange={(images) => { setSaved(false); setError(""); setDraft((current) => ({ ...current, images })); }}
       />
     </> : <p className="lux-admin-muted lux-library-override-inherit-copy">当前使用全局默认：{globalStrategy.metadataLanguage} · {globalStrategy.images.maxBackdropCount} 张背景图。</p>}

@@ -166,12 +166,9 @@ export function AdminUserDefaultPermissionsSettings() {
           </>
         ) : null}
         <fieldset className="lux-admin-user-defaults-policy-options lux-users-check-grid">
-          <legend>下载与播放/转码</legend>
+          <legend>下载与播放</legend>
           <LuxCheckbox aria-label="允许下载" checked={currentDraft.canDownload} disabled={update.isPending} onChange={(event) => updateDraft({ canDownload: event.currentTarget.checked })} label="允许下载" />
           <LuxCheckbox aria-label="允许播放" checked={currentDraft.canPlay} disabled={update.isPending} onChange={(event) => updateDraft({ canPlay: event.currentTarget.checked })} label="允许播放" />
-          <LuxCheckbox aria-label="允许封装转换" checked={currentDraft.allowRemux} disabled={update.isPending} onChange={(event) => updateDraft({ allowRemux: event.currentTarget.checked })} label="允许封装转换" />
-          <LuxCheckbox aria-label="允许音频转码" checked={currentDraft.allowAudioTranscode} disabled={update.isPending} onChange={(event) => updateDraft({ allowAudioTranscode: event.currentTarget.checked })} label="允许音频转码" />
-          <LuxCheckbox aria-label="允许视频转码" checked={currentDraft.allowVideoTranscode} disabled={update.isPending} onChange={(event) => updateDraft({ allowVideoTranscode: event.currentTarget.checked })} label="允许视频转码" />
         </fieldset>
         <label className="lux-admin-user-playback-limit">
           同时播放上限（0 表示不限）

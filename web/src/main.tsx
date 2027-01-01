@@ -12,7 +12,7 @@ import "./react.css";
 
 const root = document.getElementById("root");
 if (!root) {
-  throw new Error("Lux Web root element is missing");
+  throw new Error("Cux Web root element is missing");
 }
 
 applyAccountTheme(readAccountSettings().theme);

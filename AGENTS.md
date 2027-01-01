@@ -30,7 +30,10 @@
 3. Keep increments compilable and logically scoped (split by cohesive slice, not an arbitrary file
    count). Run the narrowest relevant test target during iteration; reserve `--all-targets` or
    `./scripts/check-all.sh` for task completion, cross-cutting changes, or release gates.
-4. Report changed files, verification results, and remaining risks when finished.
+4. For every CUX release or published update, push the complete release source to GitHub
+   (`origin`, `Ch1swill/Cux`) and verify that the remote release branch points to the intended
+   commit. Include the release tag if one was created. Keep `upstream` (`Qoo-330ml/Lux`) read-only.
+5. Report changed files, verification results, and remaining risks when finished.
 
 ## Architecture and engineering boundaries
 

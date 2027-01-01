@@ -118,7 +118,6 @@
   .lux-image-type-tabs button { flex: 0 0 78px; }
   .lux-image-editor-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
   .lux-image-editor-toolbar > .lux-button { grid-column: 1 / -1; width: 100%; min-height: var(--lux-button-height-touch); }
-  .lux-auth-card { padding: 30px 24px; }
   
   
   
@@ -357,7 +356,7 @@
 
 .lux-accent-swatch { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: #ffffff; background: var(--lux-accent); box-shadow: inset 0 1px 1px rgba(255,255,255,.32), 0 1px 2px rgba(0,0,0,.16); forced-color-adjust: none; }
 
-.lux-accent-option.is-silver .lux-accent-swatch { background: linear-gradient(145deg, #c7c7cc, #8e8e93); }
+.lux-accent-option.is-silver .lux-accent-swatch { background: linear-gradient(145deg, #7ef4db, #13acb4); }
 
 .lux-accent-option.is-podcast .lux-accent-swatch { background: var(--lux-podcast-accent); }
 

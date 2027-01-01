@@ -6,7 +6,6 @@ import EmbyInvitesDialog from "@/pages/emby/EmbyInvitesDialog"
 import { UserTableSection } from "@/pages/emby/UserTableSection"
 import { UserGroupsSection } from "@/pages/emby/UserGroupsSection"
 import { UserDetailPanel } from "@/pages/emby/UserDetailPanel"
-import MediaRequestPoliciesPanel from "@/pages/subscriptions/MediaRequestPoliciesPanel"
 import {
   displayName,
   type UserGroup,
@@ -267,9 +266,6 @@ export default function UserListPage({
             groups={groups}
             allUsers={allUsers}
             onMutate={mutate}
-          />
-          <MediaRequestPoliciesPanel
-            groups={groups.map(g => ({ id: g.id, name: g.name }))}
           />
         </div>
       )}

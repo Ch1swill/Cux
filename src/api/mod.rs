@@ -27,7 +27,10 @@ macro_rules! require_service {
     }};
 }
 
+mod cux;
 pub mod lux;
+
+pub use cux::cux_app_with_state;
 
 mod legacy;
 mod websocket;

@@ -1,4 +1,7 @@
 use super::*;
+use crate::application::settings::{
+    DEFAULT_BACKDROP_COUNT, MediaImageLevelSettings, default_image_levels,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(crate) enum ImageLevel {
@@ -292,6 +295,26 @@ impl ImageSelectionPolicy {
         })
     }
 
+    /// A single episode still is stored as FANART online and as THUMB when
+    /// generated locally. An independent THUMB cell keeps its legacy behavior.
+    pub(crate) fn use_episode_still_fallback(self, item_type: &str) -> bool {
+        if item_type != "EPISODE" || self.episode_image_policy() == EpisodeImagePolicy::None {
+            return false;
+        }
+        let still = self.type_policy_for_item_type(item_type, "FANART");
+        !self.type_policy_for_item_type(item_type, "THUMB").enabled
+            && still.enabled
+            && still.max_count > 0
+            && still.sources.screenshot
+    }
+
+    pub(crate) fn retry_image_types(self, item_type: &str) -> impl Iterator<Item = &'static str> {
+        let still = self.use_episode_still_fallback(item_type);
+        self.enabled_types_for_item_type(item_type)
+            .into_iter()
+            .filter(move |kind| matches!(*kind, "POSTER" | "THUMB") || (still && *kind == "FANART"))
+    }
+
     /// Cell derived only from the flat switches, used when a media level has no
     /// override for that image type.
     pub(super) fn flat_type_policy(self, image_type: &str) -> ImageTypePolicy {
@@ -359,7 +382,17 @@ impl ImageSelectionPolicy {
 
     pub(crate) fn enabled_types_for_item_type(self, item_type: &str) -> Vec<&'static str> {
         match ImageLevel::from_item_type(item_type) {
-            Some(level) => self.enabled_types_for(level).collect(),
+            Some(level) => self
+                .enabled_types_for(level)
+                .filter(|kind| {
+                    let cell = self.type_policy_for_item_type(item_type, kind);
+                    cell.max_count > 0
+                        && cell.sources.scraper
+                        && !(level == ImageLevel::Episode
+                            && *kind == "FANART"
+                            && self.episode_image_policy() != EpisodeImagePolicy::ScraperStill)
+                })
+                .collect(),
             None => self.enabled_types().collect(),
         }
     }
@@ -369,6 +402,11 @@ impl ImageSelectionPolicy {
         item_type: &str,
     ) -> ThumbnailScrapingMode {
         match ImageLevel::from_item_type(item_type) {
+            Some(ImageLevel::Episode) => match self.episode_image_policy() {
+                EpisodeImagePolicy::ScraperStill => ThumbnailScrapingMode::ScraperFirst,
+                EpisodeImagePolicy::LocalScreenshot => ThumbnailScrapingMode::ScreenshotFirst,
+                EpisodeImagePolicy::None => ThumbnailScrapingMode::None,
+            },
             Some(level) => self.thumbnail_scraping_mode_for(level),
             None => self.thumbnail_scraping_mode,
         }
@@ -422,33 +460,7 @@ pub(super) struct StoredImageStrategy {
     #[serde(default)]
     pub(super) max_backdrop_count: Option<i64>,
     #[serde(default)]
-    pub(super) levels: BTreeMap<String, StoredImageLevel>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct StoredImageLevel {
-    #[serde(default)]
-    pub(super) thumbnail_scraping_mode: Option<String>,
-    #[serde(default)]
-    pub(super) episode_image_policy: Option<String>,
-    #[serde(default)]
-    pub(super) artworks: BTreeMap<String, StoredArtworkPolicy>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct StoredArtworkPolicy {
-    #[serde(default)]
-    pub(super) enabled: Option<bool>,
-    #[serde(default)]
-    pub(super) sources: Option<Vec<String>>,
-    #[serde(default)]
-    pub(super) scraper_roles: Option<Vec<String>>,
-    #[serde(default)]
-    pub(super) overwrite: Option<String>,
-    #[serde(default)]
-    pub(super) max_count: Option<i64>,
+    pub(super) levels: BTreeMap<String, MediaImageLevelSettings>,
 }
 
 #[derive(Default, Deserialize)]
@@ -462,20 +474,19 @@ pub(super) fn default_true() -> bool {
     true
 }
 
-/// Built-in cap for multi-image artwork; matches `MAX_IMAGE_VARIANTS` so the
-/// legacy "append several backdrops" behaviour stays the default.
-pub(super) const DEFAULT_BACKDROP_MAX_COUNT: i64 = MAX_IMAGE_VARIANTS as i64;
-
 pub(super) fn default_image_selection_policy() -> ImageSelectionPolicy {
-    ImageSelectionPolicy {
-        poster: true,
-        backdrop: true,
-        logo: true,
-        thumbnail: true,
-        thumbnail_scraping_mode: ThumbnailScrapingMode::ScraperFirst,
-        max_backdrop_count: DEFAULT_BACKDROP_MAX_COUNT,
-        ..ImageSelectionPolicy::default()
-    }
+    static POLICY: std::sync::LazyLock<ImageSelectionPolicy> = std::sync::LazyLock::new(|| {
+        policy_from_stored_strategy(StoredImageStrategy {
+            poster: true,
+            backdrop: true,
+            logo: true,
+            thumbnail: true,
+            max_backdrop_count: Some(DEFAULT_BACKDROP_COUNT),
+            levels: default_image_levels(),
+            ..StoredImageStrategy::default()
+        })
+    });
+    *POLICY
 }
 
 pub(super) fn parse_image_selection_policy(value: &str) -> Option<ImageSelectionPolicy> {
@@ -544,9 +555,10 @@ pub(super) fn policy_from_stored_strategy(strategy: StoredImageStrategy) -> Imag
         disc: strategy.disc,
         wallpaper: strategy.wallpaper,
         thumbnail_scraping_mode,
+        // Older partial strategies predate maxBackdropCount and allowed four images.
         max_backdrop_count: strategy
             .max_backdrop_count
-            .unwrap_or(DEFAULT_BACKDROP_MAX_COUNT),
+            .unwrap_or(MAX_IMAGE_VARIANTS as i64),
         levels,
     }
 }

@@ -337,20 +337,20 @@ export function pluginEditionBadge(compatibleEditions?: string[] | null): {
     return {
       label: "通用",
       tone: "universal",
-      title: "适用于标准版 Lux 与融合版 Lux",
+      title: "适用于标准版 Cux 与融合版 Cux",
     };
   }
   if (supportsHexgate && !supportsStandard) {
     return {
       label: "仅融合版",
       tone: "hexgate",
-      title: "仅适用于融合版 Lux",
+      title: "仅适用于融合版 Cux",
     };
   }
   return {
     label: "仅普通版",
     tone: "standard",
-    title: "仅适用于普通版 Lux（依赖 FFmpeg 等普通版运行环境）",
+    title: "仅适用于普通版 Cux（依赖 FFmpeg 等普通版运行环境）",
   };
 }
 

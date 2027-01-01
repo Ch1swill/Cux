@@ -458,10 +458,7 @@ function resolveOperationsTab(raw: string | null): OperationsTab {
 
 function resolveLogChannel(raw: string | null): ActiveLogChannelId {
   switch (raw) {
-    case "pipeline":
-    case "subscription":
     case "emby":
-    case "storage":
     case "system":
     case "audit":
       return raw;

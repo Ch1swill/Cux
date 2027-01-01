@@ -40,7 +40,7 @@ describe("admin user management page composition", () => {
   const detailSections: Array<{ section: string; headings: string[] }> = [
     { section: "overview", headings: ["账户资料", "账号状态", "密码"] },
     { section: "validity", headings: ["有效期与分组"] },
-    { section: "access", headings: ["角色预设", "权限", "播放与转码", "求片与虚拟目录权限", "用户内容限制", "内容分类索引"] },
+    { section: "access", headings: ["角色预设", "权限", "播放权限", "用户内容限制", "内容分类索引"] },
     { section: "devices", headings: ["设备清单", "此用户访问黑名单", "Web 登录", "Emby 登录", "当前播放"] },
     { section: "activity", headings: ["活动记录"] },
     { section: "preferences", headings: ["账户偏好"] },
@@ -79,12 +79,12 @@ describe("admin user management page composition", () => {
     expect(head?.querySelector(".lux-users-avatar.is-large")?.textContent).toBe("观");
     const facts = [...head!.querySelectorAll(".lux-users-detail-facts > span")].map((fact) => fact.textContent ?? "");
     expect(facts[0]).toBe("@viewer");
-    expect(facts[1]).toBe("viewer@example.com（未验证）");
+    expect(facts.join(" ")).not.toContain("viewer@example.com");
     expect(container.querySelector(".lux-users-detail-back")?.getAttribute("href")).toBe("/admin/users");
   });
 
   const settingsGroups: Array<{ section: string; headings: string[] }> = [
-    { section: "registration", headings: ["注册与邀请", "账号邮件服务（SMTP）"] },
+    { section: "registration", headings: ["角色预设", "新用户默认权限"] },
     { section: "defaults", headings: ["角色预设", "新用户默认权限"] },
     { section: "blocklist", headings: ["全站黑名单", "可信代理", "数据保留策略"] },
     { section: "retention", headings: ["全站黑名单", "可信代理", "数据保留策略"] },
@@ -98,12 +98,12 @@ describe("admin user management page composition", () => {
     expect(container.querySelector(".lux-users-pane > .lux-users-policy-body")).toBeTruthy();
   });
 
-  it("groups SMTP settings, credentials, and connection check into one unified card", async () => {
+  it("falls back to role settings on old mail bookmarks", async () => {
     renderSettings("mail");
     await act(async () => {
       await vi.waitFor(() => {
-        expect(settingsHeadings()).toEqual(["注册与邀请", "账号邮件服务（SMTP）"]);
-        expect(container.querySelectorAll("#lux-admin-mail-settings-title, #lux-admin-mail-credentials-title, #lux-admin-mail-connection-title")).toHaveLength(3);
+        expect(settingsHeadings()).toEqual(["角色预设", "新用户默认权限"]);
+        expect(container.textContent).not.toMatch(/SMTP|注册与邀请/);
       });
     });
   });

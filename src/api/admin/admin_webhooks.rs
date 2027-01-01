@@ -179,6 +179,7 @@ pub(crate) async fn admin_update_webhook_destination(
     headers: HeaderMap,
     Path(destination_id): Path<String>,
     State(state): State<ReadyAppState>,
+    cux: Option<axum::Extension<crate::api::cux::Cux>>,
     Json(request): Json<WebhookDestinationUpdateRequest>,
 ) -> JsonResult {
     let service = state
@@ -199,7 +200,8 @@ pub(crate) async fn admin_update_webhook_destination(
         )
         .await
         .api_err(&headers)?;
-    if destination.provider_plugin_id == crate::application::webhooks::WECOM_APP_PROVIDER_ID
+    if cux.is_none()
+        && destination.provider_plugin_id == crate::application::webhooks::WECOM_APP_PROVIDER_ID
         && destination.enabled
         && let Some(hexgate) = state.hexgate()
         && let Ok(Some(app)) = service.resolve_wecom_app_for_bridge(&destination.id).await

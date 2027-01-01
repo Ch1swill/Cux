@@ -1018,10 +1018,16 @@ mod tests {
             },
             actual_missing_image_mask: 1,
         };
-        assert!(MetadataSelectionService::should_schedule_thumbnail_scraper_retry(request_plan));
+        assert!(
+            MetadataSelectionService::should_schedule_thumbnail_scraper_retry(
+                "MOVIE",
+                request_plan
+            )
+        );
 
         assert!(
             !MetadataSelectionService::should_schedule_thumbnail_scraper_retry(
+                "MOVIE",
                 FillMissingRequestPlan {
                     actual_missing_image_mask: 0,
                     ..request_plan
@@ -1030,6 +1036,7 @@ mod tests {
         );
         assert!(
             !MetadataSelectionService::should_schedule_thumbnail_scraper_retry(
+                "MOVIE",
                 FillMissingRequestPlan {
                     requestable: MetadataRequestPlan {
                         image_policy: Some(ImageSelectionPolicy {
@@ -2045,9 +2052,52 @@ mod tests {
     }
 
     #[test]
+    fn default_artwork_matches_the_saved_strategy_at_every_level() {
+        let json =
+            serde_json::to_string(&crate::application::settings::MediaStrategySettings::default())
+                .expect("serialize defaults");
+        let policy = ImageSelectionPolicy::from_json(None, None);
+        assert_eq!(policy, ImageSelectionPolicy::from_json(None, Some(&json)));
+        assert_eq!(
+            policy.enabled_types_for_item_type("MOVIE"),
+            ["POSTER", "FANART", "LOGO", "THUMB"]
+        );
+        assert_eq!(
+            policy.enabled_types_for_item_type("SERIES"),
+            ["POSTER", "FANART", "LOGO", "THUMB", "BANNER"]
+        );
+        assert_eq!(policy.enabled_types_for_item_type("SEASON"), ["POSTER"]);
+        assert_eq!(policy.enabled_types_for_item_type("EPISODE"), ["FANART"]);
+        assert_eq!(
+            policy
+                .type_policy_for_item_type("MOVIE", "FANART")
+                .max_count,
+            1
+        );
+        let legacy = ImageSelectionPolicy::from_json(
+            Some(r#"{"images":{"maxBackdropCount":4}}"#),
+            Some(&json),
+        );
+        assert_eq!(
+            legacy
+                .type_policy_for_item_type("MOVIE", "FANART")
+                .max_count,
+            4
+        );
+        assert!(legacy.type_policy_for_item_type("SEASON", "LOGO").enabled);
+        let partial = ImageSelectionPolicy::from_json(Some(r#"{"images":{"poster":true}}"#), None);
+        assert_eq!(
+            partial
+                .type_policy_for_item_type("MOVIE", "FANART")
+                .max_count,
+            4
+        );
+    }
+
+    #[test]
     fn level_policies_match_the_flat_switches_when_no_levels_are_stored() {
         let strategies = [
-            default_image_selection_policy(),
+            parse_image_selection_policy(r#"{"images":{}}"#).expect("flat strategy"),
             parse_image_selection_policy(
                 r#"{"images":{"poster":true,"thumbnailScrapingMode":"NONE","thumbnail":true,"logo":true}}"#,
             )

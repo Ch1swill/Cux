@@ -150,7 +150,7 @@ describe("AdminUserDetailPage library access scope", () => {
       await vi.waitFor(() => expect(apply).toHaveBeenCalledWith("user-1", "preset-family"));
     });
 
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("替换该用户当前的角色、媒体库、下载、播放和转码权限"));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("替换该用户当前的角色、媒体库、下载、播放权限"));
     expect(container.querySelector('[role="status"]')?.textContent).toBe("角色预设已应用，用户资料正在刷新。");
     expect(queryClient.getQueryState(queryKeys.adminUsers)?.isInvalidated).toBe(true);
     expect(vi.mocked(api.adminUserLibraryAccess)).toHaveBeenCalledTimes(2);

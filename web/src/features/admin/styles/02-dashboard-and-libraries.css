@@ -486,29 +486,6 @@
 
 .lux-library-strategy-toggle input:focus-visible + span + i { outline: 2px solid var(--lux-focus-ring); outline-offset: 3px; }
 
-.lux-thumbnail-scraping-mode-field { display: grid; gap: 10px; margin-top: 16px; }
-
-.lux-thumbnail-scraping-mode-field > div:first-child { display: grid; gap: 4px; }
-
-.lux-thumbnail-scraping-mode-field strong { color: var(--lux-text); font-size: .76rem; font-weight: 600; }
-
-.lux-thumbnail-scraping-mode-field small { color: var(--lux-subtle); font-size: .68rem; line-height: 1.45; }
-
-.lux-thumbnail-scraping-mode { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--lux-line-soft); border-radius: 9px; background: rgba(255,255,255,.025); }
-
-.lux-thumbnail-scraping-mode label { position: relative; display: grid; min-width: 0; }
-
-.lux-thumbnail-scraping-mode label + label { border-left: 1px solid var(--lux-line-soft); }
-
-.lux-thumbnail-scraping-mode input { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
-
-.lux-thumbnail-scraping-mode span { display: block; padding: 11px 9px; color: var(--lux-muted); font-size: .72rem; text-align: center; cursor: pointer; transition: color .2s ease, background .2s ease; }
-
-.lux-thumbnail-scraping-mode label:hover span { color: var(--lux-text); background: var(--lux-surface-hover); }
-
-.lux-thumbnail-scraping-mode label.is-selected span { color: var(--lux-text); background: color-mix(in srgb, var(--lux-accent) 18%, transparent); }
-
-.lux-thumbnail-scraping-mode input:focus-visible + span { outline: 2px solid var(--lux-focus-ring); outline-offset: -3px; }
 
 .lux-library-strategy-language-input { margin-top: 15px; }
 
@@ -626,8 +603,7 @@ html[data-lux-theme="light"] .lux-registered-task-status.is-enabled { background
 
 html[data-lux-theme="light"] .lux-registered-task-status.is-disabled { background: rgba(137,87,8,.08); }
 
-html[data-lux-theme="light"] .lux-library-strategy-toggle input:focus-visible + span + i,
-html[data-lux-theme="light"] .lux-thumbnail-scraping-mode input:focus-visible + span { outline: 2px solid var(--lux-focus-ring); outline-offset: 3px; }
+html[data-lux-theme="light"] .lux-library-strategy-toggle input:focus-visible + span + i { outline: 2px solid var(--lux-focus-ring); outline-offset: 3px; }
 
 html[data-lux-theme="light"] .lux-bento-card {
   border-color: var(--lux-hairline);

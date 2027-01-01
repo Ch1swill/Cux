@@ -1,0 +1,32 @@
+/* Cux console */
+.lux-app .lux-admin-content .lux-admin-subnav {
+  width: 100%;
+  gap: 22px;
+  margin-bottom: 28px;
+  padding: 0;
+  background: none;
+  border-bottom: 1px solid var(--lux-hairline);
+  border-radius: 0;
+}
+.lux-app .lux-admin-subnav .lux-admin-subnav-link {
+  min-height: 42px;
+  padding: 0 1px;
+  font-size: 14px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  box-shadow: none;
+  background: none;
+}
+.lux-app .lux-admin-subnav .lux-admin-subnav-link:hover { color: var(--lux-text); }
+.lux-app .lux-admin-subnav .lux-admin-subnav-link.is-active { border-color: var(--lux-accent); color: var(--lux-accent); }
+.lux-app .lux-admin-page-heading h1 { font-size: clamp(24px,2vw,30px); font-weight: 680; letter-spacing: -.025em; }
+.lux-app .lux-admin-dashboard-page .lux-admin-page-heading { border-bottom: 0; padding-bottom: 0; }
+.lux-app .lux-admin-dashboard-page :is(.lux-kpi-card,.lux-inset-group) {
+  background: var(--lux-canvas-card);
+  border: 1px solid var(--lux-hairline);
+  border-radius: 13px;
+  box-shadow: none;
+}
+.lux-app .lux-kpi-grid .lux-kpi-value { font-size: clamp(25px,2.1vw,34px); font-weight: 620; font-variant-numeric: tabular-nums; }
+.lux-app .lux-admin-dashboard-page .lux-admin-dashboard-monitor-section { margin-top: 28px; }
+.lux-app .lux-admin-dashboard-page .lux-admin-monitor-heading h2 { font-size: 20px; }

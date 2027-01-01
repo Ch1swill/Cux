@@ -86,7 +86,7 @@ export function AdminUserPreferencesSection({ user }: { user: AdminUser }) {
 }
 
 const accountAccentColorLabels: Record<AccountPreferences["accentColor"], string> = {
-  silver: "银灰",
+  silver: "湖青",
   podcast: "播客紫",
   berry: "莓果",
   ocean: "海蓝",

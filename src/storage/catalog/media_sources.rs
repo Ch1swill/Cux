@@ -571,7 +571,7 @@ impl Database {
         let rows = if let Some(after_source_id) = after_source_id {
             self.query_as::<StrmMediaSourceRow>(
                 "SELECT ms.id AS source_id, ms.item_id, ms.external_url,
-                        mi.poster_fallback_required,
+                        mi.item_type, mi.poster_fallback_required,
                         CASE WHEN EXISTS (
                             SELECT 1 FROM media_streams mt
                             WHERE mt.media_source_id = ms.id AND mt.is_external = 0
@@ -585,7 +585,8 @@ impl Database {
                               AND screenshot.image_index = 0
                               AND screenshot.source = 'STRM_FFMPEG'
                               AND screenshot.image_type = 'POSTER'
-                        ) AND EXISTS (
+                        ) THEN 1 ELSE 0 END AS has_strm_poster,
+                        CASE WHEN EXISTS (
                             SELECT 1 FROM item_images screenshot
                             WHERE screenshot.item_id = ms.item_id
                               AND screenshot.image_index = 0
@@ -614,7 +615,7 @@ impl Database {
         } else {
             self.query_as::<StrmMediaSourceRow>(
                 "SELECT ms.id AS source_id, ms.item_id, ms.external_url,
-                        mi.poster_fallback_required,
+                        mi.item_type, mi.poster_fallback_required,
                         CASE WHEN EXISTS (
                             SELECT 1 FROM media_streams mt
                             WHERE mt.media_source_id = ms.id AND mt.is_external = 0
@@ -628,7 +629,8 @@ impl Database {
                               AND screenshot.image_index = 0
                               AND screenshot.source = 'STRM_FFMPEG'
                               AND screenshot.image_type = 'POSTER'
-                        ) AND EXISTS (
+                        ) THEN 1 ELSE 0 END AS has_strm_poster,
+                        CASE WHEN EXISTS (
                             SELECT 1 FROM item_images screenshot
                             WHERE screenshot.item_id = ms.item_id
                               AND screenshot.image_index = 0
@@ -665,7 +667,7 @@ impl Database {
     ) -> Result<Option<StoredStrmMediaSource>, StorageError> {
         self.query_as::<StrmMediaSourceRow>(
             "SELECT ms.id AS source_id, ms.item_id, ms.external_url,
-                    mi.poster_fallback_required,
+                    mi.item_type, mi.poster_fallback_required,
                     CASE WHEN EXISTS (
                         SELECT 1 FROM media_streams mt
                         WHERE mt.media_source_id = ms.id AND mt.is_external = 0
@@ -679,7 +681,8 @@ impl Database {
                           AND screenshot.image_index = 0
                           AND screenshot.source = 'STRM_FFMPEG'
                           AND screenshot.image_type = 'POSTER'
-                    ) AND EXISTS (
+                    ) THEN 1 ELSE 0 END AS has_strm_poster,
+                    CASE WHEN EXISTS (
                         SELECT 1 FROM item_images screenshot
                         WHERE screenshot.item_id = ms.item_id
                           AND screenshot.image_index = 0
@@ -747,7 +750,7 @@ impl Database {
         let scope = incremental_scan_scope_sql(self.backend);
         let sql = format!(
             "SELECT ms.id AS source_id, ms.item_id, ms.external_url,
-                    mi.poster_fallback_required,
+                    mi.item_type, mi.poster_fallback_required,
                     CASE WHEN EXISTS (
                         SELECT 1 FROM media_streams mt
                         WHERE mt.media_source_id = ms.id AND mt.is_external = 0
@@ -761,7 +764,8 @@ impl Database {
                           AND screenshot.image_index = 0
                           AND screenshot.source = 'STRM_FFMPEG'
                           AND screenshot.image_type = 'POSTER'
-                    ) AND EXISTS (
+                    ) THEN 1 ELSE 0 END AS has_strm_poster,
+                    CASE WHEN EXISTS (
                         SELECT 1 FROM item_images screenshot
                         WHERE screenshot.item_id = ms.item_id
                           AND screenshot.image_index = 0

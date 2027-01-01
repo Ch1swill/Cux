@@ -98,9 +98,9 @@ export function AdminUserPermissionPresetsSettings() {
         canDownload: false,
         canPlay: true,
         maxSimultaneousPlaybacks: 2,
-        allowRemux: true,
-        allowAudioTranscode: true,
-        allowVideoTranscode: true,
+        allowRemux: false,
+        allowAudioTranscode: false,
+        allowVideoTranscode: false,
       },
     });
     setLimitDraft("2");
@@ -247,7 +247,6 @@ export function AdminUserPermissionPresetsSettings() {
               <p className="lux-admin-muted">{preset.description || "未填写说明"} · {preset.isAdmin ? "管理员" : "普通用户"}{preset.canManageServer ? "，可进入管理台" : ""}</p>
               <div className="lux-users-preset-meta">
                 <p className="lux-admin-muted">{librarySummary} · {preset.permissions.canDownload ? "允许下载" : "禁止下载"} · {preset.permissions.canPlay ? "允许播放" : "禁止播放"} · 并发 {preset.permissions.maxSimultaneousPlaybacks === 0 ? "不限" : preset.permissions.maxSimultaneousPlaybacks}</p>
-                <p className="lux-admin-muted">封装转换 {preset.permissions.allowRemux ? "允许" : "禁止"} · 音频转码 {preset.permissions.allowAudioTranscode ? "允许" : "禁止"} · 视频转码 {preset.permissions.allowVideoTranscode ? "允许" : "禁止"}</p>
               </div>
             </article>
           );
@@ -295,12 +294,9 @@ export function AdminUserPermissionPresetsSettings() {
               </>
             ) : null}
             <fieldset className="lux-admin-user-defaults-policy-options lux-users-check-grid">
-              <legend>下载与播放/转码</legend>
+              <legend>下载与播放</legend>
               <LuxCheckbox aria-label="允许下载" checked={draft.permissions.canDownload} disabled={busy} onChange={(event) => updatePermissionDraft({ canDownload: event.currentTarget.checked })} label="允许下载" />
               <LuxCheckbox aria-label="允许播放" checked={draft.permissions.canPlay} disabled={busy} onChange={(event) => updatePermissionDraft({ canPlay: event.currentTarget.checked })} label="允许播放" />
-              <LuxCheckbox aria-label="允许封装转换" checked={draft.permissions.allowRemux} disabled={busy} onChange={(event) => updatePermissionDraft({ allowRemux: event.currentTarget.checked })} label="允许封装转换" />
-              <LuxCheckbox aria-label="允许音频转码" checked={draft.permissions.allowAudioTranscode} disabled={busy} onChange={(event) => updatePermissionDraft({ allowAudioTranscode: event.currentTarget.checked })} label="允许音频转码" />
-              <LuxCheckbox aria-label="允许视频转码" checked={draft.permissions.allowVideoTranscode} disabled={busy} onChange={(event) => updatePermissionDraft({ allowVideoTranscode: event.currentTarget.checked })} label="允许视频转码" />
             </fieldset>
             <label className="lux-admin-user-playback-limit">同时播放上限（0 表示不限）<LuxTextField type="number" aria-label="预设同时播放上限" aria-invalid={showLimitError || undefined} min={0} step={1} value={limitDraft} disabled={busy} onBlur={() => setTouched((current) => ({ ...current, limit: true }))} onChange={(event) => { setTouched((current) => ({ ...current, limit: true })); setLimitDraft(event.currentTarget.value); setError(""); setNotice(""); }} /></label>
             {showNameError ? <p className="lux-admin-user-playback-validation" role="alert">请输入 1–80 个字符的预设名称。</p> : null}

@@ -1165,6 +1165,12 @@ async fn supplemental_selection_preserves_existing_rich_nfo_and_fills_missing_li
 async fn supplemental_selection_appends_multiple_backdrops_after_main_image()
 -> Result<(), Box<dyn std::error::Error>> {
     let fixture = prepare_fixture(false).await?;
+    set_library_image_strategy(
+        &fixture.database,
+        &fixture.item_id,
+        json!({"maxBackdropCount":4}),
+    )
+    .await?;
     let (image_url, image_server) = start_image_stub().await?;
     let main_candidate_id = insert_candidate(
         &fixture.database,
@@ -1296,6 +1302,7 @@ async fn rescan_between_image_refreshes_keeps_indexes_on_their_own_files()
     .fetch_one(database.pool())
     .await?;
 
+    set_library_image_strategy(&database, &item_id, json!({"maxBackdropCount":4})).await?;
     let (image_url, image_server) = start_varied_image_stub().await?;
     let selection = MetadataSelectionService::new(
         database.clone(),
@@ -2580,6 +2587,61 @@ async fn overwrite_policy_replaces_existing_image_on_full_refresh()
     assert_eq!(tokio::fs::read(&poster_path).await?, PNG_1X1);
 
     image_server.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn fresh_series_writes_one_backdrop_a_season_poster_and_one_episode_still()
+-> Result<(), Box<dyn std::error::Error>> {
+    let fixture = prepare_series_fixture().await?;
+    let episode: String =
+        sqlx::query_scalar("SELECT id FROM media_items WHERE item_type = 'EPISODE' LIMIT 1")
+            .fetch_one(fixture.database.pool())
+            .await?;
+    let (url, server) = start_image_stub().await?;
+    let selection = MetadataSelectionService::new(
+        fixture.database.clone(),
+        ImageWriteService::with_config(fixture.database.clone(), local_image_config())?,
+    );
+    for (id, expected) in [
+        (
+            &fixture.series_id,
+            vec!["BANNER", "FANART", "LOGO", "POSTER", "THUMB"],
+        ),
+        (&fixture.season_id, vec!["POSTER"]),
+        (&episode, vec!["FANART"]),
+    ] {
+        let candidate = insert_candidate(
+            &fixture.database,
+            id,
+            json!({
+                "title":"Example Show",
+                "backdropUrl":format!("{url}/fanart"),
+                "images":{
+                    "FANART":[format!("{url}/fanart"),format!("{url}/fanart-supplement-1")],
+                    "POSTER":[format!("{url}/poster")],
+                    "THUMB":[format!("{url}/thumb")],
+                    "BANNER":[format!("{url}/banner")],
+                    "LOGO":[format!("{url}/logo")],
+                    "ART":[format!("{url}/art")],
+                    "DISC":[format!("{url}/disc")],
+                    "WALLPAPER":[format!("{url}/wallpaper")]
+                }
+            }),
+        )
+        .await?;
+        selection
+            .select(id, &candidate, MetadataSelectionMode::FillMissing)
+            .await?;
+        let rows: Vec<String> = sqlx::query_scalar(
+            "SELECT image_type FROM item_images WHERE item_id = ? ORDER BY image_type",
+        )
+        .bind(id)
+        .fetch_all(fixture.database.pool())
+        .await?;
+        assert_eq!(rows, expected);
+    }
+    server.abort();
     Ok(())
 }
 

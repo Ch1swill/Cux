@@ -150,11 +150,11 @@ export function resolvedEnabled(
     disc: images.disc,
     wallpaper: images.wallpaper,
   };
-  const base =
-    (typeKey === "poster" || typeKey === "thumbnail") && mode === "NONE"
-      ? false
-      : flatEnabled[typeKey];
-  return level?.artworks?.[typeKey]?.enabled ?? base;
+  if (typeKey === "poster" || typeKey === "thumbnail") {
+    if (mode === "NONE") return false;
+    if (images.thumbnailScrapingMode === "NONE") return level?.artworks?.[typeKey]?.enabled ?? false;
+  }
+  return level?.artworks?.[typeKey]?.enabled ?? flatEnabled[typeKey];
 }
 
 function levelOverrideCount(level?: MediaImageLevelSettings): number {
@@ -170,11 +170,13 @@ function levelOverrideCount(level?: MediaImageLevelSettings): number {
 export function ImageLevelPolicyEditor({
   images,
   onChange,
+  onToggle,
   inheritLabel = "继承",
   emptySummary = "全部继承",
 }: {
   images: MediaImageStrategySettings;
   onChange: (images: MediaImageStrategySettings) => void;
+  onToggle?: (level: MediaImageLevelKey, kind: MediaArtworkTypeKey, enabled: boolean) => void;
   /** Label for "no override set" — global settings has no parent layer, so it
    * uses 默认 instead of 继承. */
   inheritLabel?: string;
@@ -186,7 +188,7 @@ export function ImageLevelPolicyEditor({
   return (
     <div className="lux-level-policy">
       <p className="lux-library-strategy-help">
-        逐层逐类型覆盖上面的默认设置。未选择的项目显示“{inheritLabel}”，按上层取值；本地已有图片始终优先，且不会被静默覆盖。
+        这里的开关与上表同步。单集的背景图对应在线剧照。选择“{inheritLabel}”可移除该项自定义规则。
       </p>
       {levels.map((level) => {
         const levelSettings = images.levels?.[level.key];
@@ -240,14 +242,12 @@ export function ImageLevelPolicyEditor({
                               role="switch"
                               className="lux-level-policy-switch"
                               aria-label={`${level.label}${type.label}开关`}
-                              checked={policy.enabled ?? resolvedEnabled(images, level.key, type.key)}
-                              onChange={(event) =>
-                                onChange(
-                                  updateArtworkPolicy(images, level.key, type.key, {
-                                    enabled: event.target.checked,
-                                  }),
-                                )
-                              }
+                              checked={resolvedEnabled(images, level.key, type.key)}
+                              onChange={(event) => {
+                                const enabled = event.target.checked;
+                                if (onToggle) onToggle(level.key, type.key, enabled);
+                                else onChange(updateArtworkPolicy(images, level.key, type.key, { enabled }));
+                              }}
                             />
                             {policy.enabled === undefined ? (
                               <small className="lux-level-policy-inherit">{inheritLabel}</small>

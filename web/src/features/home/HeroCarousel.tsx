@@ -599,14 +599,14 @@ export const HeroCarousel = memo(function HeroCarousel({
           style={copyDragStyle}
           role="group"
           aria-roledescription="slide"
-          aria-label={item ? `第 ${safeIndex + 1} 条精选，共 ${items.length} 条：${mediaTitle(item)}` : "Lux 精选内容"}
+          aria-label={item ? `第 ${safeIndex + 1} 条精选，共 ${items.length} 条：${mediaTitle(item)}` : "Cux 精选内容"}
         >
           <h1 className={titleClassName}>
             {logo ? (
               <img
                 className="lux-hero-logo"
                 src={logo}
-                alt={item ? mediaTitle(item) : "Lux 精选内容"}
+                alt={item ? mediaTitle(item) : "Cux 精选内容"}
                 decoding="async"
                 onError={() => {
                   setFailedLogos((current) => {
@@ -633,7 +633,7 @@ export const HeroCarousel = memo(function HeroCarousel({
               </span>
             </div>
           ) : null}
-          <p>{item?.overview || "在属于你的空间里，继续观看收藏的电影与剧集。"}</p>
+          {item?.overview ? <p>{item.overview}</p> : null}
         </div>
       ) : null}
       {items.length > 1 ? (

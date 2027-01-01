@@ -1,0 +1,90 @@
+# Cux 本地开发与功能范围
+
+基于 `9b20b2f6`，本地分支为 `dev/cux-local`。`origin` 指向 Ch1swill/Cux，`upstream` 指向 Qoo-330ml/Lux。前端使用 Cux 品牌。后端程序名、Emby 发现名称、协议、数据库结构与旧版配置键沿用 Lux。本地 Cux 使用独立的测试库，线上继续运行 Lux。
+
+## 开发环境
+
+在 Ubuntu 24.04 / WSL x86_64 的仓库根目录操作。当前工作区已安装依赖，下次可用以下命令启动。
+
+```bash
+./scripts/cux-dev.sh
+```
+
+打开 [前端开发页](http://127.0.0.1:15173/)，首次选择内置 SQLite，测试连接，保存后创建本地管理员。可跳过媒体库，或仅使用本地测试目录。前台运行时按 Ctrl+C 同时关闭前后端。改 React 代码时 Vite 会热更新，改 Rust 后重新运行启动命令。
+
+只改前端时可执行 `./scripts/cux-dev.sh serve` 直接使用上次构建的后端，避开 Rust 测试期间的编译锁。若当前实例以用户临时服务运行，用 `systemctl --user stop cux-dev` 停止。它没有设置开机自启。
+
+| 用途 | 位置 |
+|---|---|
+| 热更新和 WebSocket | `127.0.0.1:15173`，将 `/api` 和 `/health` 转发至本地后端 |
+| 后端、Emby 兼容接口、已构建的 Web | `127.0.0.1:18097`，可访问 [存活检查](http://127.0.0.1:18097/health/live) |
+| 独立数据、日志和配置 | `data/cux-dev/`，重启后保留。UDP 发现仅绑定本机随机端口，关闭额外的 Hexgate 播放监听 |
+| 工具与缓存 | `.pnpm/devtools`、`.cargo-home`、`.cache`、`target`、`.tmp`，均由 Git 忽略 |
+
+新检出需要 Bash、npm、Rust stable（仓库声明最低 1.94）、C/C++ 编译工具、pkg-config、flock。先执行 `./scripts/cux-dev.sh setup`。脚本使用项目内 Node 22.24.0 与 pnpm 11.9.0，按锁文件安装和构建。主界面引用 `hex-web/src` 和 `hex-web/public`，无需单独启动第二个前端。
+
+运行检查时，`exec` 会先加载 `scripts/lux-env.sh` 并选择项目工具链。
+
+```bash
+./scripts/cux-dev.sh exec pnpm --dir web build
+./scripts/cux-dev.sh exec pnpm --dir web test
+# 若只验证开发服务器和导航，可改跑以下两项
+./scripts/cux-dev.sh exec node --test web/tests/{dev-fs,dev-ws-proxy,app-code-splitting}.test.mjs
+./scripts/cux-dev.sh exec pnpm --dir web exec vitest run tests/{lux-shell.test.tsx,lux-shell-prefetch.test.tsx,admin-navigation-prefetch.test.ts,hex-unified-routing.test.ts,setup-page.test.tsx}
+./scripts/cux-dev.sh exec cargo test --locked --test strm strm_playback::
+./scripts/cux-dev.sh exec cargo test --locked --test emby -- emby_counts:: emby_admin_media::item_image_upload emby_incremental_refresh:: emby_series_season_strm_paths::
+```
+
+## 界面与品牌
+
+- [入口页](../web/src/features/auth/AuthFrame.tsx) 用于初次设置和登录，默认展示[湖景](../web/public/cux-lake.svg)，保留自定义登录背景。
+- [浏览器标题](../web/src/lib/brand.ts) 保留自定义服务器名。系统原始默认名称仅在网页显示为 Cux Server。
+- [颜色与间距](../web/src/styles/01-tokens.css)、[导航和首页](../web/src/styles/07-cux.css)、[控制台](../web/src/features/admin/styles/08-cux-console.css) 分开管理。原有 silver 设置值对应新的湖青色。
+- [标志](../logo.svg) 同时用于 Rust 内嵌路径和 Vite 静态资源。替换后同步更新 web/public 下的主题变体、浏览器图标和 PWA 图标，并重新编译后端。
+
+## 家庭版功能范围
+
+| 模块 | 本地 Cux 的行为 |
+|---|---|
+| 导航 | 手机底栏统一为首页、媒体库、收藏、设置。管理员点设置进入控制台。桌面保留发现榜单，搜索只查本地媒体库 |
+| 云盘、订阅引擎和资源订阅 | 移除管理页、订阅按钮、求片、转存和资源插件入口。旧管理页跳回首页。停用云盘调度、远端联动删除和企业微信双向操作菜单，保留普通通知 |
+| 用户与权限 | 管理员手动创建账号。移除公开注册、邀请、审批、邮箱验证和邮件设置，停止发信任务。旧用户分区链接回到用户列表或角色设置 |
+| 播放 | 保留直放、已有 STRM、直链缓存、片头片尾和播放审计。关闭转码设置和探测接口。设备需要自行解码，旧客户端上报的播放方式仍可显示 |
+| 接口 | 保留原生媒体库、用户权限、API 令牌、Emby 兼容协议和外部 Emby 事件。停用的专用接口返回 404 |
+
+启动入口在 [main.rs](../src/main.rs)，运行时的接口范围由 [cux.rs](../src/api/cux.rs) 控制。前端入口见 [App.tsx](../web/src/app/App.tsx)、[侧栏和手机底栏](../web/src/components/layout/LuxShell.tsx) 和 [管理导航](../web/src/features/admin/admin-nav-items.ts)。更新上游后，检查是否有新增的入口、预加载、API 路径或后台任务。
+
+[内嵌服务](../src/api/state.rs) 只启动[播放维护任务](../crates/hexgate-server/src/scheduler.rs)，负责播放监控、片头片尾补录和过期会话清理。它不启动完整调度器、文件监听、独立的兼容播放端口或订阅队列。保留底层共享代码、协议字段和历史表，以兼容已有数据和上游更新。单独运行上游 Hexgate 或直接使用上游库路由，不会应用 Cux 的接口限制。
+
+补充检查命令
+
+```bash
+./scripts/cux-dev.sh exec cargo test --locked --lib api::cux::
+./scripts/cux-dev.sh exec cargo test --locked -p hexgate-server --lib playback_maintenance_has_one_worker
+./scripts/cux-dev.sh exec pnpm --dir web exec vitest run tests/cux-retired-routes.test.tsx tests/admin-users-delete.test.tsx
+```
+
+## 播放和联动的回归清单
+
+下表依据已有迁移记录和源码，作为后续改动的验收依据。只用隔离测试库模拟刷新、上传与播放。勿将生产密钥、STRM 链接或数据库复制进仓库。
+
+| 保留项 | 在测试库里验证 |
+|---|---|
+| 只读媒体库 | 已有 STRM、NFO 和图片可读。多版本聚合、续播、已看状态正常。禁止向只读目录写回 |
+| Symedia | 独立令牌可查询库与统计，按库 ID 上传、回读主封面，增量刷新可用 |
+| MoviePilot | 独立令牌能分页同步电影、剧集、季和单集，路径、TMDB 编号及多版本关系保持一致 |
+| emby_nfo | 能读取 `/ScheduledTasks`。`POST /Library/Refresh` 的 202 代表已入队，按任务 ID 启动的 204 也应正确处理 |
+| Emby 客户端 | 根路径和 `/emby` 均支持鉴权、PlaybackInfo、进度上报和续播。用测试媒体核对跳转目标和最终 Range 206 |
+| Redia | 单独验证反代后的重定向、定位播放和进度。直连成功不能证明反代链路正常 |
+
+已有 STRM 的播放仍依赖[播放信息](../src/api/playback/emby_info.rs)、[直链处理](../src/api/media/streaming.rs) 和[进度上报](../src/api/playback/emby_sessions.rs)。外部工具可继续维护本地 STRM。内置云盘账号管理和 STRM 生成已停用，特殊的内部链接仍需按实际片源另行验收。
+
+## 与上游同步
+
+```bash
+git fetch upstream main
+git log --oneline HEAD..upstream/main
+git diff --stat HEAD...upstream/main
+```
+
+先检查上游改动，再在独立分支合并和测试。当前 [Compose](../compose.yaml) 仍引用上游镜像，[镜像工作流](../.github/workflows/dockerhub.yml) 也沿用 Lux 的镜像名。后续发布前检查镜像命名、仓库密钥和 [上游许可证](../LICENSE)。本地脚本不会部署或更新线上服务。

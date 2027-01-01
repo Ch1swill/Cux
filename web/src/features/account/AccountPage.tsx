@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronUp,
   GripVertical,
-  Heart,
   LogOut,
   Monitor,
   Moon,
@@ -13,8 +12,8 @@ import {
   Sun,
   UserRound,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { LuxButton, LuxSelect, LuxTextField } from "../../components/ui";
 import { ApiError, api } from "../../lib/api/client";
 import { queryKeys } from "../../lib/api/query-keys";
@@ -24,12 +23,10 @@ import { useAvatar } from "../../lib/auth/avatar-context";
 import { moveLibrary, orderLibraries } from "./account-settings";
 import { AccentOption, libraryKindLabel, SettingsSection, ToggleRow } from "./sections/AccountSectionPrimitives";
 import { AvatarEditorSection } from "./sections/AvatarEditorSection";
-import { MyMediaRequestsSection } from "./sections/MyMediaRequestsSection";
 import { PasswordChangeForm } from "./sections/PasswordChangeForm";
 import { useAccountPreferencesSync } from "./sections/useAccountPreferencesSync";
 
 export function AccountPage({ user }: { user: LuxUser }) {
-  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const accountProfile = useQuery({ queryKey: queryKeys.accountProfile, queryFn: () => api.accountProfile() });
@@ -61,19 +58,12 @@ export function AccountPage({ user }: { user: LuxUser }) {
   const [libraryOrderNotice, setLibraryOrderNotice] = useState<string | null>(null);
   const [playedPercentNotice, setPlayedPercentNotice] = useState<string | null>(null);
   const [profileName, setProfileName] = useState(user.displayName || user.usernameNormalized);
-  const [profileEmail, setProfileEmail] = useState("");
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
-  const [emailVerificationNotice, setEmailVerificationNotice] = useState<{
-    kind: "pending" | "success" | "error";
-    message: string;
-  } | null>(null);
-  const [activeSection, setActiveSection] = useState<"requests" | "appearance" | "home-layout" | "playback" | "account">("requests");
-  const emailVerificationHandled = useRef(false);
+  const [activeSection, setActiveSection] = useState<"appearance" | "home-layout" | "playback" | "account">("appearance");
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof IntersectionObserver === "undefined") return;
-    const sectionIds: Array<"requests" | "appearance" | "home-layout" | "playback" | "account"> = [
-      "requests",
+    const sectionIds: Array<"appearance" | "home-layout" | "playback" | "account"> = [
       "appearance",
       "home-layout",
       "playback",
@@ -90,7 +80,7 @@ export function AccountPage({ user }: { user: LuxUser }) {
           .filter((entry) => entry.isIntersecting)
           .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
         if (visible?.target.id) {
-          setActiveSection(visible.target.id as "requests" | "appearance" | "home-layout" | "playback" | "account");
+          setActiveSection(visible.target.id as "appearance" | "home-layout" | "playback" | "account");
         }
       },
       { rootMargin: "-96px 0px -60% 0px", threshold: 0 },
@@ -112,17 +102,6 @@ export function AccountPage({ user }: { user: LuxUser }) {
   const useAdminLibraryOrder = playbackSettings.data?.useAdminLibraryOrder ?? true;
   const libraryOrderForced = playbackSettings.data?.libraryOrderForced ?? false;
   const libraryOrderLocked = libraryOrderForced || (!user.canManageServer && useAdminLibraryOrder);
-  const pendingEmail = accountProfile.data?.user.pendingEmail ?? null;
-  const emailStatus = accountProfile.isPending
-    ? "正在读取资料…"
-    : pendingEmail
-      ? `待验证邮箱：${pendingEmail}`
-      : accountProfile.data?.user.emailVerifiedAt
-        ? "邮箱已验证"
-        : profileEmail
-          ? "保存后将发送邮箱验证邮件。"
-          : "尚未设置邮箱";
-
   useEffect(() => {
     if (!pendingLibraryOrder || !libraries.data?.libraries) return;
     const serverOrder = libraries.data.libraries.map((library) => library.id);
@@ -233,31 +212,10 @@ export function AccountPage({ user }: { user: LuxUser }) {
   });
 
   const saveProfile = useMutation({
-    mutationFn: async () => {
-      const profileUser = accountProfile.data?.user;
-      const previousPendingEmail = profileUser?.pendingEmail ?? null;
-      const currentEmail = (profileUser?.pendingEmail ?? profileUser?.email ?? "").trim();
-      const nextEmail = profileEmail.trim();
-      const currentName = profileUser?.displayName || profileUser?.usernameNormalized || user.displayName || user.usernameNormalized;
-      const emailChanged = nextEmail !== currentEmail;
-      const wantsUnverifiedEmailResend = !profileUser?.pendingEmail
-        && !profileUser?.emailVerifiedAt
-        && nextEmail.length > 0
-        && profileName === currentName;
-      const emailSubmitted = emailChanged || wantsUnverifiedEmailResend;
-      const result = await api.updateAccountProfile(
-        emailSubmitted
-          ? { displayName: profileName, email: profileEmail }
-          : { displayName: profileName },
-      );
-      return { ...result, emailSubmitted, previousPendingEmail };
-    },
-    onSuccess: ({ user: updatedUser, emailSubmitted, previousPendingEmail }) => {
+    mutationFn: () => api.updateAccountProfile({ displayName: profileName }),
+    onSuccess: ({ user: updatedUser }) => {
+      setProfileNotice("账户资料已保存");
       setProfileName(updatedUser.displayName || updatedUser.usernameNormalized);
-      setProfileEmail(updatedUser.pendingEmail ?? updatedUser.email ?? "");
-      const verificationEmailSent = Boolean(updatedUser.pendingEmail)
-        && (emailSubmitted || updatedUser.pendingEmail !== previousPendingEmail);
-      setProfileNotice(verificationEmailSent ? "账户资料已保存，验证邮件已发送。" : "账户资料已保存");
       queryClient.setQueryData(queryKeys.accountProfile, { user: updatedUser });
       queryClient.setQueryData<AuthSession>(queryKeys.me, (current) => current
         ? { ...current, user: { ...current.user, ...updatedUser } }
@@ -267,57 +225,10 @@ export function AccountPage({ user }: { user: LuxUser }) {
     onError: (error) => setProfileNotice(error instanceof Error ? `资料保存失败：${error.message}` : "资料保存失败，请重试。"),
   });
 
-  const resendEmailVerification = useMutation({
-    mutationFn: () => api.resendAccountEmailVerification(),
-    onSuccess: () => setEmailVerificationNotice({ kind: "success", message: "验证邮件已重新发送，请检查邮箱。" }),
-    onError: (error) => setEmailVerificationNotice({
-      kind: "error",
-      message: error instanceof Error ? `验证邮件发送失败：${error.message}` : "验证邮件发送失败，请重试。",
-    }),
-  });
-
-  useLayoutEffect(() => {
-    if (emailVerificationHandled.current) return;
-    const windowToken = typeof window !== "undefined"
-      ? new URLSearchParams(window.location.hash.slice(1)).get("token")
-      : null;
-    const routerToken = new URLSearchParams(location.hash.slice(1)).get("token");
-    const token = windowToken || routerToken;
-    if (!token) return;
-
-    emailVerificationHandled.current = true;
-    if (windowToken && typeof window !== "undefined") {
-      window.history.replaceState(
-        window.history.state,
-        "",
-        `${window.location.pathname}${window.location.search}`,
-      );
-    }
-    if (routerToken) {
-      navigate(
-        { pathname: location.pathname, search: location.search, hash: "" },
-        { replace: true, state: location.state },
-      );
-    }
-    setEmailVerificationNotice({ kind: "pending", message: "正在验证邮箱…" });
-    void api.verifyAccountEmail({ token })
-      .then(() => {
-        setEmailVerificationNotice({ kind: "success", message: "邮箱验证成功。" });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.accountProfile });
-      })
-      .catch((error: unknown) => {
-        setEmailVerificationNotice({
-          kind: "error",
-          message: error instanceof Error ? `邮箱验证失败：${error.message}` : "邮箱验证失败，请检查链接后重试。",
-        });
-      });
-  }, [location.hash, location.pathname, location.search, location.state, navigate, queryClient]);
-
   useEffect(() => {
     const profileUser = accountProfile.data?.user;
     if (!profileUser) return;
     setProfileName(profileUser.displayName || profileUser.usernameNormalized);
-    setProfileEmail(profileUser.pendingEmail ?? profileUser.email ?? "");
   }, [accountProfile.data?.user]);
 
   const persistLibraryOrder = (libraryOrder: string[]) => {
@@ -356,7 +267,7 @@ export function AccountPage({ user }: { user: LuxUser }) {
       <div className="lux-account-page-heading">
         <div>
           <h1>账户设置</h1>
-          <p>管理你的观影偏好，让 Lux 更贴合你的使用习惯。</p>
+          <p>管理你的观影偏好，让 Cux 更贴合你的使用习惯。</p>
         </div>
         <span className="lux-account-sync-status">
           <span aria-hidden="true" />
@@ -402,13 +313,6 @@ export function AccountPage({ user }: { user: LuxUser }) {
         </aside>
 
         <nav className="lux-account-settings-nav" aria-label="账户设置导航">
-          <a
-            href="#requests"
-            className={activeSection === "requests" ? "is-active" : undefined}
-            onClick={() => setActiveSection("requests")}
-          >
-            <Heart size={15} /><span>我的求片</span>
-          </a>
           <a
             href="#appearance"
             className={activeSection === "appearance" ? "is-active" : undefined}
@@ -466,15 +370,11 @@ export function AccountPage({ user }: { user: LuxUser }) {
               ) : null}
             </p>
           ) : null}
-          <SettingsSection id="requests" icon={<Heart size={18} />} title="我的求片">
-            <MyMediaRequestsSection userId={user.id} />
-          </SettingsSection>
-
           <SettingsSection id="appearance" icon={<Palette size={18} />} title="主题">
             <div className="lux-setting-row lux-theme-row">
               <div>
                 <strong>界面主题</strong>
-                <p>选择 Lux 的显示方式，此偏好会随账户同步。</p>
+                <p>选择 Cux 的显示方式，此偏好会随账户同步。</p>
               </div>
               <div className="lux-theme-options" role="group" aria-label="界面主题">
                 <button
@@ -506,7 +406,7 @@ export function AccountPage({ user }: { user: LuxUser }) {
               </div>
               <div className="lux-accent-options" role="group" aria-label="界面强调色">
                 <AccentOption color="podcast" label="播客紫" selected={settings.accentColor === "podcast"} disabled={accountPreferencesDisabled} onSelect={() => updateSettings({ accentColor: "podcast" })} />
-                <AccentOption color="silver" label="银灰" selected={settings.accentColor === "silver"} disabled={accountPreferencesDisabled} onSelect={() => updateSettings({ accentColor: "silver" })} />
+                <AccentOption color="silver" label="湖青" selected={settings.accentColor === "silver"} disabled={accountPreferencesDisabled} onSelect={() => updateSettings({ accentColor: "silver" })} />
                 <AccentOption color="berry" label="莓果" selected={settings.accentColor === "berry"} disabled={accountPreferencesDisabled} onSelect={() => updateSettings({ accentColor: "berry" })} />
                 <AccentOption color="ocean" label="海蓝" selected={settings.accentColor === "ocean"} disabled={accountPreferencesDisabled} onSelect={() => updateSettings({ accentColor: "ocean" })} />
                 <AccentOption color="amber" label="琥珀" selected={settings.accentColor === "amber"} disabled={accountPreferencesDisabled} onSelect={() => updateSettings({ accentColor: "amber" })} />
@@ -649,23 +549,15 @@ export function AccountPage({ user }: { user: LuxUser }) {
               <div className="lux-setting-form-grid lux-account-fields-grid">
                 <label className="lux-setting-field"><span>显示名称</span><LuxTextField value={profileName} onChange={(event) => setProfileName(event.target.value)} /></label>
                 <label className="lux-setting-field"><span>账号</span><LuxTextField value={user.usernameNormalized} readOnly /></label>
-                <label className="lux-setting-field lux-account-email-field"><span>邮箱</span><LuxTextField type="email" value={profileEmail} onChange={(event) => setProfileEmail(event.target.value)} autoComplete="email" placeholder="可选" /></label>
               </div>
               <div className="lux-account-profile-save">
-                <div className="lux-account-email-status">
-                  <span className={accountProfile.data?.user.emailVerifiedAt ? "lux-account-status-dot is-verified" : "lux-account-status-dot"} aria-hidden="true" />
-                  <small>{emailStatus}</small>
-                </div>
                 <div className="lux-account-profile-save-actions">
-                  {pendingEmail ? <LuxButton tone="secondary" size="compact" type="button" aria-label="重新发送邮箱验证邮件" onClick={() => { setEmailVerificationNotice(null); resendEmailVerification.mutate(); }} disabled={resendEmailVerification.isPending}>{resendEmailVerification.isPending ? "正在发送…" : "重新发送验证邮件"}</LuxButton> : null}
                   <LuxButton tone="primary" size="compact" type="submit" disabled={saveProfile.isPending || accountProfile.isPending}>{saveProfile.isPending ? "保存中…" : "保存资料"}</LuxButton>
                 </div>
               </div>
             </form>
             {accountProfile.error ? <p className="lux-error-copy" role="alert">账户资料读取失败：{accountProfile.error.message}</p> : null}
             {profileNotice ? <p className={saveProfile.error ? "lux-error-copy" : "lux-account-notice"} role={saveProfile.error ? "alert" : "status"}>{profileNotice}</p> : null}
-            {emailVerificationNotice ? <p className={emailVerificationNotice.kind === "error" ? "lux-error-copy" : "lux-account-notice"} role={emailVerificationNotice.kind === "error" ? "alert" : "status"}>{emailVerificationNotice.message}</p> : null}
-            {resendEmailVerification.isPending ? <p className="lux-account-notice" role="status">正在发送验证邮件…</p> : null}
             <div className="lux-setting-divider" />
             <PasswordChangeForm usernameNormalized={user.usernameNormalized} />
           </SettingsSection>

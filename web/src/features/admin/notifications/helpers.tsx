@@ -22,23 +22,10 @@ export const EVENT_GROUPS = [
       ["PLAYBACK_STOPPED", "停止播放"],
     ] as const,
   },
-  {
-    id: "cloud",
-    title: "云盘、订阅与风控事件",
-    options: [
-      ["CLOUD_STRM", "STRM 生成"],
-      ["CLOUD_ORGANIZER", "网盘整理"],
-      ["CLOUD_UPLOAD", "文件上传"],
-      ["CLOUD_SUBSCRIPTION", "订阅与追更"],
-      ["CLOUD_ACCOUNT", "网盘账号与风控"],
-      ["CLOUD_SYSTEM", "系统异常"],
-    ] as const,
-  },
 ] as const;
 
 export const EVENT_OPTIONS = [
   ...EVENT_GROUPS[0].options,
-  ...EVENT_GROUPS[1].options,
 ] as const;
 
 export const DELIVERY_PAGE_SIZE = 20;

@@ -204,9 +204,10 @@ test("mobile detail pages keep their vertical content scrollable", () => {
 test("mobile viewport metadata and auth shell respect browser chrome", () => {
   assert.match(indexHtml, /viewport-fit=cover/);
   assert.match(indexHtml, /interactive-widget=resizes-content/);
-  const authStyles = mediaStyles("@media (max-width: 1024px)");
-  assert.match(authStyles, /\.lux-auth-screen\s*\{[^}]*min-height:\s*100dvh/);
-  assert.match(authStyles, /\.lux-auth-screen\s*\{[^}]*overflow-y:\s*auto/);
+  const authStyles = mediaStyles("@media (max-width: 760px)");
+  assert.match(rule(".cux-entry"), /min-height:\s*100dvh/);
+  assert.doesNotMatch(rule(".cux-entry"), /overflow(?:-y)?:\s*hidden/);
+  assert.match(authStyles, /safe-area-inset-bottom/);
   assert.match(authStyles, /safe-area-inset-top/);
 });
 

@@ -29,8 +29,8 @@ describe("AdminUserDetailPage playback policy", () => {
     vi.restoreAllMocks();
   });
 
-  it("loads the five settings and saves changes through the admin API", async () => {
-    const updatedPolicy = { ...defaultPolicy, maxSimultaneousPlaybacks: 3, allowVideoTranscode: false };
+  it("exposes playback and concurrency only and saves changes through the admin API", async () => {
+    const updatedPolicy = { ...defaultPolicy, maxSimultaneousPlaybacks: 3 };
     const getPolicy = vi.spyOn(api, "adminUserPlaybackPolicy").mockResolvedValue({ policy: defaultPolicy });
     const updatePolicy = vi.spyOn(api, "updateAdminUserPlaybackPolicy").mockResolvedValue({ policy: updatedPolicy });
     renderDetail();
@@ -39,15 +39,12 @@ describe("AdminUserDetailPage playback policy", () => {
     expect(getPolicy).toHaveBeenCalledWith("user-1");
     expect(findLimit().value).toBe("2");
     expect(findCheckbox("允许播放").checked).toBe(true);
-    expect(findCheckbox("允许封装转换").checked).toBe(true);
-    expect(findCheckbox("允许音频转码").checked).toBe(true);
-    expect(findCheckbox("允许视频转码").checked).toBe(true);
-    expect(container.textContent).toContain("新建播放会话会按当前策略校验准入、并发和转码");
+    expect(container.textContent).not.toMatch(/转码|封装转换/);
+    expect(container.textContent).toContain("仅支持直放");
     expect(container.textContent).not.toContain("播放准入策略将在下一步生效");
 
     await act(async () => {
       changeInput(findLimit(), "3");
-      findCheckbox("允许视频转码").click();
       findButton("保存播放策略").click();
       await vi.waitFor(() => expect(updatePolicy).toHaveBeenCalledWith("user-1", updatedPolicy));
     });
@@ -55,7 +52,7 @@ describe("AdminUserDetailPage playback policy", () => {
 
     // Editing a playback policy field immediately clears the stale saved notice
     await act(async () => {
-      findCheckbox("允许封装转换").click();
+      findCheckbox("允许播放").click();
     });
     expect(container.textContent).not.toContain("播放策略已保存。");
   });
@@ -109,7 +106,7 @@ describe("AdminUserDetailPage playback policy", () => {
 
   it("clears local draft after save so subsequent query updates are immediately reflected", async () => {
     const savedPolicy = { ...defaultPolicy, maxSimultaneousPlaybacks: 3 };
-    const presetPolicy = { ...defaultPolicy, maxSimultaneousPlaybacks: 1, allowVideoTranscode: false };
+    const presetPolicy = { ...defaultPolicy, maxSimultaneousPlaybacks: 1, canPlay: false };
     vi.spyOn(api, "adminUserPlaybackPolicy").mockResolvedValue({ policy: defaultPolicy });
     vi.spyOn(api, "updateAdminUserPlaybackPolicy").mockResolvedValue({ policy: savedPolicy });
     const queryClient = renderDetail();
@@ -126,7 +123,7 @@ describe("AdminUserDetailPage playback policy", () => {
     });
     await vi.waitFor(() => {
       expect(findLimit().value).toBe("1");
-      expect(findCheckbox("允许视频转码").checked).toBe(false);
+      expect(findCheckbox("允许播放").checked).toBe(false);
     });
   });
 
@@ -138,18 +135,17 @@ describe("AdminUserDetailPage playback policy", () => {
 
     await act(async () => {
       changeInput(findLimit(), "5");
-      findCheckbox("允许视频转码").click();
+      findCheckbox("允许播放").click();
     });
     expect(findLimit().value).toBe("5");
-    expect(findCheckbox("允许视频转码").checked).toBe(false);
+    expect(findCheckbox("允许播放").checked).toBe(false);
 
     await act(async () => {
       queryClient.setQueryData(["admin", "user", "user-1", "playback-policy"], { policy: presetPolicy });
     });
     await vi.waitFor(() => {
       expect(findLimit().value).toBe("1");
-      expect(findCheckbox("允许封装转换").checked).toBe(false);
-      expect(findCheckbox("允许视频转码").checked).toBe(true);
+      expect(findCheckbox("允许播放").checked).toBe(true);
     });
   });
 
@@ -163,7 +159,7 @@ describe("AdminUserDetailPage playback policy", () => {
       await vi.waitFor(() => expect(container.textContent).toContain("策略服务暂不可用"));
     });
     expect(container.querySelector(".lux-admin-page-state")).toBeNull();
-    expect(container.querySelector(".lux-admin-user-panel-state h3")?.textContent).toBe("播放与转码");
+    expect(container.querySelector(".lux-admin-user-panel-state h3")?.textContent).toBe("播放权限");
 
     await act(async () => {
       findButton("重试").click();

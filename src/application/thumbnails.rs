@@ -23,7 +23,7 @@ use crate::{
             BackgroundWorkStage, process_background_child_cleanup_pending,
             run_process_background_supervised,
         },
-        candidates::{EpisodeImagePolicy, ImageSelectionPolicy},
+        candidates::ImageSelectionPolicy,
         images::{
             acquire_image_write_lock, canonical_thumbnail_path, first_available_thumbnail_path,
             image_content_tag_and_dimensions_from_bytes, is_fallback_image_source,
@@ -270,16 +270,20 @@ impl ThumbnailService {
             return Ok(ScraperFirstRetryState::default());
         }
         let global_strategy = self.database.media_strategy_settings().await?;
-        if ThumbnailScrapingMode::from_strategy_json(
+        let policy = ImageSelectionPolicy::from_json(
             source.library_media_strategy_json.as_deref(),
             global_strategy.as_deref(),
-        ) != ThumbnailScrapingMode::ScraperFirst
+        );
+        if policy.thumbnail_scraping_mode_for_item_type(&source.item_type)
+            != ThumbnailScrapingMode::ScraperFirst
         {
             return Ok(ScraperFirstRetryState::default());
         }
         Ok(ScraperFirstRetryState {
             applicable: true,
-            images_missing: self.images_missing_for_source(item_id, &source).await?,
+            images_missing: self
+                .images_missing_for_source(item_id, &source, policy)
+                .await?,
         })
     }
 
@@ -290,17 +294,24 @@ impl ThumbnailService {
         let Some(source) = self.database.find_local_thumbnail_source(item_id).await? else {
             return Ok(false);
         };
-        self.images_missing_for_source(item_id, &source).await
+        let global = self.database.media_strategy_settings().await?;
+        let policy = ImageSelectionPolicy::from_json(
+            source.library_media_strategy_json.as_deref(),
+            global.as_deref(),
+        );
+        self.images_missing_for_source(item_id, &source, policy)
+            .await
     }
 
     async fn images_missing_for_source(
         &self,
         item_id: &str,
         source: &StoredThumbnailSource,
+        policy: ImageSelectionPolicy,
     ) -> Result<bool, ThumbnailError> {
         let (_source_path, _target_path, root_path) = resolve_media_paths(source).await?;
         let indexed_images = self.database.list_item_images(item_id).await?;
-        for image_type in ["POSTER", "THUMB"] {
+        for image_type in policy.retry_image_types(&source.item_type) {
             if matches!(
                 indexed_image_availability(&indexed_images, image_type, &root_path).await?,
                 ImageAvailability::Missing | ImageAvailability::Fallback
@@ -336,17 +347,10 @@ impl ThumbnailService {
                 candidate.library_media_strategy_json.as_deref(),
                 global_strategy,
             );
-            let mode = effective_thumbnail_mode(
-                &candidate.item_type,
-                image_policy,
-                ThumbnailScrapingMode::from_strategy_json(
-                    candidate.library_media_strategy_json.as_deref(),
-                    global_strategy,
-                ),
-            );
-            let (poster_screenshots, thumb_screenshots) =
+            let mode = image_policy.thumbnail_scraping_mode_for_item_type(&candidate.item_type);
+            let (mut poster_screenshots, mut thumb_screenshots) =
                 screenshot_permissions(&candidate.item_type, image_policy);
-            if !mode.allows_screenshots() {
+            if !mode.allows_screenshots() || !(poster_screenshots || thumb_screenshots) {
                 report.skipped_policy += 1;
                 continue;
             }
@@ -354,6 +358,7 @@ impl ThumbnailService {
                 report.skipped_strm += 1;
                 continue;
             }
+            let episode_still = image_policy.use_episode_still_fallback(&candidate.item_type);
             if !allow_scraper_first_screenshots
                 && mode == ThumbnailScrapingMode::ScraperFirst
                 && candidate.scraper_id.is_some()
@@ -361,8 +366,19 @@ impl ThumbnailService {
                     .should_defer_scraper_first_screenshot(&candidate)
                     .await?
             {
-                report.skipped_policy += 1;
-                continue;
+                // A screenshot-only cell never waits on another type's online retries.
+                let online = |kind| {
+                    image_policy
+                        .type_policy_for_item_type(&candidate.item_type, kind)
+                        .sources
+                        .scraper
+                };
+                poster_screenshots &= !online("POSTER");
+                thumb_screenshots &= !online(if episode_still { "FANART" } else { "THUMB" });
+                if !poster_screenshots && !thumb_screenshots {
+                    report.skipped_policy += 1;
+                    continue;
+                }
             }
             report.considered += 1;
             while pending.len() >= THUMBNAIL_WORKER_CONCURRENCY {
@@ -372,7 +388,12 @@ impl ThumbnailService {
             pending.spawn(async move {
                 let item_id = candidate.item_id.clone();
                 let result = service
-                    .generate_for_source(&candidate, mode, (poster_screenshots, thumb_screenshots))
+                    .generate_for_source(
+                        &candidate,
+                        mode,
+                        (poster_screenshots, thumb_screenshots),
+                        episode_still,
+                    )
                     .await;
                 (item_id, result)
             });
@@ -433,6 +454,7 @@ impl ThumbnailService {
         source: &StoredThumbnailSource,
         mode: ThumbnailScrapingMode,
         screenshots: (bool, bool),
+        episode_still: bool,
     ) -> Result<ThumbnailOutcome, ThumbnailFileError> {
         let (source_path, _target_path, root_path) = resolve_media_paths(source).await?;
         let _image_write_lock = acquire_image_write_lock(&source.item_id).await;
@@ -470,7 +492,14 @@ impl ThumbnailService {
                 mode,
             )
             .await?;
-        let (poster_screenshots, thumb_screenshots) = screenshots;
+        let (poster_screenshots, mut thumb_screenshots) = screenshots;
+        if episode_still
+            && !mode.prefers_screenshots()
+            && indexed_image_availability(&indexed_images, "FANART", &root_path).await?
+                != ImageAvailability::Missing
+        {
+            thumb_screenshots = false;
+        }
         if !poster_screenshots {
             poster_plan.action = ArtworkAction::Keep;
         }
@@ -1409,39 +1438,20 @@ impl From<ThumbnailFileError> for ThumbnailError {
     }
 }
 
-/// Episodes follow the three-way `episodeImagePolicy`: scraper still, local
-/// screenshot, or neither. Other item types keep the shared thumbnail mode.
 /// Per-type permission for generating ffmpeg screenshots. A cell can turn
 /// screenshots off for POSTER or THUMB while keeping scraper artwork.
 pub(crate) fn screenshot_permissions(
     item_type: &str,
     policy: ImageSelectionPolicy,
 ) -> (bool, bool) {
+    let allowed = |kind| {
+        let cell = policy.type_policy_for_item_type(item_type, kind);
+        cell.enabled && cell.max_count > 0 && cell.sources.screenshot
+    };
     (
-        policy
-            .type_policy_for_item_type(item_type, "POSTER")
-            .sources
-            .screenshot,
-        policy
-            .type_policy_for_item_type(item_type, "THUMB")
-            .sources
-            .screenshot,
+        allowed("POSTER"),
+        allowed("THUMB") || policy.use_episode_still_fallback(item_type),
     )
-}
-
-pub(crate) fn effective_thumbnail_mode(
-    item_type: &str,
-    policy: ImageSelectionPolicy,
-    mode: ThumbnailScrapingMode,
-) -> ThumbnailScrapingMode {
-    if item_type != "EPISODE" {
-        return mode;
-    }
-    match policy.episode_image_policy() {
-        EpisodeImagePolicy::ScraperStill => ThumbnailScrapingMode::ScraperFirst,
-        EpisodeImagePolicy::LocalScreenshot => ThumbnailScrapingMode::ScreenshotFirst,
-        EpisodeImagePolicy::None => ThumbnailScrapingMode::None,
-    }
 }
 
 #[cfg(test)]
@@ -1582,6 +1592,16 @@ mod tests {
                 .fetch_one(database.pool())
                 .await?;
 
+        // Explicitly allow both outputs for this pair-generation regression.
+        database
+            .set_server_settings(
+                90,
+                0,
+                r#"{"images":{"thumbnailScrapingMode":"SCRAPER_FIRST"}}"#,
+                false,
+                "NONE",
+            )
+            .await?;
         let tx_before = database.metadata_write_transaction_count();
         database.reset_query_count();
         let report = service.generate_item(&item_id).await?;
@@ -1618,7 +1638,8 @@ mod tests {
 
 #[cfg(test)]
 mod episode_image_mode_tests {
-    use super::{EpisodeImagePolicy, ImageSelectionPolicy, effective_thumbnail_mode};
+    use super::ImageSelectionPolicy;
+    use crate::application::candidates::EpisodeImagePolicy;
     use crate::application::thumbnail_policy::ThumbnailScrapingMode;
 
     fn policy(episode_policy: &str) -> ImageSelectionPolicy {
@@ -1653,10 +1674,41 @@ mod episode_image_mode_tests {
             let policy = policy(raw);
             assert_eq!(policy.episode_image_policy(), expected_policy);
             assert_eq!(
-                effective_thumbnail_mode("EPISODE", policy, ThumbnailScrapingMode::ScraperFirst),
+                policy.thumbnail_scraping_mode_for_item_type("EPISODE"),
                 expected_mode
             );
         }
+    }
+
+    #[test]
+    fn new_libraries_only_screenshot_missing_landscape_artwork() {
+        let policy = ImageSelectionPolicy::from_json(None, None);
+        assert_eq!(
+            super::screenshot_permissions("MOVIE", policy),
+            (false, true)
+        );
+        assert_eq!(
+            super::screenshot_permissions("SEASON", policy),
+            (false, false)
+        );
+        assert_eq!(
+            super::screenshot_permissions("EPISODE", policy),
+            (false, true)
+        );
+        assert_eq!(
+            policy.retry_image_types("EPISODE").collect::<Vec<_>>(),
+            ["FANART"]
+        );
+        let disabled = ImageSelectionPolicy::from_json(
+            Some(
+                r#"{"images":{"poster":false,"levels":{"movie":{"artworks":{"thumbnail":{"enabled":false}}}}}}"#,
+            ),
+            None,
+        );
+        assert_eq!(
+            super::screenshot_permissions("MOVIE", disabled),
+            (false, false)
+        );
     }
 
     #[test]
@@ -1679,7 +1731,7 @@ mod episode_image_mode_tests {
         let policy = policy("NONE");
         for item_type in ["MOVIE", "SERIES", "SEASON"] {
             assert_eq!(
-                effective_thumbnail_mode(item_type, policy, ThumbnailScrapingMode::ScraperFirst),
+                policy.thumbnail_scraping_mode_for_item_type(item_type),
                 ThumbnailScrapingMode::ScraperFirst
             );
         }

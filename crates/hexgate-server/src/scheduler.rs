@@ -1121,7 +1121,12 @@ pub fn spawn_scheduler(state: AppState) -> SchedulerHandle {
         let st = state.clone();
         let rx = combined_cancel_rx.clone();
         let reg = job_registry.clone();
-        tasks.push(tokio::spawn(run_emby_and_maintenance_loop(st, rx, reg)));
+        tasks.push(tokio::spawn(run_emby_and_maintenance_loop(
+            st,
+            rx,
+            reg,
+            MaintenanceScope::Full,
+        )));
     }
 
     // 7. HexPool federated `wss://` reverse tunnel supervisor (config-reactive).
@@ -15124,10 +15129,36 @@ pub(crate) async fn run_segment_backfill_pass(
         .await
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MaintenanceScope {
+    Playback,
+    Full,
+}
+
+/// Run only playback monitoring, segment backfill and stale-session cleanup.
+/// No filesystem watchers, task bridge, cloud jobs, subscriptions or tunnels.
+pub(crate) fn spawn_playback_maintenance(state: AppState) -> SchedulerHandle {
+    let (cancel_tx, rx) = watch::channel(false);
+    let task = tokio::spawn(run_emby_and_maintenance_loop(
+        state.clone(),
+        rx,
+        SchedulerJobRegistry::new(),
+        MaintenanceScope::Playback,
+    ));
+    SchedulerHandle {
+        cancel_tx,
+        tasks: Mutex::new(vec![task]),
+        upload_watcher: Arc::new(Mutex::new(None)),
+        emby_watcher: Arc::new(Mutex::new(None)),
+        arrival_coalescer: build_arrival_coalescer(state),
+    }
+}
+
 async fn run_emby_and_maintenance_loop(
     state: AppState,
     mut cancel_rx: watch::Receiver<bool>,
     registry: SchedulerJobRegistry,
+    scope: MaintenanceScope,
 ) {
     // P2-10(c): Mark EmbyMonitorService running ONLY when `emby_monitor.enabled && emby_configured`
     // (synced dynamically on every tick and reset to `false` on worker exit).
@@ -15243,29 +15274,7 @@ async fn run_emby_and_maintenance_loop(
                     }
                 }
 
-                // 2. Persist auto-disabled 115 cookie accounts to `config.yaml` every 30s (P0 #17)
-                if last_disabled_persist.elapsed() >= Duration::from_secs(30) {
-                    last_disabled_persist = Instant::now();
-                    let persisted = state.persist_disabled_115_accounts().await;
-                    if persisted > 0 {
-                        info!(persisted, "persisted auto-disabled 115 cookie accounts to config.yaml");
-                    }
-                }
-
-                // 3. Sync real 115 guest VIP expiry timestamps shortly after boot (20s) + every 6h
-                let guest_vip_due = match last_guest_vip_sync {
-                    None => boot_at.elapsed() >= Duration::from_secs(20),
-                    Some(prev) => prev.elapsed() >= Duration::from_secs(6 * 3600),
-                };
-                if guest_vip_due {
-                    last_guest_vip_sync = Some(Instant::now());
-                    let synced = state.pool115.sync_guest_vip_statuses().await;
-                    if synced > 0 {
-                        debug!(synced, "synced 115 guest account VIP expiry statuses");
-                    }
-                }
-
-                // 4. MediaSegments Backfill Queue Consumer (every 60s, resolving parent Series ProviderIds)
+                // MediaSegments Backfill Queue Consumer (every 60s, resolving parent Series ProviderIds)
                 if segments_enabled && last_segment_drain.elapsed() >= Duration::from_secs(60) {
                     last_segment_drain = Instant::now();
                     let _guard = registry.begin("segment_backfill");
@@ -15289,16 +15298,44 @@ async fn run_emby_and_maintenance_loop(
                     }
                 }
 
-                // 5. Stale playback session & sticky cache GC (every 60s)
+                // Stale playback session & sticky cache GC (every 60s)
                 if last_session_gc.elapsed() >= Duration::from_secs(60) {
                     last_session_gc = Instant::now();
                     let evicted = state.services.monitor.gc_stale_sessions();
                     if evicted > 0 {
                         debug!(evicted, "gc evicted stale playback sessions");
                     }
-                    let sticky_evicted = state.pool115.clean_expired_sticky();
-                    if sticky_evicted > 0 {
-                        debug!(sticky_evicted, "gc evicted expired sticky routes");
+                    if scope == MaintenanceScope::Full {
+                        let sticky_evicted = state.pool115.clean_expired_sticky();
+                        if sticky_evicted > 0 {
+                            debug!(sticky_evicted, "gc evicted expired sticky routes");
+                        }
+                    }
+                }
+
+                if scope == MaintenanceScope::Playback {
+                    continue;
+                }
+
+                // Persist auto-disabled 115 cookie accounts to `config.yaml` every 30s (P0 #17)
+                if last_disabled_persist.elapsed() >= Duration::from_secs(30) {
+                    last_disabled_persist = Instant::now();
+                    let persisted = state.persist_disabled_115_accounts().await;
+                    if persisted > 0 {
+                        info!(persisted, "persisted auto-disabled 115 cookie accounts to config.yaml");
+                    }
+                }
+
+                // Sync real 115 guest VIP expiry timestamps shortly after boot (20s) + every 6h
+                let guest_vip_due = match last_guest_vip_sync {
+                    None => boot_at.elapsed() >= Duration::from_secs(20),
+                    Some(prev) => prev.elapsed() >= Duration::from_secs(6 * 3600),
+                };
+                if guest_vip_due {
+                    last_guest_vip_sync = Some(Instant::now());
+                    let synced = state.pool115.sync_guest_vip_statuses().await;
+                    if synced > 0 {
+                        debug!(synced, "synced 115 guest account VIP expiry statuses");
                     }
                 }
 
@@ -15501,6 +15538,19 @@ mod tests {
         let t0430 = Utc.with_ymd_and_hms(2026, 6, 15, 4, 30, 3).unwrap();
         assert!(tracker.should_fire("shadow_inc", &sched_30m, &t0430));
         assert!(!tracker.should_fire("shadow_inc", &sched_30m, &t0430));
+    }
+
+    #[tokio::test]
+    async fn playback_maintenance_has_one_worker_and_no_cloud_scheduler() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open_in_memory().await.unwrap();
+        let state = AppState::initialize(dir.path().join("config.yaml"), db)
+            .await
+            .unwrap();
+        let handle = spawn_playback_maintenance(state.clone());
+        assert_eq!(handle.task_count(), 1);
+        assert!(state.scheduler_bridge().is_none());
+        assert!(handle.shutdown_with_timeout(Duration::from_secs(5)).await);
     }
 
     #[tokio::test]

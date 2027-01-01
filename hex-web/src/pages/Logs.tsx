@@ -93,8 +93,6 @@ export default function LogsPage({
     exporting,
     categories,
     levelCounts,
-    debug115Enabled,
-    setDebug115,
     page,
     totalPages,
     total,
@@ -208,7 +206,7 @@ export default function LogsPage({
     void handleCopy(rowKey, text)
   }, [handleCopy])
 
-  const domainChannels = useMemo(() => getLogDomainChannels(embedded), [embedded])
+  const domainChannels = useMemo(() => getLogDomainChannels(embedded).filter(({ id }) => !embedded || ["all", "emby", "system"].includes(id)), [embedded])
 
   const activeChannel = useMemo(
     () => domainChannels.find(c => c.id === channelId) || domainChannels[0],
@@ -259,7 +257,6 @@ export default function LogsPage({
         auditChannel={auditChannel}
         page={page}
         paused={paused}
-        debug115Enabled={debug115Enabled}
         total={total}
         fullscreen={fullscreen}
         levelScope={levelScope}
@@ -421,7 +418,6 @@ export default function LogsPage({
         open={toolsDialogOpen}
         sortOrder={sortOrder}
         density={density}
-        debug115Enabled={debug115Enabled}
         exporting={exporting}
         hostLogExport={hostLogExport}
         onOpenChange={setToolsDialogOpen}
@@ -430,7 +426,6 @@ export default function LogsPage({
           requestAnimationFrame(() => scrollToLiveEdge(next))
         }}
         onChangeDensity={setDensity}
-        onToggleDebug115={next => void setDebug115(next)}
         onExport={fmt => void handleExport(fmt)}
         onRequestClear={() => {
           setToolsDialogOpen(false)

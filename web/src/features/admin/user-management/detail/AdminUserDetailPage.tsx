@@ -14,7 +14,6 @@ import { AdminUserManagementState } from "../AdminUserManagementState";
 import { AdminUserActivityPanel } from "./ActivityPanel";
 import { AdminUserContentRestrictionSection } from "./ContentRestrictionSection";
 import { AdminUserLifecycleActions } from "./LifecycleActions";
-import { AdminUserMediaRequestPolicySection } from "./MediaRequestPolicySection";
 import { AdminUserAccountValiditySection } from "./AccountValiditySection";
 import { AdminUserPasswordPanel } from "./PasswordPanel";
 import { AdminUserPermissionsSection } from "./PermissionsSection";
@@ -133,7 +132,6 @@ export function AdminUserDetailPage() {
   const statusLabel = user.deletedAt != null ? "回收站" : isDisabled ? "已禁用" : "正常";
   const facts = [
     `@${user.usernameNormalized}`,
-    user.email ? `${user.email}${user.emailVerifiedAt ? "（已验证）" : "（未验证）"}` : "未填写邮箱",
     `最近活动 ${formatRelativeTime(user.lastActivityAt)}`,
     user.createdAt ? `加入于 ${formatTimestamp(user.createdAt)}` : null,
   ].filter((fact): fact is string => Boolean(fact));
@@ -249,7 +247,6 @@ export function AdminUserDetailPage() {
               onPresetApplied={() => setPresetRevision((current) => current + 1)}
             />
             <AdminUserPlaybackPolicySection key={`playback-${user.id}`} user={user} resetToken={presetRevision} />
-            <AdminUserMediaRequestPolicySection key={`media-request-${user.id}`} user={user} />
             <AdminUserContentRestrictionSection key={`content-${user.id}`} user={user} />
           </>
         ) : sectionId === "devices" ? (

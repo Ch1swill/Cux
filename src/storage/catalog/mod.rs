@@ -379,18 +379,20 @@ impl From<ThumbnailScraperRetryRow> for StoredThumbnailScraperRetry {
 
 /// Row of the STRM source pages (`list_strm_media_sources_for_library_page`,
 /// `find_strm_media_source_for_library` and the incremental-scan twin): one STRM source with the
-/// probe and screenshot flags the API reports. The three flags stay 0/1 integers here and become
+/// probe and screenshot flags the API reports. These flags stay 0/1 integers here and become
 /// `bool` in [`StoredStrmMediaSource`], exactly as the previous `row.get::<i64, _>() != 0` did.
 #[derive(Debug, sqlx::FromRow)]
 struct StrmMediaSourceRow {
     source_id: String,
     item_id: String,
+    item_type: String,
     poster_fallback_required: i64,
     has_media_info: i64,
     external_url: Option<String>,
     root_path: String,
     relative_path: String,
     thumbnail_path: Option<String>,
+    has_strm_poster: i64,
     has_strm_thumbnail: i64,
 }
 
@@ -399,12 +401,14 @@ impl From<StrmMediaSourceRow> for StoredStrmMediaSource {
         Self {
             source_id: row.source_id,
             item_id: row.item_id,
+            item_type: row.item_type,
             poster_fallback_required: row.poster_fallback_required != 0,
             has_media_info: row.has_media_info != 0,
             external_url: row.external_url,
             root_path: row.root_path,
             relative_path: row.relative_path,
             thumbnail_path: row.thumbnail_path,
+            has_strm_poster: row.has_strm_poster != 0,
             has_strm_thumbnail: row.has_strm_thumbnail != 0,
         }
     }

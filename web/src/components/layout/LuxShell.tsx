@@ -1,3 +1,4 @@
+import { browserTitle, displayServerName } from "../../lib/brand";
 import {
   ArrowLeft,
   Blocks,
@@ -15,7 +16,6 @@ import {
   Library,
   Moon,
   PanelLeft,
-  Rss,
   Search,
   Settings2,
   Sun,
@@ -56,7 +56,6 @@ import { LuxLogo } from "../LuxLogo";
 import { LuxIconButton } from "../ui";
 import { ShellContext } from "./shell-context";
 
-const DEFAULT_BROWSER_TITLE = "Lux Server - Lux";
 const SIDEBAR_LIBRARIES_EXPANDED_KEY_PREFIX = "lux.sidebar.libraries-expanded.v1";
 
 const shellRouteLoaders: Record<string, () => Promise<unknown>> = {
@@ -94,9 +93,7 @@ export function LuxShell({ user, serverName }: LuxShellProps) {
   const [theme, setTheme] = useState<LuxTheme>(() => readAccountSettings(user.id).theme);
 
   const isAdminRoute = adminEntryPath(location.pathname) !== null;
-  const isMobileDiscoverRoute =
-    location.pathname === "/admin/discover" || location.pathname.startsWith("/admin/discover/");
-  const isMobileAdminShellRoute = isAdminRoute && !isMobileDiscoverRoute;
+  const isMobileAdminShellRoute = isAdminRoute;
   const isAccountRoute = location.pathname === "/account" || location.pathname.startsWith("/account/");
   const isMediaDetail = location.pathname.startsWith("/items/")
     || location.pathname.startsWith("/collections/")
@@ -323,8 +320,7 @@ export function LuxShell({ user, serverName }: LuxShellProps) {
     if (typeof document === "undefined") return;
     if (isDetail) return;
 
-    const name = serverName?.trim();
-    const serverTitle = name ? `${name} - Lux` : DEFAULT_BROWSER_TITLE;
+    const serverTitle = browserTitle(serverName);
     document.title = serverTitle;
     return () => {
       document.title = serverTitle;
@@ -420,7 +416,7 @@ export function LuxShell({ user, serverName }: LuxShellProps) {
     navigate("/");
   };
 
-  const displayName = user.displayName || user.usernameNormalized || "Lux";
+  const displayName = user.displayName || user.usernameNormalized || "Cux";
   const initialLetter = displayName.slice(0, 1).toUpperCase();
   const isRealtimeConnected = realtimeConnectionState === "connected";
 
@@ -430,7 +426,6 @@ export function LuxShell({ user, serverName }: LuxShellProps) {
     isDiscover ? "is-discover-route" : "",
     isImmersiveRoute ? "is-immersive-route" : "",
     isAdminRoute ? "is-admin-route" : "",
-    isMobileDiscoverRoute ? "is-mobile-discover-route" : "",
     isAccountRoute ? "is-account-route" : "",
     sidebarCollapsed ? "is-sidebar-collapsed" : "",
   ].filter(Boolean).join(" ");
@@ -447,11 +442,11 @@ export function LuxShell({ user, serverName }: LuxShellProps) {
           inert={sidebarCollapsed || undefined}
         >
           <div className="lux-sidebar-brand">
-            <NavLink className="lux-brand" to="/" aria-label="Lux 首页">
+            <NavLink className="lux-brand" to="/" aria-label="Cux 首页">
               <LuxLogo className="lux-brand-logo" />
-              <span className="lux-brand-name">Lux</span>
+              <span className="lux-brand-name">Cux</span>
             </NavLink>
-            {serverName?.trim() ? (
+            {serverName?.trim() && displayServerName(serverName) !== "Cux Server" ? (
               <span className="lux-brand-badge" title={serverName.trim()}>{serverName.trim()}</span>
             ) : null}
           </div>
@@ -463,7 +458,7 @@ export function LuxShell({ user, serverName }: LuxShellProps) {
               type="search"
               value={sidebarQuery}
               onChange={(event) => setSidebarQuery(event.target.value)}
-              placeholder="搜索影片、剧集、演职员"
+              placeholder="搜索媒体"
               aria-label="全局搜索"
               onPointerEnter={() => preload("/search")}
               onFocus={() => preload("/search")}
@@ -478,7 +473,7 @@ export function LuxShell({ user, serverName }: LuxShellProps) {
                 <X size={12} aria-hidden="true" />
               </button>
             ) : (
-              <kbd className="lux-sidebar-search-kbd" aria-hidden="true">⌘K</kbd>
+              <kbd className="lux-sidebar-search-kbd" aria-hidden="true">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
             )}
           </form>
 
@@ -567,10 +562,6 @@ export function LuxShell({ user, serverName }: LuxShellProps) {
                     <Blocks size={16} strokeWidth={1.85} aria-hidden="true" />
                     <span>插件</span>
                   </NavLink>
-                  <NavLink className={navClass} to="/admin/discover" onPointerEnter={() => preload("/admin/discover")} onFocus={() => preload("/admin/discover")}>
-                    <Rss size={16} strokeWidth={1.85} aria-hidden="true" />
-                    <span>资源订阅</span>
-                  </NavLink>
                 </>
               ) : null}
 
@@ -651,9 +642,9 @@ export function LuxShell({ user, serverName }: LuxShellProps) {
                   <span>返回媒体库</span>
                 </NavLink>
               ) : (
-                <NavLink className="lux-brand" to="/" aria-label="Lux 首页">
+                <NavLink className="lux-brand" to="/" aria-label="Cux 首页">
                   <LuxLogo className="lux-brand-logo" />
-                  <span className="lux-brand-name">Lux</span>
+                  <span className="lux-brand-name">Cux</span>
                 </NavLink>
               )}
             </div>
@@ -698,67 +689,23 @@ export function LuxShell({ user, serverName }: LuxShellProps) {
                 <Home size={19} strokeWidth={1.9} aria-hidden="true" />
                 <span>首页</span>
               </NavLink>
-              {user.canManageServer ? (
-                <>
-                  <NavLink
-                    className={mobileTabClass}
-                    to="/discover"
-                    onPointerEnter={() => preload("/discover")}
-                    onFocus={() => preload("/discover")}
-                  >
-                    <Compass size={19} strokeWidth={1.9} aria-hidden="true" />
-                    <span>发现</span>
-                  </NavLink>
-                  <NavLink
-                    className={mobileTabClass}
-                    to="/admin/discover"
-                    onPointerEnter={() => preload("/admin/discover")}
-                    onFocus={() => preload("/admin/discover")}
-                  >
-                    <Rss size={19} strokeWidth={1.9} aria-hidden="true" />
-                    <span>订阅</span>
-                  </NavLink>
-                  <NavLink
-                    className={() => (isMobileAdminShellRoute ? "lux-mobile-tab is-active" : "lux-mobile-tab")}
-                    to="/admin"
-                    onPointerEnter={() => preload("/admin")}
-                    onFocus={() => preload("/admin")}
-                  >
-                    <Settings2 size={19} strokeWidth={1.9} aria-hidden="true" />
-                    <span>设置</span>
-                  </NavLink>
-                </>
-              ) : (
-                <>
-                  <NavLink
-                    className={mobileTabClass}
-                    to="/libraries"
-                    onPointerEnter={() => preload("/libraries")}
-                    onFocus={() => preload("/libraries")}
-                  >
-                    <Library size={19} strokeWidth={1.9} aria-hidden="true" />
-                    <span>媒体库</span>
-                  </NavLink>
-                  <NavLink
-                    className={mobileTabClass}
-                    to="/favorites"
-                    onPointerEnter={() => preload("/favorites")}
-                    onFocus={() => preload("/favorites")}
-                  >
-                    <Heart size={19} strokeWidth={1.9} aria-hidden="true" />
-                    <span>收藏</span>
-                  </NavLink>
-                  <NavLink
-                    className={() => (isAccountRoute ? "lux-mobile-tab is-active" : "lux-mobile-tab")}
-                    to={`/account/${encodeURIComponent(user.id)}`}
-                    onPointerEnter={() => preload("/account")}
-                    onFocus={() => preload("/account")}
-                  >
-                    <Settings2 size={19} strokeWidth={1.9} aria-hidden="true" />
-                    <span>设置</span>
-                  </NavLink>
-                </>
-              )}
+              <NavLink className={mobileTabClass} to="/libraries" onPointerEnter={() => preload("/libraries")} onFocus={() => preload("/libraries")}>
+                <Library size={19} strokeWidth={1.9} aria-hidden="true" />
+                <span>媒体库</span>
+              </NavLink>
+              <NavLink className={mobileTabClass} to="/favorites" onPointerEnter={() => preload("/favorites")} onFocus={() => preload("/favorites")}>
+                <Heart size={19} strokeWidth={1.9} aria-hidden="true" />
+                <span>收藏</span>
+              </NavLink>
+              <NavLink
+                className={() => ((user.canManageServer ? isAdminRoute : isAccountRoute) ? "lux-mobile-tab is-active" : "lux-mobile-tab")}
+                to={user.canManageServer ? "/admin" : `/account/${encodeURIComponent(user.id)}`}
+                onPointerEnter={() => preload(user.canManageServer ? "/admin" : "/account")}
+                onFocus={() => preload(user.canManageServer ? "/admin" : "/account")}
+              >
+                <Settings2 size={19} strokeWidth={1.9} aria-hidden="true" />
+                <span>设置</span>
+              </NavLink>
             </div>
             <NavLink
               className={mobileSearchOrbClass}
@@ -805,7 +752,6 @@ function isAdminConsoleRoute(pathname: string): boolean {
   if (!normalized.startsWith("/admin/")) return false;
   return !(
     normalized === "/admin/libraries" || normalized.startsWith("/admin/libraries/")
-    || normalized === "/admin/discover" || normalized.startsWith("/admin/discover/")
     || normalized === "/admin/plugins" || normalized.startsWith("/admin/plugins/")
   );
 }

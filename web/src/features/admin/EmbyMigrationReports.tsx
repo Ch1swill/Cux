@@ -59,18 +59,18 @@ function ReportContent({ tab, data, page, onPageChange }: { tab: ReportTab; data
 function ReportRow({ tab, entry }: { tab: ReportTab; entry: ReportEntry }) {
   if (tab === "users") {
     const user = entry as AdminEmbyMigrationUserLink;
-    return <div className="lux-emby-report-row"><div><strong>{user.embyUsername}</strong><small>Emby ID：{user.embyUserId}</small></div><ReportStatus status={user.status} /><span>{user.luxUserId ? `Lux 用户：${user.luxUserId}` : user.error ?? "未关联"}</span></div>;
+    return <div className="lux-emby-report-row"><div><strong>{user.embyUsername}</strong><small>Emby ID：{user.embyUserId}</small></div><ReportStatus status={user.status} /><span>{user.luxUserId ? `Cux 用户：${user.luxUserId}` : user.error ?? "未关联"}</span></div>;
   }
   if (tab === "matches") {
     const match = entry as AdminEmbyMigrationMatch;
-    return <div className="lux-emby-report-row"><div><strong>{match.detail.title ? String(match.detail.title) : match.embyItemId}</strong><small>{match.embyItemType} · {match.matchMethod}{match.confidence == null ? "" : ` · ${match.confidence}%`}</small></div><ReportStatus status={match.status} /><span>{match.luxItemId ? `Lux 媒体：${luxMediaLabel(match.detail, match.luxItemId)}` : safeDetail(match.detail)}</span></div>;
+    return <div className="lux-emby-report-row"><div><strong>{match.detail.title ? String(match.detail.title) : match.embyItemId}</strong><small>{match.embyItemType} · {match.matchMethod}{match.confidence == null ? "" : ` · ${match.confidence}%`}</small></div><ReportStatus status={match.status} /><span>{match.luxItemId ? `Cux 媒体：${luxMediaLabel(match.detail, match.luxItemId)}` : safeDetail(match.detail)}</span></div>;
   }
   if (tab === "imports") {
     const imported = entry as AdminEmbyMigrationImport;
     return <div className="lux-emby-report-row"><div><strong>{imported.embyItemId}</strong><small>Emby 用户：{imported.embyUserId}</small></div><ReportStatus status={imported.status} /><span>{importDetailLabel(imported)}</span></div>;
   }
   const favorite = entry as AdminEmbyMigrationPersonFavorite;
-  return <div className="lux-emby-report-row"><div><strong>{favorite.embyPersonName}</strong><small>Emby 用户：{favorite.embyUserId} · Person ID：{favorite.embyPersonId}</small></div><ReportStatus status={favorite.status} /><span>{favorite.luxPersonId ? `Lux 人物：${favorite.luxPersonId}` : `${favorite.matchMethod}${favorite.confidence == null ? "" : ` · ${favorite.confidence}%`} · ${favorite.error ?? "未匹配"}`}</span></div>;
+  return <div className="lux-emby-report-row"><div><strong>{favorite.embyPersonName}</strong><small>Emby 用户：{favorite.embyUserId} · Person ID：{favorite.embyPersonId}</small></div><ReportStatus status={favorite.status} /><span>{favorite.luxPersonId ? `Cux 人物：${favorite.luxPersonId}` : `${favorite.matchMethod}${favorite.confidence == null ? "" : ` · ${favorite.confidence}%`} · ${favorite.error ?? "未匹配"}`}</span></div>;
 }
 
 function reportEntries(data: MigrationReportData, tab: ReportTab): ReportEntry[] {
@@ -110,9 +110,9 @@ export function statusLabel(status: string) {
 }
 function importDetailLabel(imported: AdminEmbyMigrationImport) {
   if (imported.error) return imported.error;
-  if (imported.status === "IMPORTED") return "状态已写入 Lux";
-  if (imported.status === "DRY_RUN") return "仅预览，未写入 Lux";
-  if (imported.status === "SKIPPED") return "已跳过，未修改 Lux";
+  if (imported.status === "IMPORTED") return "状态已写入 Cux";
+  if (imported.status === "DRY_RUN") return "仅预览，未写入 Cux";
+  if (imported.status === "SKIPPED") return "已跳过，未修改 Cux";
   if (imported.status === "FAILED") return "导入失败";
   return statusLabel(imported.status);
 }

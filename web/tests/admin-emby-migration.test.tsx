@@ -108,7 +108,7 @@ describe("EmbyMigrationPluginConfig", () => {
     const plugin: AdminPlugin = {
       id: "org.lux.emby-migration",
       name: "Emby 迁移助手",
-      description: "仅支持 Emby 到 Lux。",
+      description: "仅支持 Emby 到 Cux。",
       category: "MIGRATION",
       version: "1.0.0",
       runtime: "process",
@@ -184,11 +184,11 @@ describe("EmbyMigrationPluginConfig", () => {
     });
     await act(async () => {
       await vi.waitFor(() => expect(adminLibraries).toHaveBeenCalledWith());
-      await vi.waitFor(() => expect(container.querySelector('input[aria-label="选择目标 Lux 媒体库 电影库"]')).not.toBeNull());
+      await vi.waitFor(() => expect(container.querySelector('input[aria-label="选择目标 Cux 媒体库 电影库"]')).not.toBeNull());
     });
     expect(container.querySelector<HTMLButtonElement>('button[aria-label="下一步：确认迁移"]')?.disabled).toBe(true);
     act(() => {
-      container.querySelector<HTMLInputElement>('input[aria-label="选择目标 Lux 媒体库 电影库"]')?.click();
+      container.querySelector<HTMLInputElement>('input[aria-label="选择目标 Cux 媒体库 电影库"]')?.click();
     });
     expect(container.querySelector<HTMLButtonElement>('button[aria-label="下一步：确认迁移"]')?.disabled).toBe(false);
 
@@ -239,11 +239,11 @@ describe("EmbyMigrationPluginConfig", () => {
       button?.click();
     });
     await act(async () => {
-      await vi.waitFor(() => expect(container.textContent).toContain("Lux 媒体：西游记 · 第 2 季 · 第 10 集 · 第十集"));
+      await vi.waitFor(() => expect(container.textContent).toContain("Cux 媒体：西游记 · 第 2 季 · 第 10 集 · 第十集"));
     });
-    expect(container.textContent).toContain("Lux 媒体：西游记 · 第 2 季 · 第 10 集 · 第十集");
-    expect(container.textContent).toContain("Lux 媒体：星际穿越");
-    expect(container.textContent).not.toContain("Lux 媒体：lux-episode-1");
+    expect(container.textContent).toContain("Cux 媒体：西游记 · 第 2 季 · 第 10 集 · 第十集");
+    expect(container.textContent).toContain("Cux 媒体：星际穿越");
+    expect(container.textContent).not.toContain("Cux 媒体：lux-episode-1");
     act(() => {
       const button = Array.from(container.querySelectorAll("button")).find((candidate) => candidate.textContent?.includes("人物收藏"));
       button?.click();
@@ -340,7 +340,7 @@ describe("EmbyMigrationPluginConfig", () => {
     const plugin: AdminPlugin = {
       id: "org.lux.emby-migration",
       name: "Emby 迁移助手",
-      description: "仅支持 Emby 到 Lux。",
+      description: "仅支持 Emby 到 Cux。",
       category: "MIGRATION",
       version: "1.0.0",
       runtime: "process",
@@ -415,10 +415,10 @@ describe("EmbyMigrationPluginConfig", () => {
       importsTab?.click();
     });
     await act(async () => {
-      await vi.waitFor(() => expect(container.textContent).toContain("仅预览，未写入 Lux"));
+      await vi.waitFor(() => expect(container.textContent).toContain("仅预览，未写入 Cux"));
     });
-    expect(container.textContent).toContain("已跳过，未修改 Lux");
-    expect(container.textContent).not.toContain("状态已写入 Lux");
+    expect(container.textContent).toContain("已跳过，未修改 Cux");
+    expect(container.textContent).not.toContain("状态已写入 Cux");
 
     currentJob = { ...currentJob, status: "COMPLETED", processedCount: 2 };
     queryClient.setQueryData(["admin", "emby-migration", "job-2"], { job: currentJob });
@@ -440,7 +440,7 @@ describe("EmbyMigrationPluginConfig", () => {
     const plugin: AdminPlugin = {
       id: "org.lux.emby-migration",
       name: "Emby 迁移助手",
-      description: "仅支持 Emby 到 Lux。",
+      description: "仅支持 Emby 到 Cux。",
       category: "MIGRATION",
       version: "1.0.0",
       runtime: "process",
@@ -537,7 +537,7 @@ describe("EmbyMigrationPluginConfig", () => {
     const plugin: AdminPlugin = {
       id: "org.lux.emby-migration",
       name: "Emby 迁移助手",
-      description: "仅支持 Emby 到 Lux。",
+      description: "仅支持 Emby 到 Cux。",
       category: "MIGRATION",
       version: "1.0.0",
       runtime: "process",

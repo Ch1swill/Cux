@@ -249,7 +249,7 @@ const LogTimelineList = memo(function LogTimelineList({
             description={
               hasActiveFilters
                 ? "可以切换频道、放宽搜索天数，或点击「重置」查看全部动态"
-                : "系统开始运行后，媒体整理、STRM、播放与订阅事件将按时间线实时呈现"
+                : "系统开始运行后，系统与播放事件将按时间线实时呈现"
             }
           />
         ) : (

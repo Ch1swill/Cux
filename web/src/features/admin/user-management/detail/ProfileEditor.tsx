@@ -10,16 +10,14 @@ import { DetailDisclosure } from "../../users/DetailDisclosure";
 export function AdminUserProfileEditor({ user }: { user: AdminUser }) {
   const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState(user.displayName ?? "");
-  const [email, setEmail] = useState(user.email ?? "");
   const [notice, setNotice] = useState("");
   const [avatarNotice, setAvatarNotice] = useState("");
   const [avatarVersion, setAvatarVersion] = useState(() => String(Date.now()));
   const [avatarFailed, setAvatarFailed] = useState(false);
   const update = useMutation({
-    mutationFn: () => api.updateAdminUserProfile(user.id, { displayName, email }),
+    mutationFn: () => api.updateAdminUserProfile(user.id, { displayName }),
     onSuccess: ({ user: updated }) => {
       setDisplayName(updated.displayName ?? "");
-      setEmail(updated.email ?? "");
       setNotice("账户资料已保存。");
       queryClient.setQueryData<{ user: AdminUser }>(queryKeys.adminUser(user.id), (current) =>
         current?.user ? { user: { ...current.user, ...updated } } : { user: updated },
@@ -39,8 +37,7 @@ export function AdminUserProfileEditor({ user }: { user: AdminUser }) {
   });
   useEffect(() => {
     setDisplayName(user.displayName ?? "");
-    setEmail(user.email ?? "");
-  }, [user.displayName, user.email, user.id]);
+  }, [user.displayName, user.id]);
 
   useEffect(() => {
     setNotice("");
@@ -48,10 +45,7 @@ export function AdminUserProfileEditor({ user }: { user: AdminUser }) {
     setAvatarFailed(false);
   }, [user.id]);
 
-  const emailStatus = user.email
-    ? user.emailVerifiedAt ? "已验证" : "未验证"
-    : "未填写";
-  const hasChanges = displayName !== (user.displayName ?? "") || email !== (user.email ?? "");
+  const hasChanges = displayName !== (user.displayName ?? "");
   const readOnly = user.deletedAt != null;
   const statusLabel = user.deletedAt != null ? "回收站" : user.isDisabled ? "已禁用" : "正常";
 
@@ -73,7 +67,6 @@ export function AdminUserProfileEditor({ user }: { user: AdminUser }) {
         </span>
         <dl className="lux-admin-user-profile-facts">
           <div><dt>显示名称</dt><dd>{user.displayName?.trim() || "未设置"}</dd></div>
-          <div><dt>邮箱</dt><dd>{user.email || "未填写"}<small>{emailStatus}</small></dd></div>
           <div><dt>用户名</dt><dd>@{user.usernameNormalized}</dd></div>
         </dl>
       </div>
@@ -84,7 +77,7 @@ export function AdminUserProfileEditor({ user }: { user: AdminUser }) {
           id={`user-profile-${user.id}`}
           openLabel="编辑资料"
           closeLabel="收起编辑"
-          hint="需要修改头像、显示名称或邮箱时再展开。"
+          hint="需要修改头像或显示名称时再展开。"
         >
           <form className="lux-admin-form lux-admin-user-profile-form" onSubmit={submit}>
             <div className="lux-admin-user-avatar-actions">
@@ -112,11 +105,6 @@ export function AdminUserProfileEditor({ user }: { user: AdminUser }) {
               显示名称
               <LuxTextField value={displayName} onChange={(event) => { setDisplayName(event.target.value); setNotice(""); }} maxLength={128} />
             </label>
-            <label>
-              邮箱
-              <LuxTextField type="email" value={email} onChange={(event) => { setEmail(event.target.value); setNotice(""); }} autoComplete="email" />
-            </label>
-            <p className="lux-admin-muted">{`邮箱状态：${emailStatus}。管理员修改邮箱会清除验证状态；用户可在账户设置保存当前邮箱以发送验证邮件。`}</p>
             <div className="lux-admin-user-profile-actions">
               <LuxButton tone="primary" type="submit" disabled={!hasChanges || update.isPending}>
                 {update.isPending ? "保存中…" : "保存资料"}

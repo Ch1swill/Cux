@@ -1,9 +1,8 @@
-import { HardDrive, Image, Languages, RefreshCw, Save, Settings2, Sparkles } from "lucide-react";
+import { HardDrive, Image, Languages, RefreshCw, Save, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
-import { LuxRadio, LuxSelect, LuxSelectField, LuxTextField } from "../../../components/ui";
+import { LuxSelect, LuxTextField } from "../../../components/ui";
 import type { AdminPlugin, MediaImageVariantCacheSettings, MediaStrategySettings, MetadataRefreshMode } from "../../../lib/api/types";
-import { ImageLevelPolicyEditor } from "../ImageLevelPolicyEditor";
-import { flatCountOptions } from "../image-policy-presets";
+import { ArtworkSettings, artworkEstimate } from "./ArtworkSettings";
 import { ScraperSelect } from "./ScraperListEditor";
 
 export function GlobalStrategyPanel({
@@ -129,23 +128,8 @@ export function GlobalStrategyPanel({
         </section>
 
         <section className="lux-library-strategy-card lux-library-strategy-card-wide">
-          <div className="lux-library-strategy-card-heading"><div><h3>图像抓取</h3></div><Image size={19} aria-hidden="true" /></div>
-          <div className="lux-library-strategy-toggle-grid">
-            <StrategyToggle label="背景图" description="详情页背景与剧照栏（FANART/backdrop）" checked={strategy.images.backdrop !== false} onChange={(checked) => updateImages("backdrop", checked)} />
-            <StrategyToggle label="艺术图 Art" description="Emby Art 类型；Web 不展示，仅部分客户端使用" checked={strategy.images.artwork} onChange={(checked) => updateImages("artwork", checked)} />
-            <StrategyToggle label="横幅图" description="宽屏入口和合集" checked={strategy.images.banner} onChange={(checked) => updateImages("banner", checked)} />
-            <StrategyToggle label="徽标" description="透明标题标识" checked={strategy.images.logo} onChange={(checked) => updateImages("logo", checked)} />
-            <StrategyToggle label="光盘封面" description="光盘样式封面图" checked={strategy.images.disc} onChange={(checked) => updateImages("disc", checked)} />
-            <StrategyToggle label="壁纸" description="全屏背景和详情页" checked={strategy.images.wallpaper} onChange={(checked) => updateImages("wallpaper", checked)} />
-          </div>
-          <ThumbnailScrapingModeControl
-            value={strategy.images.thumbnailScrapingMode ?? "SCRAPER_FIRST"}
-            onChange={(thumbnailScrapingMode) => updateImages("thumbnailScrapingMode", thumbnailScrapingMode)}
-          />
-          <div className="lux-library-strategy-form-grid lux-library-strategy-image-limits">
-            <label>每项最大背景图数量<LuxSelectField aria-label="每项最大背景图数量" value={String(strategy.images.maxBackdropCount)} onChange={(event) => updateImages("maxBackdropCount", Number(event.target.value))}>{flatCountOptions(strategy.images.maxBackdropCount).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</LuxSelectField><small>0 张表示不下载背景图</small></label>
-          </div>
-          <div className="lux-setting-divider" />
+          <div className="lux-library-strategy-card-heading"><div><h3>图片刮削设置</h3></div><Image size={19} aria-hidden="true" /></div>
+          <ArtworkSettings images={strategy.images} onChange={images => onChange({ ...strategy, images })}>
           <div className="lux-library-strategy-image-variants">
             <StrategyToggle
               label="按显示尺寸提供图片（实验性）"
@@ -225,16 +209,7 @@ export function GlobalStrategyPanel({
               /><small>1 – 4，默认 2</small></label>
             </div>
           </div>
-        </section>
-
-        <section className="lux-library-strategy-card lux-library-strategy-card-wide">
-          <div className="lux-library-strategy-card-heading"><div><h3>分层图片策略</h3><small>电影 / 剧集 / 季度 / 单集</small></div><Settings2 size={19} aria-hidden="true" /></div>
-          <ImageLevelPolicyEditor
-            images={strategy.images}
-            inheritLabel="默认"
-            emptySummary="全部默认"
-            onChange={(images) => onChange({ ...strategy, images })}
-          />
+          </ArtworkSettings>
         </section>
 
         <section className="lux-library-strategy-card">
@@ -266,7 +241,7 @@ export function GlobalStrategyPanel({
 
         <section className="lux-library-strategy-card">
           <div className="lux-library-strategy-card-heading"><div><h3>存储预估</h3></div><HardDrive size={19} aria-hidden="true" /></div>
-          <div className="lux-library-strategy-estimate"><strong>{estimate.storage}</strong><span>每 10,000 个条目</span><small>约 {estimate.imagesPerItem} 张图片 / 条目，实际大小取决于来源和格式。</small></div>
+          <div className="lux-library-strategy-estimate"><strong>{estimate.storage}</strong><span>每 10,000 个条目</span><small>按每项最多 {estimate.imagesPerItem} 张估算，实际大小取决于来源和格式。</small></div>
           <label className="lux-library-strategy-scope">应用范围<LuxSelect value={strategy.applyScope} options={[{ value: "NEW_CONTENT", label: "仅新内容" }, { value: "SELECTED_CONTENT", label: "刷新选中内容" }, { value: "ALL_CONTENT", label: "后台刷新全部内容" }]} onChange={(applyScope) => onChange({ ...strategy, applyScope })} aria-label="策略应用范围" /><small>{scopeDescription(strategy.applyScope)}</small></label>
         </section>
       </div>
@@ -286,35 +261,13 @@ export function StrategyToggle({ label, description, checked, onChange }: { labe
   return <label className="lux-library-strategy-toggle"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span><strong>{label}</strong>{description ? <small>{description}</small> : null}</span><i aria-hidden="true" /></label>;
 }
 
-type ThumbnailScrapingMode = "NONE" | "SCREENSHOT_FIRST" | "SCRAPER_FIRST";
-
-const thumbnailScrapingModes: Array<[ThumbnailScrapingMode, string, string]> = [
-  ["NONE", "不刮削", "不下载或生成海报、缩略图"],
-  ["SCREENSHOT_FIRST", "截图优先", "有截图时优先使用截图"],
-  ["SCRAPER_FIRST", "刮削器优先", "刮削器图片优先，截图补缺"],
-];
-
-export function ThumbnailScrapingModeControl({ value, onChange }: { value: string; onChange: (value: ThumbnailScrapingMode) => void }) {
-  const selected = thumbnailScrapingModes.some(([mode]) => mode === value) ? value as ThumbnailScrapingMode : "SCRAPER_FIRST";
-  return <div className="lux-thumbnail-scraping-mode-field">
-    <div><strong>缩略图刮削方式</strong><small>同时控制 POSTER 和 THUMB；本地手工图片不受影响。</small></div>
-    <div className="lux-thumbnail-scraping-mode" role="radiogroup" aria-label="缩略图刮削方式">
-      {thumbnailScrapingModes.map(([mode, label, description]) => <LuxRadio key={mode} className={selected === mode ? "is-selected" : ""} title={description} name="thumbnail-scraping-mode" value={mode} checked={selected === mode} onChange={() => onChange(mode)} label={label} />)}
-    </div>
-  </div>;
-}
-
 export function StrategySelect({ label, value, options, onChange }: { label: string; value: string; options: Array<[string, string]>; onChange: (value: string) => void }) {
   return <label className="lux-library-strategy-select">{label}<LuxSelect value={value} options={options.map(([optionValue, optionLabel]) => ({ value: optionValue, label: optionLabel }))} onChange={onChange} aria-label={label} /></label>;
 }
 
 function estimateStrategyStorage(strategy: MediaStrategySettings) {
-  const thumbnailsEnabled = (strategy.images.thumbnailScrapingMode ?? "SCRAPER_FIRST") !== "NONE";
-  const enabledTypes = [strategy.images.poster && thumbnailsEnabled, strategy.images.backdrop !== false, strategy.images.artwork, strategy.images.banner, strategy.images.logo, strategy.images.thumbnail && thumbnailsEnabled, strategy.images.disc, strategy.images.wallpaper].filter(Boolean).length;
-  const extraBackdrops = strategy.images.backdrop !== false ? Math.max(0, Math.min(4, strategy.images.maxBackdropCount) - 1) : 0;
-  const levelOverrides = Object.values(strategy.images.levels ?? {}).reduce((total, level) => total + Object.keys(level?.artworks ?? {}).length, 0);
-  const imagesPerItem = enabledTypes + extraBackdrops + (levelOverrides > 0 ? 0.5 : 0);
-  return { imagesPerItem, storage: `${Math.max(0.1, imagesPerItem * 1.8).toFixed(1)} GB` };
+  const imagesPerItem = artworkEstimate(strategy.images);
+  return { imagesPerItem, storage: (imagesPerItem * 1.8).toFixed(1) + " GB" };
 }
 
 function scopeDescription(scope: string) {

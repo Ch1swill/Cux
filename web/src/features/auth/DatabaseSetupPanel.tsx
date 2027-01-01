@@ -3,7 +3,6 @@ import { useRef, useState } from "react";
 import { api } from "../../lib/api/client";
 import { queryKeys } from "../../lib/api/query-keys";
 import type { DatabaseSetupInput, SetupDatabaseBackend } from "../../lib/api/types";
-import { LuxLogo } from "../../components/LuxLogo";
 import { LuxSelect } from "../../components/ui";
 import { LuxButton, LuxRadio, LuxTextField } from "../../components/ui";
 
@@ -140,13 +139,12 @@ export function DatabaseSetupPanel({ onSelected }: DatabaseSetupPanelProps) {
 
   return (
     <section className="lux-auth-card lux-setup-card">
-      <div className="lux-auth-brand"><LuxLogo className="lux-brand-logo" /><strong>Lux</strong></div>
       <h1>选择数据库</h1>
-      <p>选择 Lux 保存用户、媒体索引、播放进度和后台任务的位置。安装后不能直接切换数据库。</p>
+      <p>用于保存账号、媒体索引和观看记录。初始化后无法直接切换。</p>
       <fieldset className="lux-setup-database-options">
         <legend>数据库后端</legend>
-        <LuxRadio name="database-backend" checked={backend === "SQLITE"} disabled={busy} onChange={() => switchBackend("SQLITE")} label="内置 SQLite" description="适合单个 NAS 实例，无需额外服务。" />
-        <LuxRadio name="database-backend" checked={backend === "POSTGRESQL"} disabled={busy} onChange={() => switchBackend("POSTGRESQL")} label="外部 PostgreSQL" description="需要提前准备可访问的 PostgreSQL 数据库。" />
+        <LuxRadio name="database-backend" checked={backend === "SQLITE"} disabled={busy} onChange={() => switchBackend("SQLITE")} label="内置 SQLite" description="适合家庭使用，无需额外配置。" />
+        <LuxRadio name="database-backend" checked={backend === "POSTGRESQL"} disabled={busy} onChange={() => switchBackend("POSTGRESQL")} label="外部 PostgreSQL" description="连接已有的 PostgreSQL 服务。" />
       </fieldset>
       {backend === "POSTGRESQL" ? <div className="lux-setup-optional lux-setup-postgres-fields">
         <label htmlFor="setup-pg-host">主机<LuxTextField id="setup-pg-host" value={postgres.host} disabled={busy} onChange={(event) => updatePostgres("host", event.target.value)} required /></label>

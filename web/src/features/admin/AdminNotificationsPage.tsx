@@ -22,7 +22,6 @@ import {
   providerNeedsTargetUrl,
   providerSecretField,
   toggleEvent,
-  WECOM_APP_PROVIDER_ID,
   type DestinationStatusFilter,
   type NotificationForm,
 } from "./notifications/helpers";
@@ -128,9 +127,6 @@ export function AdminNotificationsPage() {
       setCreateOpen(false);
       setForm({ ...EMPTY_FORM, providerPluginId: selectedProvider?.id ?? "", providerConfig: selectedProvider ? defaultProviderConfig(selectedProvider) : {} });
       if (!createSecretField && result.secret) setSecretNotice(result.secret);
-      if (result.destination.providerPluginId === WECOM_APP_PROVIDER_ID) {
-        setSaveNotice(`已创建“${result.destination.name}”，点击「编辑」可开启企业微信双向回调并一键同步自定义菜单。`);
-      }
       void invalidateNotificationQueries(queryClient);
     },
   });
@@ -212,7 +208,7 @@ export function AdminNotificationsPage() {
       <header className="lux-admin-page-heading lux-notifications-heading">
         <div>
           <h1>通知</h1>
-          <p>统一管理媒体、播放、云盘、订阅与风控通知通道及投递记录。</p>
+          <p>管理媒体与播放通知，查看投递记录。</p>
         </div>
         <BellRing size={20} className="lux-admin-panel-icon" />
       </header>
@@ -241,7 +237,7 @@ export function AdminNotificationsPage() {
               <div>
                 <span className="lux-eyebrow">新建通知</span>
                 <h2 id="notification-create-title">配置通知</h2>
-                <p>通知内容由 Lux 管理，实际发送方式由通知器插件提供。</p>
+                <p>通知内容由 Cux 管理，实际发送方式由通知器插件提供。</p>
               </div>
               <LuxIconButton className="lux-notification-dialog-close" ref={createDialogCloseRef} type="button" aria-label="关闭新建通知" onClick={closeCreateDialog}>
                 <X size={17} />
@@ -275,7 +271,7 @@ export function AdminNotificationsPage() {
                     </div>
                   ))}
                 </div>
-                <small>不勾选表示接收全部媒体、播放、云盘与订阅事件。</small>
+                <small>不勾选表示接收全部媒体与播放事件。</small>
               </fieldset>
               <fieldset className="lux-notification-section">
                 <legend>通知器</legend>
@@ -313,11 +309,6 @@ export function AdminNotificationsPage() {
                   </label>
                 )}
                 {selectedProvider ? <p className="lux-notification-provider-description">{selectedProvider.description || selectedProvider.id}</p> : null}
-                {form.providerPluginId === WECOM_APP_PROVIDER_ID ? (
-                  <p className="lux-notification-wecom-create-hint">
-                    支持企微自建应用双向回调与自定义菜单（搜片、转存、订阅）；保存后点击「编辑」即可获取专属回调 URL 并一键同步菜单。
-                  </p>
-                ) : null}
               </fieldset>
               {selectedProvider ? (
                 <NotificationConfigFields

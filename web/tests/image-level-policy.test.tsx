@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 
 import { act } from "react";
+import {
+  ArtworkSettings, artworkEstimate, changeSource, resetArtwork, toggleArtwork,
+} from "../src/features/admin/libraries/ArtworkSettings";
+import { resolvedEnabled } from "../src/features/admin/ImageLevelPolicyEditor";
 import { chooseLuxOptionByValue, luxCombobox, luxOptions } from "./lux-select-helpers";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
@@ -90,6 +94,56 @@ describe("image level policy editor", () => {
     root = createRoot(container);
     act(() => root!.render(node));
   }
+
+  it("restores the default matrix and keeps cache and write-back settings", () => {
+    const legacy = { ...base, writeToMetadata: true, variantCache: { enabled: true, maxFiles: 1000, maxBytes: 100000000, concurrency: 1 } };
+    let next = legacy as MediaImageStrategySettings;
+    render(<ArtworkSettings images={legacy} onChange={images => { next = images; }} />);
+    act(() => container!.querySelector<HTMLButtonElement>(".lux-artwork-intro button")!.click());
+    expect(next.variantCache).toEqual(legacy.variantCache);
+    expect(next.writeToMetadata).toBe(true);
+    expect(next.maxBackdropCount).toBe(1);
+    expect(artworkEstimate(next)).toBe(5);
+    act(() => root!.render(<ArtworkSettings images={next} onChange={() => {}} />));
+    expect([...container!.querySelectorAll(".lux-artwork-matrix input:checked")].map(input => input.getAttribute("aria-label"))).toEqual([
+      "电影海报", "电视剧海报", "季海报", "电影背景图", "电视剧背景图", "电影徽标", "电视剧徽标",
+      "电影横版缩略图", "电视剧横版缩略图", "单集剧照", "电视剧横幅图",
+    ]);
+    expect(luxCombobox(container!, "海报来源")?.textContent).toContain("仅在线刮削");
+    expect(luxCombobox(container!, "单集剧照来源")?.textContent).toContain("在线优先");
+  });
+
+  it("unlocks a single legacy NONE cell without turning on the other images", () => {
+    const legacy = { ...base, thumbnailScrapingMode: "NONE" };
+    const movie = toggleArtwork(legacy, "movie", "poster", true);
+    expect(resolvedEnabled(movie, "movie", "poster")).toBe(true);
+    expect(resolvedEnabled(movie, "movie", "thumbnail")).toBe(false);
+    expect(resolvedEnabled(movie, "series", "poster")).toBe(false);
+    expect(legacy.levels).toBeUndefined();
+  });
+
+  it("keeps episode stills independent of movie sources and the backdrop count", () => {
+    const defaults = { ...resetArtwork(base), maxBackdropCount: 0 };
+    const next = changeSource(defaults, "backdrop", "SCREENSHOT");
+    expect(next.levels?.episode?.episodeImagePolicy).toBe("LOCAL_SCREENSHOT");
+    expect(next.levels?.episode?.artworks?.backdrop).toEqual({ sources: ["SCREENSHOT"], maxCount: 1 });
+    expect(next.levels?.movie).toEqual(defaults.levels?.movie);
+    render(<ArtworkSettings images={next} onChange={() => {}} />);
+    expect(container!.querySelector<HTMLInputElement>('input[aria-label="单集剧照"]')?.checked).toBe(true);
+    expect(container!.querySelector<HTMLInputElement>('input[aria-label="电影背景图"]')?.checked).toBe(false);
+  });
+
+  it("opens the advanced editor with the current image choices", () => {
+    render(<ArtworkSettings images={resetArtwork(base)} onChange={() => {}} />);
+    const details = container!.querySelector<HTMLDetailsElement>(".lux-artwork-advanced")!;
+    expect(details.open).toBe(false);
+    act(() => {
+      details.open = true;
+      details.dispatchEvent(new Event("toggle"));
+    });
+    expect(details.querySelector<HTMLInputElement>('input[aria-label="剧集横幅图开关"]')?.checked).toBe(true);
+    expect(details.querySelector<HTMLInputElement>('input[aria-label="电影横幅图开关"]')?.checked).toBe(false);
+  });
 
   it("emits a season poster override when the matrix control changes", () => {
     let latest: MediaImageStrategySettings = base;

@@ -393,9 +393,9 @@ export const MediaDetailMobileHeader = memo(function MediaDetailMobileHeader() {
     <button className="lux-detail-mobile-back" type="button" aria-label="返回上一页" onClick={() => navigate(-1)}>
       <ArrowLeft size={21} />
     </button>
-    <Link className="lux-detail-mobile-brand" to="/" aria-label="Lux 首页">
+    <Link className="lux-detail-mobile-brand" to="/" aria-label="Cux 首页">
       <LuxLogo className="lux-detail-mobile-brand-logo" />
-      <span>Lux</span>
+      <span>Cux</span>
     </Link>
     <MediaDetailActionMenu className="lux-detail-mobile-menu" />
   </div>;

@@ -25,18 +25,22 @@ test("index.html declares complete PWA manifest, iOS standalone meta, and apple-
   assert.match(indexHtml, /<meta name="apple-mobile-web-app-capable" content="yes" \/>/);
   assert.match(indexHtml, /<meta name="mobile-web-app-capable" content="yes" \/>/);
   assert.match(indexHtml, /<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" \/>/);
-  assert.match(indexHtml, /<meta name="apple-mobile-web-app-title" content="Lux" \/>/);
-  assert.match(indexHtml, /<meta name="theme-color" content="#000000" \/>/);
+  assert.match(indexHtml, /<meta name="apple-mobile-web-app-title" content="Cux" \/>/);
+  assert.match(indexHtml, /<meta name="theme-color" content="#0b1119" \/>/);
 });
 
-test("manifest.webmanifest defines standalone Lux PWA metadata and verified PNG icons", () => {
+test("manifest.webmanifest defines standalone Cux PWA metadata and verified PNG icons", () => {
   const manifest = JSON.parse(manifestRaw);
-  assert.equal(manifest.name, "Lux");
-  assert.equal(manifest.short_name, "Lux");
+  assert.equal(manifest.name, "Cux");
+  assert.equal(manifest.short_name, "Cux");
+  assert.deepEqual(manifest.shortcuts.map((shortcut) => shortcut.url), ["/", "/libraries", "/search"]);
+  const logo = readFileSync(new URL("../../logo.svg", import.meta.url), "utf8");
+  assert.match(logo, /aria-label="Cux"/);
+  assert.equal(readFileSync(new URL("../public/logo.svg", import.meta.url), "utf8"), logo);
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.start_url, "/");
-  assert.equal(manifest.background_color, "#000000");
-  assert.equal(manifest.theme_color, "#000000");
+  assert.equal(manifest.background_color, "#0b1119");
+  assert.equal(manifest.theme_color, "#0b1119");
 
   assert.deepEqual(readPngDimensions("apple-touch-icon.png"), { width: 180, height: 180 });
   for (const icon of manifest.icons) {

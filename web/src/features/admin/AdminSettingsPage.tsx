@@ -11,7 +11,7 @@ import type {
   NetworkProxyDiagnostics,
   NetworkProxyProbe,
 } from "../../lib/api/types";
-import { LuxButton, LuxDisclosure, LuxSelectField, LuxSwitch, LuxTextField } from "../../components/ui";
+import { LuxButton, LuxSelectField, LuxSwitch, LuxTextField } from "../../components/ui";
 
 const emptyNetworkProxy: AdminNetworkProxySettings = {
   configured: false,
@@ -30,11 +30,6 @@ export function AdminSettingsPage() {
     queryFn: () => api.adminPlugins(),
     staleTime: 30_000,
   });
-  const hexConfig = useQuery({
-    queryKey: queryKeys.adminHexConfig,
-    queryFn: () => api.adminHexConfig(),
-    retry: false,
-  });
   const [minimumMinutes, setMinimumMinutes] = useState("2");
   const [showMetadataPending, setShowMetadataPending] = useState(true);
   const [forceAdminLibraryOrder, setForceAdminLibraryOrder] = useState(false);
@@ -42,19 +37,15 @@ export function AdminSettingsPage() {
   const [loginBackgroundSource, setLoginBackgroundSource] = useState<LoginBackgroundSource>("STATIC");
   const [proxyUrl, setProxyUrl] = useState("");
   const [publicBaseUrl, setPublicBaseUrl] = useState("");
-  const [tmdbApiKeyOverride, setTmdbApiKeyOverride] = useState("");
   const [saved, setSaved] = useState(false);
   const [loginBackgroundSaved, setLoginBackgroundSaved] = useState(false);
   const [proxySaved, setProxySaved] = useState(false);
   const [publicBaseUrlSaved, setPublicBaseUrlSaved] = useState(false);
-  const [hexAdvancedSaved, setHexAdvancedSaved] = useState<string | null>(null);
-  const [advancedOpen, setAdvancedOpen] = useState(() => searchParams.get("tab") === "cloud");
   const [proxyDiagnostics, setProxyDiagnostics] = useState<NetworkProxyDiagnostics | null>(null);
   const playbackDirtyRef = useRef(false);
   const loginBackgroundDirtyRef = useRef(false);
   const proxyDirtyRef = useRef(false);
   const publicBaseUrlDirtyRef = useRef(false);
-  const hexAdvancedDirtyRef = useRef(false);
 
   useEffect(() => {
     if (!settings.data) return;
@@ -73,12 +64,6 @@ export function AdminSettingsPage() {
       setPublicBaseUrl(settings.data.publicBaseUrl ?? "");
     }
   }, [settings.data]);
-
-  useEffect(() => {
-    const raw = hexConfig.data?.data;
-    if (!raw || hexAdvancedDirtyRef.current) return;
-    setTmdbApiKeyOverride(typeof raw.organizer?.tmdb_api_key === "string" ? raw.organizer.tmdb_api_key : "");
-  }, [hexConfig.data]);
 
   const save = useMutation({
     mutationFn: (minutes: number) => api.updateAdminSettings({
@@ -150,42 +135,6 @@ export function AdminSettingsPage() {
     onError: () => setLoginBackgroundSaved(false),
   });
 
-  const saveHexAdvanced = useMutation({
-    mutationFn: async () => {
-      const latest = await api.adminHexConfig().catch(() => hexConfig.data);
-      if (!latest?.data) {
-        throw new Error("无法读取高级扩展配置，请刷新后重试。");
-      }
-      const nextTmdbKey = tmdbApiKeyOverride.trim();
-      const nextData = {
-        ...latest.data,
-        organizer: {
-          ...(latest.data.organizer ?? {}),
-          tmdb_api_key: nextTmdbKey,
-        },
-      };
-      const result = await api.updateAdminHexConfig({
-        data: nextData,
-        revision: latest.revision,
-      });
-      return {
-        tmdbApiKeyOverride: nextTmdbKey,
-        reloadError: result?.reload_error,
-      };
-    },
-    onSuccess: (result) => {
-      hexAdvancedDirtyRef.current = false;
-      setTmdbApiKeyOverride(result.tmdbApiKeyOverride);
-      setHexAdvancedSaved(
-        result.reloadError
-          ? `高级扩展配置已保存，但热加载失败：${result.reloadError}`
-          : "高级扩展配置已保存并生效。",
-      );
-      void queryClient.invalidateQueries({ queryKey: queryKeys.adminHexConfig });
-    },
-    onError: () => setHexAdvancedSaved(null),
-  });
-
   const testProxy = useMutation({
     mutationFn: () => api.testAdminNetworkProxy(proxyUrl.trim() || undefined),
     onSuccess: (data) => setProxyDiagnostics(data),
@@ -196,15 +145,8 @@ export function AdminSettingsPage() {
   if (legacySection === "notify") {
     return <Navigate to="/admin/notifications" replace />;
   }
-  if (legacySection === "hexpool" || searchParams.get("hexpool") === "1") {
-    return <Navigate to="/admin/sources?tab=hexpool" replace />;
-  }
   if (legacySection === "extensions") {
-    const extTab = searchParams.get("extTab");
-    if (extTab === "packages" || extTab === "plugins") {
-      return <Navigate to="/admin/plugins" replace />;
-    }
-    return <Navigate to="/admin/sources?tab=sources" replace />;
+    return <Navigate to="/admin/plugins" replace />;
   }
 
   if (settings.isPending) return <AdminSettingsState label="正在读取服务器设置…" />;
@@ -224,23 +166,13 @@ export function AdminSettingsPage() {
   const loginBackgroundStatusMessage = loginBackgroundSource === savedLoginBackgroundSource
     ? getLoginBackgroundStatusMessage(settings.data?.loginBackgroundSourceStatus)
     : null;
-  const savedTmdbApiKeyOverride = typeof hexConfig.data?.data?.organizer?.tmdb_api_key === "string"
-    ? hexConfig.data.data.organizer.tmdb_api_key.trim()
-    : "";
-  const hexAdvancedHint = hexConfig.isPending
-    ? "读取中…"
-    : hexConfig.error
-      ? "暂时不可用"
-      : savedTmdbApiKeyOverride
-        ? "TMDB 独立覆盖"
-        : "TMDB 跟随内置插件";
 
   return (
     <div className="lux-admin-page">
       <header className="lux-admin-page-heading">
         <div>
           <h1>服务器设置</h1>
-          <p>调整 API 密钥、播放与登录展示、全局网络与公网访问及高级扩展配置。</p>
+          <p>调整 API 密钥、播放与登录展示、全局网络与公网访问。</p>
         </div>
       </header>
 
@@ -282,7 +214,7 @@ export function AdminSettingsPage() {
         <div className="lux-admin-settings-form">
           <label>
             <span>登录页背景来源</span>
-            <small>固定海报墙保持现有登录页视觉；最新添加展示电影和剧集海报，插件来源使用 Lux 固定布局。</small>
+            <small>可以使用默认湖景、最近入库的海报或插件图片。</small>
             <LuxSelectField
               aria-label="登录页背景来源"
               value={loginBackgroundSource}
@@ -293,7 +225,7 @@ export function AdminSettingsPage() {
                 setLoginBackgroundSource(event.target.value as LoginBackgroundSource);
               }}
             >
-              <option value="STATIC">固定海报墙</option>
+              <option value="STATIC">默认湖景</option>
               <option value="RECENTLY_ADDED">媒体库最新添加</option>
               {loginBackgroundSource.startsWith("PLUGIN:") && !savedPluginIsAvailable ? (
                 <option value={loginBackgroundSource} disabled>
@@ -340,7 +272,7 @@ export function AdminSettingsPage() {
           <h3 id="network-proxy-heading" className="lux-admin-settings-subhead">网络代理设置</h3>
           <label>
             <span>代理地址</span>
-            <small>支持 HTTP、HTTPS、SOCKS4、SOCKS4A、SOCKS5 和 SOCKS5H，例如 http://192.168.1.2:7890。此处为全站唯一代理配置，刮削、订阅、通知与网盘插件将自动同步复用。</small>
+            <small>支持 HTTP、HTTPS、SOCKS4、SOCKS4A、SOCKS5 和 SOCKS5H，例如 http://192.168.1.2:7890。刮削和通知插件共用此设置。</small>
             <LuxTextField
               type="url"
               aria-label="网络代理地址"
@@ -372,7 +304,7 @@ export function AdminSettingsPage() {
             </LuxButton>
           </div>
         </div>
-        {proxySaved ? <p className="lux-settings-saved"><Check size={15} /> 网络代理设置已保存，云盘与自动化模块已即时同步，Lux 核心连接在重启后完全生效。</p> : null}
+        {proxySaved ? <p className="lux-settings-saved"><Check size={15} /> 网络代理设置已保存，重启后对所有连接生效。</p> : null}
         {saveProxy.error ? <p className="lux-error-copy" role="alert">{saveProxy.error.message}</p> : null}
         {testProxy.error ? <p className="lux-error-copy" role="alert">{testProxy.error.message}</p> : null}
         {proxyDiagnostics ? <NetworkProxyDiagnosticsView diagnostics={proxyDiagnostics} /> : null}
@@ -383,7 +315,7 @@ export function AdminSettingsPage() {
           <h3 id="public-base-url-heading" className="lux-admin-settings-subhead">站点公网访问地址</h3>
           <label>
             <span>公网地址（可选）</span>
-            <small>用于生成企业微信回调、分享转存接口与外链地址；留空时将回退到「注册与邮件」中的 SMTP 站点地址。</small>
+            <small>用于生成站点外链地址。</small>
             <LuxTextField
               type="url"
               aria-label="站点公网访问地址"
@@ -407,54 +339,6 @@ export function AdminSettingsPage() {
         {publicBaseUrlSaved ? <p className="lux-settings-saved"><Check size={15} /> 站点公网访问地址已保存并全局生效。</p> : null}
         {savePublicBaseUrl.error ? <p className="lux-error-copy" role="alert">{savePublicBaseUrl.error.message}</p> : null}
       </section>
-
-      <LuxDisclosure
-        className="lux-admin-settings-disclosure"
-        summary="高级扩展设置"
-        hint={hexAdvancedHint}
-        open={advancedOpen}
-        onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
-      >
-        {hexConfig.isPending ? (
-          <p className="lux-network-proxy-status" role="status">正在读取高级扩展设置…</p>
-        ) : hexConfig.error ? (
-          <p className="lux-error-copy" role="alert">高级扩展设置暂时无法读取：{hexConfig.error.message}</p>
-        ) : (
-          <div className="lux-admin-settings-form">
-            <label>
-              <span>TMDB API Key（可选覆盖）</span>
-              <small>默认自动复用 Lux 内置 TMDB 刮削插件密钥、语言/地区与缓存；仅需为整理与订阅指定独立密钥时填写。</small>
-              <LuxTextField
-                type="text"
-                aria-label="TMDB API Key 可选覆盖"
-                autoComplete="off"
-                placeholder="留空自动复用 Lux TMDB 插件的 API Key 与语言/地区设置"
-                value={tmdbApiKeyOverride}
-                onChange={(event) => {
-                  hexAdvancedDirtyRef.current = true;
-                  setHexAdvancedSaved(null);
-                  saveHexAdvanced.reset();
-                  setTmdbApiKeyOverride(event.target.value);
-                }}
-              />
-            </label>
-
-            <div className="lux-network-proxy-actions">
-              <LuxButton
-                tone="primary"
-                className="lux-settings-save"
-                type="button"
-                disabled={saveHexAdvanced.isPending}
-                onClick={() => saveHexAdvanced.mutate()}
-              >
-                <Save size={16} /> {saveHexAdvanced.isPending ? "保存中…" : "保存高级设置"}
-              </LuxButton>
-            </div>
-            {hexAdvancedSaved ? <p className="lux-settings-saved"><Check size={15} /> {hexAdvancedSaved}</p> : null}
-            {saveHexAdvanced.error ? <p className="lux-error-copy" role="alert">{saveHexAdvanced.error.message}</p> : null}
-          </div>
-        )}
-      </LuxDisclosure>
     </div>
   );
 }
@@ -466,7 +350,7 @@ function NetworkProxyDiagnosticsView({ diagnostics }: { diagnostics: NetworkProx
         <div><span>网络出口 IP</span><strong>{diagnostics.egressIp ?? "未获取"}</strong></div>
         <div><span>出口国家/地区</span><strong>{diagnostics.egressCountry ?? "未获取"}</strong></div>
       </div>
-      <p className="lux-network-proxy-help">检测来源：{diagnostics.proxySource === "input" ? "当前输入地址" : diagnostics.proxySource === "settings" ? "已保存设置" : diagnostics.proxySource === "environment" ? "环境变量" : "当前直连配置"}。延迟为 Lux 服务端发起请求到收到响应的耗时。</p>
+      <p className="lux-network-proxy-help">检测来源：{diagnostics.proxySource === "input" ? "当前输入地址" : diagnostics.proxySource === "settings" ? "已保存设置" : diagnostics.proxySource === "environment" ? "环境变量" : "当前直连配置"}。延迟为 Cux 服务端发起请求到收到响应的耗时。</p>
       <ul className="lux-network-proxy-probes" aria-label="网络代理延迟检测结果">
         {diagnostics.probes.map((probe) => <NetworkProxyProbeRow key={probe.id} probe={probe} />)}
       </ul>
@@ -490,21 +374,21 @@ function getLoginBackgroundStatusMessage(status?: string): string | null {
     case "READY":
       return null;
     case "REFRESHING":
-      return "正在获取背景数据；刷新完成前登录页会继续使用固定海报墙。";
+      return "正在获取背景数据；刷新完成前登录页会继续使用默认湖景。";
     case "REFRESH_FAILED_USING_CACHE":
       return "背景刷新暂时失败，登录页正在使用上次缓存。";
     case "PLUGIN_DISABLED":
-      return "所选背景插件已停用，登录页会回退到固定海报墙；启用后可自动恢复。";
+      return "所选背景插件已停用，登录页会回退到默认湖景；启用后可自动恢复。";
     case "PLUGIN_NOT_INSTALLED":
-      return "所选背景插件未安装，登录页会回退到固定海报墙；重新安装后可自动恢复。";
+      return "所选背景插件未安装，登录页会回退到默认湖景；重新安装后可自动恢复。";
     case "PLUGIN_UNAVAILABLE":
-      return "所选背景插件当前不可用，登录页会回退到固定海报墙；所选来源仍会保留。";
+      return "所选背景插件当前不可用，登录页会回退到默认湖景；所选来源仍会保留。";
     case "REFRESH_FAILED":
     case "PLUGIN_EXECUTION_FAILED":
     case "INVALID_PLUGIN_RESPONSE":
     case "EMPTY_PLUGIN_RESPONSE":
-      return "背景数据暂时不可用，登录页会回退到固定海报墙；系统会在后台重试。";
+      return "背景数据暂时不可用，登录页会回退到默认湖景；系统会在后台重试。";
     default:
-      return "所选背景插件当前不可用，登录页会回退到固定海报墙；所选来源仍会保留。";
+      return "所选背景插件当前不可用，登录页会回退到默认湖景；所选来源仍会保留。";
   }
 }

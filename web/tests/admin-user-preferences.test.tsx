@@ -77,7 +77,7 @@ describe("AdminUserDetailPage account preferences", () => {
     await waitForPreferences();
     const panel = container.querySelector<HTMLElement>(".lux-admin-user-preferences-panel");
     expect(panel?.textContent).toContain("深色");
-    expect(panel?.textContent).toContain("银灰");
+    expect(panel?.textContent).toContain("湖青");
     expect(panel?.textContent).toContain("95%");
     expect(panel?.textContent).toContain("未设置个人排序");
     expect(panel?.textContent).toContain("尚未保存过偏好");

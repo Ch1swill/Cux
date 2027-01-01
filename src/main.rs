@@ -1,7 +1,7 @@
 //! Lux server binary entry point.
 
 use luxd::{
-    api::{AppState, app_with_state, setup_app_with_state},
+    api::{AppState, cux_app_with_state, setup_app_with_state},
     application::restart::{RestartHandle, ShutdownReason},
     application::{settings::read_network_proxy_url, setup::SetupService},
     auth::{emby::EmbyAuthService, sessions::WebAuthService},
@@ -363,7 +363,7 @@ async fn build_app_state(
         if let Err(error) = app_state.start_embedded_hexgate().await {
             return Err(std::io::Error::other(error).into());
         }
-        info!("embedded cloud hub runtime started");
+        info!("embedded playback and user services ready");
         app_state.rebuild_people_index().await;
         app_state.start_local_metadata_worker().await;
         app_state.resume_interrupted_metadata_scraping();
@@ -399,13 +399,6 @@ async fn serve(
     control_rx: watch::Receiver<ShutdownReason>,
 ) -> Result<(), BoxError> {
     let start_ready_workers = should_start_ready_workers(mode);
-    // These workers must not delay the listener; only the mail worker needs draining on shutdown.
-    let mail_worker = start_ready_workers.then(|| {
-        luxd::application::mail_worker::MailDeliveryWorker::start(
-            database.clone(),
-            config.config_dir.clone(),
-        )
-    });
     if start_ready_workers {
         // A large existing library can contain hundreds of thousands of episodes.
         // Repairing their legacy identities is a one-time background operation and
@@ -444,7 +437,7 @@ async fn serve(
     let shutdown_state = app_state.clone();
     let app = match mode {
         StartupMode::Setup => setup_app_with_state(app_state),
-        StartupMode::Ready => app_with_state(app_state),
+        StartupMode::Ready => cux_app_with_state(app_state),
     };
 
     let serve_result = axum::serve(
@@ -460,9 +453,6 @@ async fn serve(
     .await;
     let _ = shutdown_tx.send(true);
     let _ = discovery_task.await;
-    if let Some(mail_worker) = mail_worker {
-        mail_worker.shutdown().await;
-    }
     // An upgraded WebSocket connection is detached from the HTTP connection, so `axum::serve`
     // does not wait for it. Close both realtime endpoints here (`/embywebsocket` and
     // `/api/v1/ws`), before any worker or the database goes away, and do it whether or not

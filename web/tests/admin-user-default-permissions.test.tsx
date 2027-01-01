@@ -53,7 +53,7 @@ describe("AdminUserSettingsPage new user permission defaults", () => {
       findMode("SELECTED").click();
       libraryCheckboxes()[0]?.click();
       findInput("允许下载").click();
-      findInput("允许视频转码").click();
+      expect(container.textContent).not.toContain("视频转码");
       changeNumberInput("3");
     });
 
@@ -66,7 +66,6 @@ describe("AdminUserSettingsPage new user permission defaults", () => {
           libraryIds: ["library-1"],
           canDownload: true,
           maxSimultaneousPlaybacks: 3,
-          allowVideoTranscode: false,
         },
       }));
     });
@@ -185,7 +184,7 @@ describe("AdminUserSettingsPage new user permission defaults", () => {
         description: null,
         isAdmin: false,
         canManageServer: false,
-        permissions: defaults(),
+        permissions: { ...defaults(), allowRemux: false, allowAudioTranscode: false, allowVideoTranscode: false },
       }));
     });
     expect(container.querySelector('[role="status"]')?.textContent).toContain("已创建");

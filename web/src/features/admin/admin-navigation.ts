@@ -4,9 +4,6 @@ import { queryKeys } from "../../lib/api/query-keys";
 
 export const loadAdminDashboardPage = () => import("./AdminDashboardPage").then(({ AdminDashboardPage }) => ({ default: AdminDashboardPage }));
 export const loadAdminLibrariesPage = () => import("./AdminLibrariesPage").then(({ AdminLibrariesPage }) => ({ default: AdminLibrariesPage }));
-export const loadAdminDiscoverPage = () => import("../hex/AdminDiscoverPage").then(({ AdminDiscoverPage }) => ({ default: AdminDiscoverPage }));
-export const loadAdminCloudHubPage = () => import("../hex/AdminCloudHubPage").then(({ AdminCloudHubPage }) => ({ default: AdminCloudHubPage }));
-export const loadAdminSubscriptionEnginePage = () => import("../hex/AdminSubscriptionEnginePage").then(({ AdminSubscriptionEnginePage }) => ({ default: AdminSubscriptionEnginePage }));
 export const loadAdminPlaybackPage = () => import("../hex/AdminPlaybackPage").then(({ AdminPlaybackPage }) => ({ default: AdminPlaybackPage }));
 export const loadAdminPluginsPage = () => import("./AdminPluginsPage").then(({ AdminPluginsPage }) => ({ default: AdminPluginsPage }));
 export const loadAdminNotificationsPage = () => import("./AdminNotificationsPage").then(({ AdminNotificationsPage }) => ({ default: AdminNotificationsPage }));
@@ -18,9 +15,6 @@ export const loadAdminChangelogPage = () => import("./AdminChangelogPage").then(
 const adminPageLoaders: Record<string, () => Promise<unknown>> = {
   "/admin": loadAdminDashboardPage,
   "/admin/libraries": loadAdminLibrariesPage,
-  "/admin/discover": loadAdminDiscoverPage,
-  "/admin/cloud": loadAdminCloudHubPage,
-  "/admin/sources": loadAdminSubscriptionEnginePage,
   "/admin/playback": loadAdminPlaybackPage,
   "/admin/plugins": loadAdminPluginsPage,
   "/admin/notifications": loadAdminNotificationsPage,
@@ -31,7 +25,7 @@ const adminPageLoaders: Record<string, () => Promise<unknown>> = {
 };
 
 export function preloadAdminPage(to: string): Promise<void> {
-  const loader = adminPageLoaders[to] ?? (to.startsWith("/admin/cloud/") ? loadAdminCloudHubPage : undefined);
+  const loader = adminPageLoaders[to];
   return loader ? loader().then(() => undefined) : Promise.resolve();
 }
 

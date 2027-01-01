@@ -380,7 +380,7 @@ export class AdminUsersApiClient extends AdminLibrariesApiClient {
 
   updateAdminUserProfile(
     userId: string,
-    input: { displayName: string; email: string },
+    input: { displayName: string },
   ) {
     return this.request<{ user: AdminUser }>(
       `/api/v1/admin/users/${encodeURIComponent(userId)}/profile`,

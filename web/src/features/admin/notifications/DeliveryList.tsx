@@ -165,7 +165,7 @@ export function SecretNotice({ secret, onClose }: { secret: string; onClose: () 
         <div className="lux-admin-panel-heading">
           <div>
             <h2 id="notification-secret-title">请立即保存 Secret</h2>
-            <p>关闭后 Lux 不会再次显示这串 Secret；接收方需要用它校验 HMAC 签名。</p>
+            <p>关闭后 Cux 不会再次显示这串 Secret；接收方需要用它校验 HMAC 签名。</p>
           </div>
           <LuxIconButton className="lux-icon-button-small" type="button" aria-label="关闭 Secret 提示" onClick={onClose}>
             <X size={16} />

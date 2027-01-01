@@ -82,6 +82,15 @@ fn fake_ffmpeg_rejecting_multi_output(
     Ok(())
 }
 
+// Explicit opt-in for coverage of the legacy pair and conflict-resolution paths.
+async fn enable_paired_screenshots(database: &Database) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE libraries SET media_strategy_json = ?")
+        .bind(r#"{"images":{"poster":true,"thumbnail":true,"thumbnailScrapingMode":"SCRAPER_FIRST"}}"#)
+        .execute(database.pool())
+        .await?;
+    Ok(())
+}
+
 fn ffmpeg_invocation_count(log: &str) -> usize {
     log.lines().filter(|line| *line == "--").count()
 }
@@ -95,6 +104,7 @@ async fn missing_poster_and_thumbnail_use_one_ffmpeg_invocation()
     let library = libraries
         .create_library("Movies", LibraryKind::Movie, false)
         .await?;
+    enable_paired_screenshots(&database).await?;
     let root = temp_dir.path().join("Movies");
     let movie_dir = root.join("Dual Output (2024)");
     fs::create_dir_all(&movie_dir)?;
@@ -226,6 +236,7 @@ async fn unsupported_dual_output_falls_back_to_two_single_outputs()
     let library = libraries
         .create_library("Movies", LibraryKind::Movie, false)
         .await?;
+    enable_paired_screenshots(&database).await?;
     let root = temp_dir.path().join("Movies");
     let movie_dir = root.join("Fallback (2024)");
     fs::create_dir_all(&movie_dir)?;
@@ -261,6 +272,7 @@ async fn failed_dual_output_cleans_temporary_and_final_files()
     let library = libraries
         .create_library("Movies", LibraryKind::Movie, false)
         .await?;
+    enable_paired_screenshots(&database).await?;
     let root = temp_dir.path().join("Movies");
     let movie_dir = root.join("Broken Dual (2024)");
     fs::create_dir_all(&movie_dir)?;
@@ -337,7 +349,7 @@ async fn scan_generates_local_thumbnail_but_never_strm_thumbnail()
     jobs.run_to_completion_with_metadata_and_thumbnails(&job.id, 100, None, None, Some(thumbnails))
         .await?;
 
-    assert!(movie_dir.join("Local.Movie.2024-poster.jpg").is_file());
+    assert!(!movie_dir.join("Local.Movie.2024-poster.jpg").exists());
     assert!(movie_dir.join("Local.Movie.2024-thumbnail.jpg").is_file());
     assert!(!movie_dir.join("Remote-thumb.jpg").exists());
     let canonical_movie_dir = fs::canonicalize(&movie_dir)?;
@@ -350,26 +362,17 @@ async fn scan_generates_local_thumbnail_but_never_strm_thumbnail()
     .await?;
     assert_eq!(
         image_rows,
-        vec![
-            (
-                "POSTER".to_owned(),
-                canonical_movie_dir
-                    .join("Local.Movie.2024-poster.jpg")
-                    .to_string_lossy()
-                    .into_owned(),
-            ),
-            (
-                "THUMB".to_owned(),
-                canonical_movie_dir
-                    .join("Local.Movie.2024-thumbnail.jpg")
-                    .to_string_lossy()
-                    .into_owned(),
-            ),
-        ]
+        vec![(
+            "THUMB".to_owned(),
+            canonical_movie_dir
+                .join("Local.Movie.2024-thumbnail.jpg")
+                .to_string_lossy()
+                .into_owned(),
+        ),]
     );
     let ffmpeg_arguments = fs::read_to_string(log)?;
     assert_eq!(ffmpeg_invocation_count(&ffmpeg_arguments), 1);
-    assert!(ffmpeg_arguments.contains("scale=600:900"));
+    assert!(!ffmpeg_arguments.contains("scale=600:900"));
     assert!(ffmpeg_arguments.contains("scale=1280:720"));
     assert!(!ffmpeg_arguments.contains("Remote.strm"));
     Ok(())
@@ -579,7 +582,7 @@ async fn scraper_first_generates_screenshots_after_three_missing_online_attempts
         .await?;
 
     assert_eq!(report.generated, 1);
-    assert!(movie_dir.join("Third.Attempt.2024-poster.jpg").exists());
+    assert!(!movie_dir.join("Third.Attempt.2024-poster.jpg").exists());
     assert!(movie_dir.join("Third.Attempt.2024-thumbnail.jpg").exists());
     assert_eq!(ffmpeg_invocation_count(&fs::read_to_string(log)?), 1);
     Ok(())
@@ -843,6 +846,7 @@ async fn existing_series_episode_thumbnail_is_preserved_while_poster_is_generate
     let library = libraries
         .create_library("Shows", LibraryKind::Series, false)
         .await?;
+    enable_paired_screenshots(&database).await?;
     let root = temp_dir.path().join("Shows");
     let season_dir = root.join("Example Show (2024)").join("Season 01");
     fs::create_dir_all(&season_dir)?;
@@ -901,6 +905,7 @@ async fn generated_episode_thumbnail_never_claims_episode_fanart_path()
     let library = libraries
         .create_library("Shows", LibraryKind::Series, false)
         .await?;
+    enable_paired_screenshots(&database).await?;
     let root = temp_dir.path().join("Shows");
     let season_dir = root.join("Example Show (2024)").join("Season 01");
     fs::create_dir_all(&season_dir)?;
@@ -981,6 +986,7 @@ async fn generated_episode_thumbnail_skips_a_canonical_path_owned_by_fanart()
     let library = libraries
         .create_library("Shows", LibraryKind::Series, false)
         .await?;
+    enable_paired_screenshots(&database).await?;
     let root = temp_dir.path().join("Shows");
     let season_dir = root.join("Example Show (2024)").join("Season 01");
     fs::create_dir_all(&season_dir)?;
@@ -1192,7 +1198,7 @@ async fn disabling_playback_transcoding_does_not_block_thumbnail_ffmpeg()
     let report = thumbnails.generate_library(library.id).await?;
 
     assert_eq!(report.generated, 1);
-    assert!(movie_dir.join("Scoped.Thumbnail.2024-poster.jpg").is_file());
+    assert!(!movie_dir.join("Scoped.Thumbnail.2024-poster.jpg").exists());
     assert!(
         movie_dir
             .join("Scoped.Thumbnail.2024-thumbnail.jpg")

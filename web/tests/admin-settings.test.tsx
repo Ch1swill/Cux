@@ -349,9 +349,9 @@ describe("AdminSettingsPage network proxy", () => {
   it("creates, displays, and copies unified scoped API tokens in server settings", async () => {
     const createdToken = {
       id: "tok-share-1",
-      name: "iOS 分享转存",
+      name: "Emby 回调",
       token: "lux_test_shared_key",
-      scopes: ["share_transfer" as const],
+      scopes: ["webhook" as const],
       createdAt: "2026-04-20T08:00:00Z",
     };
     let storedTokens: typeof createdToken[] = [];
@@ -389,12 +389,13 @@ describe("AdminSettingsPage network proxy", () => {
     const nameInput = dialog?.querySelector<HTMLInputElement>("input[type='text']");
     expect(nameInput).toBeTruthy();
     const checkboxes = [...(dialog?.querySelectorAll<HTMLInputElement>("input[type='checkbox']") ?? [])];
-    expect(checkboxes.length).toBe(3);
+    expect(checkboxes.length).toBe(2);
+    expect(dialog?.textContent).not.toContain("分享转存");
 
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(nameInput, "iOS 分享转存");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(nameInput, "Emby 回调");
       nameInput!.dispatchEvent(new Event("input", { bubbles: true }));
-      // Uncheck default "admin" (index 0) and check "share_transfer" (index 1)
+      // Uncheck default "admin" (index 0) and check "webhook" (index 1)
       checkboxes[0]?.click();
       checkboxes[1]?.click();
     });
@@ -407,10 +408,10 @@ describe("AdminSettingsPage network proxy", () => {
     });
 
     expect(create).toHaveBeenCalledWith({
-      name: "iOS 分享转存",
-      scopes: ["share_transfer"],
+      name: "Emby 回调",
+      scopes: ["webhook"],
     });
-    expect(container.textContent).toContain("iOS 分享转存");
+    expect(container.textContent).toContain("Emby 回调");
     expect(container.textContent).toContain("lux_test_shared_key");
 
     await act(async () => {
@@ -420,7 +421,7 @@ describe("AdminSettingsPage network proxy", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith("lux_test_shared_key");
-    expect(container.textContent).toContain("已复制令牌「iOS 分享转存」");
+    expect(container.textContent).toContain("已复制令牌「Emby 回调」");
   });
 
   it("tests the four network targets and shows egress details", async () => {
@@ -660,16 +661,7 @@ describe("AdminSettingsPage network proxy", () => {
     expect(container.textContent).toContain("站点公网访问地址已保存并全局生效");
   });
 
-  it("merges server settings into a single view without tabs or static service note, and saves advanced Hexgate overrides", async () => {
-    vi.mocked(api.adminHexConfig).mockResolvedValue({
-      data: {
-        system: { webhook_api_key: "hexgate-oldkey", proxy: "http://192.168.1.2:7890/" },
-        organizer: { tmdb_api_key: "tmdb-old", language: "zh-CN" },
-        strm: { tasks: [{ id: "t1" }] },
-      },
-      revision: "rev-42",
-    });
-    const updateHex = vi.spyOn(api, "updateAdminHexConfig").mockResolvedValue({});
+  it("merges server settings into a single view without tabs or static service note, without cloud automation configuration", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     await act(async () => {
@@ -688,33 +680,7 @@ describe("AdminSettingsPage network proxy", () => {
     expect(container.querySelector('[role="tablist"]')).toBeNull();
     expect(container.textContent).not.toContain("302 与刮削网络");
     expect(container.textContent).not.toContain("服务信息");
-    expect(container.textContent).toContain("高级扩展设置");
-    expect(container.textContent).toContain("TMDB 独立覆盖");
-    expect(container.textContent).not.toContain("回调密钥已配置");
-
-    expect(container.querySelector<HTMLInputElement>("input[aria-label='外部回调与分享转存密钥']")).toBeNull();
-    const tmdbInput = container.querySelector<HTMLInputElement>("input[aria-label='TMDB API Key 可选覆盖']");
-    expect(tmdbInput?.value).toBe("tmdb-old");
-
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(tmdbInput, "");
-      tmdbInput?.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(async () => {
-      [...container.querySelectorAll<HTMLButtonElement>("button")]
-        .find((button) => button.textContent?.includes("保存高级设置"))
-        ?.click();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-
-    expect(updateHex).toHaveBeenCalledWith({
-      revision: "rev-42",
-      data: {
-        system: { webhook_api_key: "hexgate-oldkey", proxy: "http://192.168.1.2:7890/" },
-        organizer: { tmdb_api_key: "", language: "zh-CN" },
-        strm: { tasks: [{ id: "t1" }] },
-      },
-    });
-    expect(container.textContent).toContain("高级扩展配置已保存并生效");
+    expect(container.textContent).not.toContain("高级扩展设置");
+    expect(api.adminHexConfig).not.toHaveBeenCalled();
   });
 });

@@ -54,7 +54,7 @@ describe("admin mobile navigation", () => {
     const bar = container.querySelector("nav.lux-admin-tabbar");
     expect(bar).not.toBeNull();
     const labels = [...bar!.querySelectorAll(".lux-admin-tab")].map((el) => el.textContent);
-    expect(labels).toEqual(["仪表盘", "媒体库", "云盘", "订阅引擎", "更多"]);
+    expect(labels).toEqual(["仪表盘", "媒体库", "播放", "插件库", "更多"]);
   });
 
   it("opens a sheet with the secondary destinations and closes it on selection", () => {
@@ -66,7 +66,7 @@ describe("admin mobile navigation", () => {
     act(() => more.click());
     expect(more.getAttribute("aria-expanded")).toBe("true");
     const links = [...container.querySelectorAll(".lux-admin-more-sheet a")].map((el) => el.textContent);
-    expect(links).toEqual(["播放", "插件库", "通知", "用户与权限", "任务与日志", "服务器设置", "更新日志"]);
+    expect(links).toEqual(["通知", "用户与权限", "任务与日志", "服务器设置", "更新日志"]);
 
     act(() => container.querySelector<HTMLAnchorElement>(".lux-admin-more-sheet a")!.click());
     expect(container.querySelector(".lux-admin-more-sheet")).toBeNull();
@@ -104,10 +104,10 @@ describe("admin mobile navigation", () => {
     expect(document.activeElement).toBe(more);
   });
 
-  it("hides the admin mobile tabbar on /admin/discover so the unified 3+1 shell bar stays active", () => {
+  it("does not reserve a mobile tab for retired subscription routes", () => {
     render("/admin/discover");
-    expect(container.querySelector("nav.lux-admin-tabbar")).toBeNull();
-    expect(container.querySelector(".lux-admin-layout.is-mobile-discover-route")).not.toBeNull();
+    expect(container.querySelector("nav.lux-admin-tabbar")).not.toBeNull();
+    expect(container.querySelector('a[href="/admin/discover"]')).toBeNull();
   });
 
   it("excludes checkbox and radio inputs from light-theme text input selectors", () => {
@@ -123,18 +123,18 @@ describe("admin mobile navigation", () => {
     expect(lightThemeCss).not.toMatch(/\.lux-admin-password-row input(?::focus)?\s*[,{]/);
   });
 
-  it("shows compact 9-item console subnav on console routes including settings and hides it on sidebar-pinned routes", () => {
+  it("shows compact 7-item console subnav on console routes including settings and hides it on sidebar-pinned routes", () => {
     render("/admin", true);
     const subnav = container.querySelector("nav.lux-admin-subnav");
     expect(subnav).not.toBeNull();
     const labels = [...subnav!.querySelectorAll("a")].map((el) => el.textContent);
-    expect(labels).toEqual(["仪表盘", "云盘", "订阅引擎", "播放", "通知", "用户与权限", "任务与日志", "服务器设置", "更新日志"]);
+    expect(labels).toEqual(["仪表盘", "播放", "通知", "用户与权限", "任务与日志", "服务器设置", "更新日志"]);
 
     render("/admin/settings", true);
     expect(container.querySelector("nav.lux-admin-subnav")).not.toBeNull();
     expect(container.querySelector('nav.lux-admin-subnav a[href="/admin/settings"]')?.classList.contains("is-active")).toBe(true);
 
-    render("/admin/discover", true);
+    render("/admin/plugins", true);
     expect(container.querySelector("nav.lux-admin-subnav")).toBeNull();
 
     render("/admin/libraries", true);

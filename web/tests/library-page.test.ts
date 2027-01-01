@@ -279,14 +279,14 @@ describe("LibraryPage infinite scroll", () => {
     });
 
     await act(async () => {
-      await vi.waitFor(() => expect(document.title).toBe("电影收藏 - Lux"));
+      await vi.waitFor(() => expect(document.title).toBe("电影收藏 - Cux"));
     });
 
     act(() => {
       root?.unmount();
       root = undefined;
     });
-    expect(document.title).toBe("客厅 Lux - Lux");
+    expect(document.title).toBe("客厅 Lux - Cux");
   });
 
   it("keeps the server title while the library name is loading", async () => {
@@ -322,11 +322,11 @@ describe("LibraryPage infinite scroll", () => {
       ));
     });
 
-    expect(document.title).toBe("客厅 Lux - Lux");
+    expect(document.title).toBe("客厅 Lux - Cux");
 
     await act(async () => {
       resolveLibraries({ libraries: [{ id: "library-1", name: "电影收藏", kind: "MOVIE" }] });
-      await vi.waitFor(() => expect(document.title).toBe("电影收藏 - Lux"));
+      await vi.waitFor(() => expect(document.title).toBe("电影收藏 - Cux"));
     });
   });
 

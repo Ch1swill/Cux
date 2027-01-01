@@ -402,7 +402,8 @@ describe("Admin users table consolidation", () => {
       await vi.waitFor(() => expect(container.textContent).toContain("VIP"));
     });
 
-    expect(container.textContent).not.toContain("到期与 IP 阈值");
+    expect(container.textContent).not.toMatch(/到期与 IP 阈值|求片|订阅/);
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).includes("media-requests"))).toBe(false);
     expect(container.querySelector('input[placeholder*="搜索用户名"]')).toBeNull();
     expect(container.querySelector("table")).toBeNull();
   });

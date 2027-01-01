@@ -9,8 +9,6 @@ import { useDebouncedValue } from "../../lib/hooks/useDebouncedValue";
 import type { AdminUser, AdminUserListStatus, AdminUserSortBy, AdminUserSortOrder } from "../../lib/api/types";
 import { AdminUserPermissionCopyDialog } from "./AdminUserPermissionCopyDialog";
 import { AdminUserPreferenceCopyDialog } from "./AdminUserPreferenceCopyDialog";
-import { AdminUserInvitationsPanel } from "./AdminUserInvitationsPanel";
-import { AdminUserRegistrationsPanel } from "./AdminUserRegistrationsPanel";
 import { CreateUserDrawer, type CreateUserFormState } from "./users/CreateUserDrawer";
 import {
   UserBatchResultsPanel,
@@ -39,8 +37,6 @@ const AdminHexUserGroupsPanel = lazy(() =>
 
 const VIEW_LABELS: Record<UsersViewKey, string> = {
   users: "全部用户",
-  pending: "待审批",
-  invitations: "邀请",
   groups: "用户组",
   deleted: "回收站",
 };
@@ -102,12 +98,10 @@ type CopyDialogState = {
 };
 
 export function AdminUsersPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const requestedView = searchParams.get("view");
   const view: UsersViewKey =
-    requestedView === "pending"
-    || requestedView === "invitations"
-    || requestedView === "groups"
+    requestedView === "groups"
     || requestedView === "deleted"
       ? requestedView
       : "users";
@@ -299,12 +293,6 @@ export function AdminUsersPage() {
     currentUserId,
   });
 
-  function changeView(next: UsersViewKey) {
-    setPage(1);
-    setSelectedUserIds([]);
-    setSearchParams(next === "users" ? {} : { view: next });
-  }
-
   function closeCreate() {
     if (create.isPending) return;
     setCreateOpen(false);
@@ -394,19 +382,12 @@ export function AdminUsersPage() {
       <UsersWorkspace
         activeView={view}
         actions={view === "users" ? (
-          <>
-            <LuxButton tone="secondary" type="button" onClick={() => changeView("invitations")}>邀请成员</LuxButton>
-            <LuxButton tone="primary" ref={createButtonRef} type="button" onClick={() => { setForm(EMPTY_CREATE_USER_FORM); setFormError(""); setCreateOpen(true); }}>
-              <Plus size={16} aria-hidden="true" />创建用户
-            </LuxButton>
-          </>
+          <LuxButton tone="primary" ref={createButtonRef} type="button" onClick={() => { setForm(EMPTY_CREATE_USER_FORM); setFormError(""); setCreateOpen(true); }}>
+            <Plus size={16} aria-hidden="true" />创建用户
+          </LuxButton>
         ) : undefined}
       >
-        {view === "pending" ? (
-          <AdminUserRegistrationsPanel />
-        ) : view === "invitations" ? (
-          <AdminUserInvitationsPanel />
-        ) : view === "groups" ? (
+        {view === "groups" ? (
           <Suspense fallback={<p className="lux-admin-muted" role="status">正在加载用户组…</p>}>
             <AdminHexUserGroupsPanel />
           </Suspense>

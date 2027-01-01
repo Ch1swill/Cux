@@ -205,7 +205,7 @@ async function runProbe() {
   };
   const video = byId("video");
   const result = { sourceProvided: Boolean(source), mime, input };
-  if (!source) throw new Error("请填写本地媒体文件 URL 或 Lux stream URL");
+  if (!source) throw new Error("请填写本地媒体文件 URL 或 Cux stream URL");
   if (!mime) throw new Error("请填写 MIME 类型");
 
   result.native = { canPlayType: normalizeNativeSupport(video.canPlayType(mime)) };

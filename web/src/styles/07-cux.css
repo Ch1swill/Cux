@@ -1,0 +1,232 @@
+/* Cux navigation */
+.lux-app .lux-brand-name, .cux-entry-brand {
+  font: 750 24px/1.1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -.045em;
+}
+.lux-app .lux-brand-logo { width: 32px; height: 32px; }
+.lux-app .lux-sidebar { padding: 23px 14px 12px; backdrop-filter: none; }
+.lux-sidebar .lux-sidebar-brand { padding: 0 10px 24px; }
+.lux-sidebar .lux-sidebar-search { margin-bottom: 18px; }
+.lux-sidebar .lux-sidebar-search input { height: 38px; font-size: 14px; padding-right: 54px; }
+.lux-sidebar .lux-sidebar-group-label { font-size: 12px; font-weight: 550; padding-bottom: 8px; }
+.lux-sidebar .lux-sidebar-group-spaced { margin-top: 14px; }
+.lux-app .lux-sidebar .lux-nav-link {
+  min-height: 40px;
+  gap: 12px;
+  padding-inline: 12px;
+  color: var(--lux-muted);
+  font-size: 14px;
+}
+.lux-app .lux-sidebar .lux-nav-link svg { color: currentColor; }
+.lux-app .lux-sidebar .lux-nav-link:hover { color: var(--lux-text); }
+.lux-app .lux-sidebar .lux-nav-link.is-active {
+  color: var(--lux-accent);
+  background: var(--lux-accent-soft);
+  box-shadow: none;
+}
+.lux-sidebar .lux-sidebar-status-pill { background: none; color: var(--lux-subtle); padding-block: 2px; }
+.lux-sidebar .lux-sidebar-user-mini { padding-block: 8px; }
+.lux-app .lux-header :is(.lux-sidebar-toggle-button,.lux-icon-button,.lux-user-button) {
+  box-shadow: none;
+  border-color: transparent;
+  background: transparent;
+}
+.lux-app .lux-header :is(.lux-sidebar-toggle-button,.lux-icon-button,.lux-user-button):hover { background: var(--lux-bg-pill-hover); }
+@media (min-width: 901px) {
+  .lux-app:not(.is-sidebar-collapsed) .lux-header .lux-user-button { display: none; }
+}
+@media (max-width: 900px) {
+  .lux-app .lux-brand-name { font-size: 21px; }
+  .lux-app .lux-brand-logo { width: 28px; height: 28px; }
+  .lux-app .lux-mobile-tab.is-active { background: transparent; color: var(--lux-accent); }
+}
+
+/* A single entry surface for sign-in and both steps of setup. */
+.cux-entry {
+  --lux-accent: var(--lux-silver-accent);
+  --lux-accent-foreground: var(--lux-silver-foreground);
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 36px;
+  background: radial-gradient(ellipse at 30% 36%, #1e908f16, transparent 64%), var(--lux-bg);
+}
+.cux-entry-frame {
+  display: grid;
+  grid-template-columns: 45fr 55fr;
+  width: min(100%, 948px);
+  min-height: 570px;
+  border-radius: 22px;
+  background: var(--lux-canvas-card);
+  box-shadow: 0 24px 80px #030d191e, 0 0 0 1px var(--lux-hairline);
+}
+.cux-entry-scene {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 22px 0 0 22px;
+  background: #0b1c2c;
+}
+.cux-entry-brand {
+  position: absolute;
+  z-index: 3;
+  top: 32px;
+  left: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: white;
+  font-size: 28px;
+  text-shadow: 0 1px 6px #001a3166;
+}
+.cux-entry-scene .lux-auth-visual, .cux-entry-lake {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+  background: transparent;
+}
+.cux-entry .lux-auth-poster-wall { object-position: center; }
+.cux-entry .lux-auth-visual-fade { width: 100%; background: linear-gradient(#06172b66, transparent 28%); }
+.cux-entry .lux-auth-credits { bottom: 16px; left: 16px; }
+.cux-entry .lux-auth-credits-panel { max-height: 135px; overflow: auto; max-width: calc(100vw - 64px); }
+.cux-entry-panel {
+  align-self: center;
+  min-width: 0;
+  padding: 48px clamp(36px, 4.4vw, 64px);
+}
+.cux-entry-panel .lux-auth-card { min-width: 0; }
+.cux-entry-steps { display: grid; grid-template-columns: 1fr auto; row-gap: 12px; font-size: 13px; font-weight: 600; color: var(--lux-muted); margin-bottom: 30px; }
+.cux-entry-track { grid-column: 1/-1; height: 3px; background: var(--lux-hairline); border-radius: 2px; }
+.cux-entry-track i { display: block; height: 100%; border-radius: inherit; background: var(--lux-accent); }
+.cux-entry .lux-auth-card h1 { font-size: 28px; font-weight: 680; margin: 0 0 10px; letter-spacing: -.03em; }
+.cux-entry .lux-auth-desc { color: var(--lux-muted); font-size: 15px; letter-spacing: normal; }
+.cux-entry .lux-auth-header { margin-bottom: 30px; }
+.cux-entry .lux-auth-form { gap: 18px; }
+.cux-entry .lux-auth-form label { font-size: 14px; color: var(--lux-text); }
+.cux-entry .lux-auth-form input:not([type=checkbox]), .cux-entry .lux-setup-postgres-fields input {
+  border: 1px solid var(--lux-line);
+  background: var(--lux-input-bg);
+  color: var(--lux-text);
+  border-radius: 9px;
+  height: 44px;
+  box-shadow: none;
+}
+.cux-entry .lux-auth-form input:focus, .cux-entry .lux-setup-postgres-fields input:focus { outline: 2px solid var(--lux-accent); outline-offset: 1px; }
+.cux-entry .lux-auth-password-toggle { color: var(--lux-muted); }
+.cux-entry .lux-setup-database-options legend { position: absolute; clip-path: inset(50%); }
+.cux-entry .lux-setup-database-options label { padding: 16px; border-radius: 12px; background: none; border-color: var(--lux-line); }
+.cux-entry .lux-setup-database-options label:has(input:checked) { background: var(--lux-accent-soft); border-color: var(--lux-accent); }
+.cux-entry .lux-choice-label { font-size: 15px; font-weight: 600; }
+.cux-entry .lux-setup-database-options .lux-choice-description { color: var(--lux-muted); font-size: 13px; }
+.cux-entry .lux-setup-database-actions { display: grid; grid-template-columns: 1fr 1.5fr; gap: 12px; margin-top: 26px; }
+.cux-entry .lux-button { border-radius: 9px; min-height: 44px; box-shadow: none; font-size: 14px; }
+.cux-entry .lux-auth-submit-btn, .cux-entry .lux-button-primary {
+  background: var(--lux-accent);
+  color: var(--lux-accent-foreground);
+  font-weight: 650;
+}
+.cux-entry .lux-auth-submit-btn { margin-top: 10px; }
+.cux-entry .lux-button:not(:disabled):hover { filter: brightness(1.06); box-shadow: none; }
+.cux-entry .lux-button:disabled { opacity: .48; }
+@media (max-width: 760px) {
+  .cux-entry {
+    padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+  }
+  .cux-entry-frame { grid-template-columns: minmax(0,1fr); max-width: 480px; min-height: 0; border-radius: 18px; }
+  .cux-entry-scene { height: clamp(160px, 26dvh, 226px); border-radius: 18px 18px 0 0; }
+  .cux-entry .lux-auth-poster-wall, .cux-entry-lake { object-position: 50% 58%; }
+  .cux-entry-scene::after { position: absolute; content: ""; inset: 0; background: linear-gradient(115deg,#081d37ad,transparent 60%); pointer-events: none; }
+  .cux-entry-brand { top: 22px; left: 22px; font-size: 23px; }
+  .cux-entry-brand img { width: 30px; height: 30px; }
+  .cux-entry-panel { padding: 24px clamp(18px, 5.8vw, 32px) 30px; }
+  .cux-entry-steps { margin-bottom: 22px; }
+  .cux-entry .lux-auth-card h1 { font-size: 24px; }
+  .cux-entry .lux-setup-database-actions { grid-template-columns: 1fr 1.35fr; gap: 8px; }
+  .cux-entry .lux-button { padding-inline: 8px; }
+  .cux-entry .lux-auth-form input { font-size: 16px; }
+}
+
+/* Keep artwork inside the feature area. */
+.lux-app .lux-home {
+  --cux-gutter: clamp(22px, 3vw, 44px);
+  max-width: 1392px;
+  margin-inline: auto;
+  padding: calc(var(--lux-header-height) + 18px) var(--cux-gutter) 96px;
+}
+.cux-welcome {
+  position: relative;
+  display: flex;
+  align-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 20px;
+  min-height: clamp(350px, 48vh, 530px);
+  padding: clamp(38px, 5vw, 80px);
+  color: white;
+  background: #0d2134;
+}
+.cux-welcome::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(72%, max(465px, 59vh));
+  z-index: -1;
+  background: linear-gradient(to right,#0d2134,transparent 55%), url(/cux-lake.svg) center 58% / cover;
+}
+.cux-welcome h1 { margin: 0; font-size: clamp(32px, 3.6vw, 52px); font-weight: 700; letter-spacing: -.04em; }
+.cux-welcome p { margin: 14px 0 30px; line-height: 1.7; color: #cedeeb; }
+.cux-start {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0 20px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 650;
+  border-radius: 10px;
+  background: #55e2cc;
+  color: #082127;
+}
+.cux-start:hover { background: #88fbe0; }
+.lux-app .lux-home-tint-bg { display: none; }
+.lux-app .lux-home .lux-hero {
+  min-height: clamp(330px, 46vh, 518px);
+  background: var(--lux-hero-tint-bottom);
+  border-radius: 18px;
+  color: #fff;
+}
+.lux-app .lux-hero .lux-hero-art-stage { mask-image: none; }
+.lux-app .lux-home .lux-hero .lux-hero-overlay {
+  background: linear-gradient(0deg, #06101cde, transparent 72%), linear-gradient(90deg,#07142066,transparent 78%);
+}
+.lux-app .lux-home .lux-hero-copy { align-items: flex-start; text-align: left; margin: 0 auto 26px 0; padding-inline: clamp(30px,4vw,64px); }
+.lux-app .lux-hero-copy :is(.lux-hero-title,.lux-hero-title-text) { text-align: left; color: #fff; }
+.lux-app .lux-hero-copy :is(p,.lux-hero-meta) { color: #d4e0ed; text-align: left; }
+.lux-app .lux-home .lux-hero-ratings .lux-rating-badge { background: #0312208c; color: #f6faff; }
+.lux-app .lux-home .lux-hero-ratings :is(strong,small) { color: #f6faff; }
+.lux-app .lux-home .lux-hero-dot .lux-hero-dot-circle { background: #ffffff73; }
+.lux-app .lux-home .lux-hero-dot.is-active .lux-hero-dot-circle { background: #fff; }
+.lux-app .lux-home-content { padding: 30px 0 0; max-width: none; }
+.lux-app .lux-home-content .lux-section-heading h2 { font-size: 21px; letter-spacing: -.02em; }
+.lux-app .lux-home-content .lux-section-action-link { font-size: 13px; color: var(--lux-muted); }
+@media (max-width: 700px) {
+  .lux-app .lux-home { --cux-gutter: 16px; padding-top: calc(68px + env(safe-area-inset-top)); }
+  .cux-welcome {
+    align-items: flex-end;
+    min-height: clamp(420px,64dvh,560px);
+    padding: 28px 24px;
+    border-radius: 16px;
+  }
+  .cux-welcome::before { inset: 0 0 21%; width: 100%; background: linear-gradient(0deg,#0d2134,transparent 23%),url(/cux-lake.svg) center 47% / cover; }
+  .cux-welcome h1 { font-size: 28px; }
+  .cux-welcome p { margin: 8px 0 20px; font-size: 14px; }
+  .lux-app .lux-home .lux-hero { min-height: clamp(330px,49vh,460px); border-radius: 14px; }
+  .lux-app .lux-home .lux-hero-copy { width: 100%; padding-inline: 19px; margin-bottom: 15px; }
+  .lux-app .lux-home .lux-hero-title { font-size: 27px; }
+  .lux-app .lux-home-content { padding-top: 20px; }
+  .lux-app .lux-home-content .lux-section-heading h2 { font-size: 18px; }
+}

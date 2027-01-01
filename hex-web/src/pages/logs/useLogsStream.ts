@@ -77,7 +77,6 @@ export function useLogsStream({
   const [exporting, setExporting] = useState(false)
   const [categories, setCategories] = useState<string[]>([])
   const [levelCounts, setLevelCounts] = useState<Record<string, number>>({})
-  const [debug115Enabled, setDebug115Enabled] = useState(false)
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [total, setTotal] = useState(0)
@@ -129,38 +128,6 @@ export function useLogsStream({
     }
     atLiveEdgeRef.current = true
   }, [])
-
-  const fetchDebug115Status = useCallback(async () => {
-    try {
-      const res = await apiFetch("/api/debug/115")
-      if (!res.ok) return
-      const data = await res.json()
-      setDebug115Enabled(Boolean(data.enabled))
-    } catch {
-      // ignore
-    }
-  }, [])
-
-  const setDebug115 = useCallback(
-    async (next: boolean) => {
-      try {
-        const res = await apiFetch("/api/debug/115", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ enabled: next }),
-        })
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}))
-          throw new Error(data.error || `HTTP ${res.status}`)
-        }
-        setDebug115Enabled(next)
-        toast({ text: next ? "已开启 115 接口详细调试" : "已关闭 115 接口详细调试", variant: "info" })
-      } catch {
-        toast({ text: "切换 115 调试状态失败", variant: "error" })
-      }
-    },
-    [toast],
-  )
 
   const fetchCategories = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -442,12 +409,6 @@ export function useLogsStream({
     immediate: true,
   })
 
-  useEffect(() => {
-    if (!enabled) return
-    const start = setTimeout(fetchDebug115Status, 0)
-    return () => clearTimeout(start)
-  }, [enabled, fetchDebug115Status])
-
   const handleScroll = useCallback(() => {
     const el = containerRef.current
     if (!el) return
@@ -532,8 +493,6 @@ export function useLogsStream({
     exporting,
     categories,
     levelCounts,
-    debug115Enabled,
-    setDebug115,
     page,
     totalPages,
     total,

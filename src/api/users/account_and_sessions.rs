@@ -81,8 +81,12 @@ pub(in super::super) async fn auth_update_account_profile(
     WebCsrfUser(user): WebCsrfUser,
     headers: HeaderMap,
     State(state): State<ReadyAppState>,
+    cux: Option<axum::Extension<crate::api::cux::Cux>>,
     Json(request): Json<AuthProfilePatch>,
 ) -> ApiResult {
+    if cux.is_some() && request.email.is_some() {
+        return Err(ApiError::bad_request(&headers, "此服务器不支持邮箱验证"));
+    }
     let database = state.database();
     let users = state.user_store();
     let user_id = user.id.to_string();

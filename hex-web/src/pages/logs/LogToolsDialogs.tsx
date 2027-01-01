@@ -1,4 +1,4 @@
-import { Bug, CalendarDays, Download, FileJson, ScrollText, Sparkles, Trash2 } from "lucide-react"
+import { CalendarDays, Download, FileJson, ScrollText, Sparkles, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -9,7 +9,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { SegmentedControl } from "@/components/ui/segmented-control"
-import { Switch } from "@/components/ui/switch"
 import type { LogDensity, LogSortOrder } from "../logsView"
 
 export interface HostLogExportConfig {
@@ -27,13 +26,11 @@ interface LogToolsDialogProps {
   open: boolean
   sortOrder: LogSortOrder
   density: LogDensity
-  debug115Enabled: boolean
   exporting: boolean
   hostLogExport?: HostLogExportConfig
   onOpenChange: (open: boolean) => void
   onChangeSortOrder: (next: LogSortOrder) => void
   onChangeDensity: (next: LogDensity) => void
-  onToggleDebug115: (next: boolean) => void
   onExport: (format: "text" | "json") => void
   onRequestClear: () => void
 }
@@ -42,13 +39,11 @@ export function LogToolsDialog({
   open,
   sortOrder,
   density,
-  debug115Enabled,
   exporting,
   hostLogExport,
   onOpenChange,
   onChangeSortOrder,
   onChangeDensity,
-  onToggleDebug115,
   onExport,
   onRequestClear,
 }: LogToolsDialogProps) {
@@ -101,23 +96,6 @@ export function LogToolsDialog({
                   { value: "comfortable", label: "舒适" },
                 ]}
               />
-            </div>
-          </div>
-
-          {/* 底层诊断 */}
-          <div className="space-y-2.5 rounded-2xl border border-border/75 bg-secondary/30 p-3">
-            <div className="text-[11px] font-semibold text-muted-foreground">诊断追踪</div>
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-                  <Bug className="h-3.5 w-3.5 text-muted-foreground" />
-                  115 接口详细调试
-                </div>
-                <div className="text-[11px] text-muted-foreground">
-                  排查网盘接口异常时临时开启，平时建议保持关闭
-                </div>
-              </div>
-              <Switch checked={debug115Enabled} onCheckedChange={onToggleDebug115} />
             </div>
           </div>
 

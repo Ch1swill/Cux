@@ -5,37 +5,27 @@ import { baseRule, mediaStyles, stylesheet as allStyles } from "./style-source.m
 
 const stylesheet = allStyles;
 
-test("login split layout keeps one constant left/right ratio at every desktop width", () => {
-  const splitLayoutRule = stylesheet.match(/\.lux-auth-screen\.lux-auth-split-layout\s*\{([^}]*)\}/)?.[1] ?? "";
-  const visualShare = Number(splitLayoutRule.match(/--lux-auth-split-visual:\s*([\d.]+)%/)?.[1]);
-  const panelShare = Number(splitLayoutRule.match(/--lux-auth-split-panel:\s*([\d.]+)%/)?.[1]);
-
-  assert.ok(Number.isFinite(visualShare), "split layout must declare --lux-auth-split-visual");
-  assert.ok(Number.isFinite(panelShare), "split layout must declare --lux-auth-split-panel");
-  assert.equal(visualShare + panelShare, 100, "visual and panel shares must add up to 100%");
-  assert.ok(panelShare >= 30 && panelShare <= 45, `panel share ${panelShare}% must stay a moderate split`);
-
-  const visualRule = baseRule(".lux-auth-visual");
-  const panelRule = baseRule(".lux-auth-panel");
-
-  assert.match(visualRule, /flex:\s*0 0 var\(--lux-auth-split-visual/);
-  assert.match(visualRule, /width:\s*var\(--lux-auth-split-visual/);
-  assert.match(panelRule, /flex:\s*0 0 var\(--lux-auth-split-panel/);
-  assert.match(panelRule, /width:\s*var\(--lux-auth-split-panel/);
-  assert.doesNotMatch(panelRule, /width:\s*\d+px/, "panel must not keep a fixed pixel width");
+test("Cux shares a flexible two-column frame between sign-in and setup", () => {
+  const frame = baseRule(".cux-entry-frame");
+  assert.match(frame, /grid-template-columns:\s*45fr 55fr/);
+  assert.match(frame, /width:\s*min\(100%, 948px\)/);
+  assert.match(baseRule(".cux-entry-panel"), /min-width:\s*0/);
+  for (const page of ["LoginPage", "SetupPage"]) {
+    const source = readFileSync(new URL("../src/features/auth/" + page + ".tsx", import.meta.url), "utf8");
+    assert.match(source, /<AuthFrame\b/);
+  }
 });
 
-test("login split layout collapses to one column on narrow viewports", () => {
-  const mobileStyles = mediaStyles("(max-width: 1024px)");
-
-  assert.match(mobileStyles, /\.lux-auth-visual\s*\{\s*display:\s*none/);
-  assert.match(mobileStyles, /\.lux-auth-panel\s*\{[^}]*width:\s*100%/);
+test("the entry layout stacks a short landscape above the form on phones", () => {
+  const mobileStyles = mediaStyles("(max-width: 760px)");
+  assert.match(mobileStyles, /\.cux-entry-frame\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.match(mobileStyles, /\.cux-entry-scene\s*\{[^}]*height:\s*clamp\(/);
 });
 
-test("login background art fills the left visual column edge to edge", () => {
-  const visualRule = baseRule(".lux-auth-visual");
-
-  assert.match(visualRule, /min-height:\s*100dvh/);
+test("login backgrounds fill the entry scene", () => {
+  const visualRule = baseRule(".cux-entry-scene .lux-auth-visual");
+  assert.match(visualRule, /position:\s*absolute/);
+  assert.match(visualRule, /inset:\s*0/);
 
   for (const [name, selector] of [
     ["poster wall", ".lux-auth-poster-wall"],
@@ -55,7 +45,7 @@ test("login background art fills the left visual column edge to edge", () => {
   assert.match(posterRule, /position:\s*absolute/);
   assert.match(posterRule, /translate\(-50%,\s*-50%\)/);
   assert.match(posterRule, /max-width:\s*min\(76%,\s*560px\)/);
-  assert.match(posterRule, /max-height:\s*82vh/);
+  assert.match(posterRule, /max-height:\s*82%/);
   assert.doesNotMatch(posterRule, /object-fit:\s*cover/);
 
   // 单幅图改成绝对定位铺满后，署名叠加在视觉区上，不再需要居中的内容包裹层。

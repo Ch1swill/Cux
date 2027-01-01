@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { chooseLuxOptionByValue } from "./lux-select-helpers";
 import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -1185,8 +1186,6 @@ describe("AdminLibrariesPage library cards", () => {
   });
 
   it("sizes the image strategy grids for the fields that remain", () => {
-    // Both grids lost the minimum-width field; a leftover empty track would show as a gap.
-    expect(allStyles).toMatch(/\.lux-library-strategy-image-limits\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s);
     expect(allStyles).toMatch(/\.lux-library-override-fields\s*\{[^}]*grid-template-columns:\s*1\.2fr \.8fr;/s);
     // The removed width column was the only reason to cap two matrix cells; the scraper-role
     // column must keep its full width.
@@ -1205,12 +1204,12 @@ describe("AdminLibrariesPage library cards", () => {
 
     expect(container.textContent).toContain("全局策略");
     expect(container.textContent).toContain("额外保存元数据到 metadata");
-    expect(container.textContent).toContain("图像抓取");
+    expect(container.textContent).toContain("图片刮削设置");
     expect(container.textContent).toContain("光盘封面");
     expect(container.textContent).toContain("壁纸");
     expect(container.textContent).not.toContain("最小下载宽度");
-    // Only the backdrop count is left in that grid, so it must not occupy a second empty track.
-    expect(container.querySelector(".lux-library-strategy-image-limits")?.children).toHaveLength(1);
+    expect(container.querySelectorAll(".lux-artwork-matrix tbody tr")).toHaveLength(9);
+    expect(container.querySelector<HTMLDetailsElement>(".lux-artwork-advanced")?.open).toBe(false);
     expect(container.textContent).toContain("字幕默认值");
     expect(container.textContent).toContain("存储预估");
   });
@@ -1235,7 +1234,7 @@ describe("AdminLibrariesPage library cards", () => {
     expect(container.textContent).toContain("锁定的 NFO 字段不会被替换");
   });
 
-  it("renders the thumbnail scraping segmented control and saves screenshot-first", async () => {
+  it("saves a separate thumbnail source without changing poster selection", async () => {
     const updateSettings = vi.spyOn(api, "updateAdminSettings").mockResolvedValue({
       resumePlayedPercent: 90,
       resumeMinTicks: 1_200_000_000,
@@ -1267,11 +1266,8 @@ describe("AdminLibrariesPage library cards", () => {
         .find((button) => button.textContent?.includes("高级"))
         ?.click();
     });
-    const group = container.querySelector<HTMLElement>("[role='radiogroup'][aria-label='缩略图刮削方式']");
-    expect(group?.textContent).toContain("不刮削");
-    expect(group?.textContent).toContain("截图优先");
-    expect(group?.textContent).toContain("刮削器优先");
-    await act(async () => group?.querySelector<HTMLInputElement>("input[value='SCREENSHOT_FIRST']")?.click());
+    await chooseLuxOptionByValue(container, "横版缩略图来源", "SCREENSHOT");
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="电影海报"]')?.checked).toBe(true);
     await act(async () => {
       [...container.querySelectorAll<HTMLButtonElement>("button")]
         .find((button) => button.textContent?.includes("保存全局策略"))
@@ -1280,7 +1276,7 @@ describe("AdminLibrariesPage library cards", () => {
 
     expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({
       mediaStrategy: expect.objectContaining({
-        images: expect.objectContaining({ thumbnailScrapingMode: "SCREENSHOT_FIRST" }),
+        images: expect.objectContaining({ poster: true, levels: { movie: { artworks: { thumbnail: { sources: ["SCREENSHOT"] } } } } }),
       }),
     }));
   });
@@ -1331,9 +1327,7 @@ describe("AdminLibrariesPage library cards", () => {
         .find((button) => button.textContent?.includes("高级"))
         ?.click();
     });
-    const artworkToggle = [...container.querySelectorAll<HTMLLabelElement>(".lux-library-strategy-toggle")]
-      .find((label) => label.textContent?.includes("艺术图"))
-      ?.querySelector<HTMLInputElement>("input");
+    const artworkToggle = container.querySelector<HTMLInputElement>('input[aria-label="电影艺术图"]');
     const metadataToggle = [...container.querySelectorAll<HTMLLabelElement>(".lux-library-strategy-toggle")]
       .find((label) => label.textContent?.includes("额外保存元数据到 metadata"))
       ?.querySelector<HTMLInputElement>("input");
@@ -1347,7 +1341,7 @@ describe("AdminLibrariesPage library cards", () => {
 
     expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({
       mediaStrategy: expect.objectContaining({
-        images: expect.objectContaining({ artwork: true, writeToMetadata: true }),
+        images: expect.objectContaining({ levels: { movie: { artworks: { artwork: { enabled: true } } } }, writeToMetadata: true }),
       }),
     }));
   });
@@ -1369,10 +1363,9 @@ describe("AdminLibrariesPage library cards", () => {
 
     const customMode = dialog?.querySelectorAll<HTMLInputElement>(".lux-library-override-modes input")[1];
     await act(async () => customMode?.click());
-    // Metadata language and backdrop count remain; the width select no longer leaves a gap.
-    expect(dialog?.querySelectorAll(".lux-library-override-fields > *")).toHaveLength(2);
-    const thumbnailMode = dialog?.querySelector<HTMLElement>("[role='radiogroup'][aria-label='缩略图刮削方式']");
-    await act(async () => thumbnailMode?.querySelector<HTMLInputElement>("input[value='NONE']")?.click());
+    const poster = dialog?.querySelector<HTMLInputElement>('input[aria-label="电影海报"]');
+    await act(async () => poster?.click());
+    expect(dialog?.querySelector<HTMLInputElement>('input[aria-label="电影横版缩略图"]')?.checked).toBe(true);
     await act(async () => {
       [...(dialog?.querySelectorAll<HTMLButtonElement>(".lux-library-override-actions button") ?? [])]
         .find((button) => button.textContent?.includes("保存策略"))
@@ -1381,7 +1374,7 @@ describe("AdminLibrariesPage library cards", () => {
 
     expect(updateLibrary).toHaveBeenCalledWith("library-1", expect.objectContaining({
       mediaStrategy: expect.objectContaining({
-        images: expect.objectContaining({ thumbnailScrapingMode: "NONE" }),
+        images: expect.objectContaining({ levels: { movie: { artworks: { poster: { enabled: false } } } } }),
       }),
     }));
   });

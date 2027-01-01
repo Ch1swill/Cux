@@ -38,9 +38,6 @@ export function AdminUserPlaybackSessionsPanel({ user }: { user: AdminUser }) {
         queryClient.invalidateQueries({
           queryKey: queryKeys.adminDashboard,
         }),
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.adminTranscodingSessions,
-        }),
       ]);
     },
     onError: (cause) => {
@@ -92,7 +89,7 @@ export function AdminUserPlaybackSessionsPanel({ user }: { user: AdminUser }) {
 
   async function requestStop(session: AdminUserPlaybackSession) {
     if (!session.canStop || stopSession.isPending) return;
-    if (!(await confirm("将停止此用户通过 Lux 服务端 HLS 进行的播放。用户登录仍然有效。确定停止吗？"))) return;
+    if (!(await confirm("将停止此用户通过 Cux 服务端 HLS 进行的播放。用户登录仍然有效。确定停止吗？"))) return;
     setNotice("");
     setActionError("");
     stopSession.mutate(session.id);
@@ -107,7 +104,7 @@ export function AdminUserPlaybackSessionsPanel({ user }: { user: AdminUser }) {
         </div>
       </div>
       <p className="lux-admin-muted lux-admin-user-playback-boundary">
-        仅 Lux 服务端 HLS 会话可由此处停止。直放与 STRM 外部播放无法保证立即中断；停止播放不会撤销用户登录。
+        仅 Cux 服务端 HLS 会话可由此处停止。直放与 STRM 外部播放无法保证立即中断；停止播放不会撤销用户登录。
       </p>
       {actionError ? <p className="lux-error-copy" role="alert">停止播放失败：{actionError}</p> : null}
       {notice ? <p role="status">{notice}</p> : null}
@@ -226,7 +223,7 @@ function formatPlaybackTicks(ticks: number) {
 }
 
 function playbackMethodLabel(session: AdminUserPlaybackSession) {
-  if (session.playbackPlan === "SERVER_HLS") return "Lux 服务端 HLS";
+  if (session.playbackPlan === "SERVER_HLS") return "Cux 服务端 HLS";
   if (session.playMethod === "DirectStream") return "直通播放";
   if (session.playMethod === "Transcode") return "服务端转码";
   return "直放 / 外部播放";

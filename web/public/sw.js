@@ -7,8 +7,8 @@ const OFFLINE_HTML = `<!doctype html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#000000" />
-  <title>Lux - 正在重新连接</title>
+  <meta name="theme-color" content="#0b1119" />
+  <title>Cux - 正在重新连接</title>
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -17,7 +17,7 @@ const OFFLINE_HTML = `<!doctype html>
       display: grid;
       place-items: center;
       padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
-      background: radial-gradient(circle at 50% 24%, #1a1d26 0%, #090a0e 52%, #000000 100%);
+      background: radial-gradient(circle at 50% 24%, #1a1d26 0%, #090a0e 52%, #0b1119 100%);
       color: #f5f5f7;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
       -webkit-font-smoothing: antialiased;
@@ -50,7 +50,7 @@ const OFFLINE_HTML = `<!doctype html>
 </head>
 <body>
   <main>
-    <h1>暂时无法连接 Lux 服务器</h1>
+    <h1>暂时无法连接 Cux 服务器</h1>
     <p>服务器可能正在重启或当前网络已断开，请稍后重试。</p>
     <button type="button" onclick="location.reload()">重新连接</button>
   </main>

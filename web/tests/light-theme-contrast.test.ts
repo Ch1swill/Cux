@@ -53,7 +53,7 @@ function composedBadgeBackground(rule: string) {
 describe("light theme contrast", () => {
   it("keeps home content text readable on the light tinted background", () => {
     expect(lightThemeRootRule()).toContain("--lux-hero-tint-top: #ffffff");
-    expect(lightThemeRootRule()).toContain("--lux-bg: #ffffff");
+    expect(lightThemeRootRule()).toContain("--lux-bg: #f4f7f9");
     expect(lightThemeRule(".lux-home-content")).toContain("background: transparent");
     expect(lightThemeRule(".lux-section-heading h2")).toContain("color: var(--lux-text)");
     expect(lightThemeRule(".lux-library-card strong")).toContain("color: var(--lux-text)");
@@ -249,7 +249,7 @@ describe("light theme contrast", () => {
     expect(lightThemeRootRule()).toContain("--lux-focus-ring: #1d1d1f");
     expect(cssRule(":focus-visible")).toContain("outline: 2px solid var(--lux-focus-ring)");
     expect(lightThemeRule(".lux-library-strategy-toggle input:focus-visible + span + i")).toContain("outline: 2px solid var(--lux-focus-ring)");
-    expect(lightThemeRule(".lux-thumbnail-scraping-mode input:focus-visible + span")).toContain("outline: 2px solid var(--lux-focus-ring)");
+    expect(cssRule(".lux-artwork-matrix input:focus-visible")).toContain("outline: 2px solid var(--lux-focus-ring)");
   });
 
   it("keeps the plugin configuration dialog readable in light mode", () => {

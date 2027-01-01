@@ -1,15 +1,15 @@
 {
   "id": "/",
-  "name": "Lux",
-  "short_name": "Lux",
-  "description": "Lux 个人媒体库与订阅中心",
+  "name": "Cux",
+  "short_name": "Cux",
+  "description": "Cux 家庭媒体库",
   "lang": "zh-CN",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#0b1119",
+  "theme_color": "#0b1119",
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -50,9 +50,9 @@
       ]
     },
     {
-      "name": "订阅",
-      "short_name": "订阅",
-      "url": "/admin/discover",
+      "name": "媒体库",
+      "short_name": "媒体库",
+      "url": "/libraries",
       "icons": [
         {
           "src": "/icons/icon-192.png",

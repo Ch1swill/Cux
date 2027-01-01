@@ -171,7 +171,7 @@ export function EmbyMigrationPluginConfig({ plugin }: { plugin: AdminPlugin }) {
     <div className="lux-emby-migration-plugin-config">
       <div className="lux-emby-migration-intro">
         <div>
-          <span className="lux-admin-eyebrow">Emby → Lux</span>
+          <span className="lux-admin-eyebrow">Emby → Cux</span>
           <p>按三个步骤完成迁移，只处理你明确选择的 Emby 用户。</p>
         </div>
         <span className="lux-emby-flow-label">3 步完成</span>
@@ -406,7 +406,7 @@ function MigrationWorkspace({ connection, currentStep, onStepChange, selectedUse
                 <legend>迁移内容</legend>
                 <div className="lux-emby-scope-options">
                   <MigrationScopeOption checked={scope.userProfile} onChange={(checked) => toggleScopeCategory("userProfile", checked)} title="用户资料" detail="账号状态、远程访问和下载权限" />
-                  <MigrationScopeOption checked={scope.libraryAccess} onChange={(checked) => toggleScopeCategory("libraryAccess", checked)} title="媒体库权限" detail="按来源媒体库映射 Lux 访问权限" />
+                  <MigrationScopeOption checked={scope.libraryAccess} onChange={(checked) => toggleScopeCategory("libraryAccess", checked)} title="媒体库权限" detail="按来源媒体库映射 Cux 访问权限" />
                   <MigrationScopeOption checked={scope.personFavorites} onChange={(checked) => toggleScopeCategory("personFavorites", checked)} title="人物收藏" detail="迁移 Emby 中收藏的演员和人物" />
                 </div>
                 <div className="lux-emby-state-fields" role="group" aria-labelledby="emby-migration-media-state-heading">
@@ -420,12 +420,12 @@ function MigrationWorkspace({ connection, currentStep, onStepChange, selectedUse
                 {!hasSelectedScope ? <p className="lux-emby-scope-warning" role="alert">至少选择一项迁移内容</p> : null}
               </fieldset>
               {requiresTargetLibraries ? <fieldset className="lux-emby-migration-scope">
-                <legend>目标 Lux 媒体库</legend>
+                <legend>目标 Cux 媒体库</legend>
                 <p className="lux-emby-target-library-hint">只会写入勾选媒体库中的状态和访问权限；未勾选的库不会迁移。</p>
-                {targetLibraries.isPending ? <LoadingState label="正在读取 Lux 媒体库…" /> : targetLibraries.error ? <InlineError message={targetLibraries.error.message} /> : enabledTargetLibraries.length ? <div className="lux-emby-scope-options">
-                  {enabledTargetLibraries.map((library) => <LuxCheckbox key={library.id} aria-label={`选择目标 Lux 媒体库 ${library.name}`} checked={selectedTargetLibraryIds.includes(library.id)} onChange={() => toggleTargetLibrary(library.id)} label=<>{library.name}</> description=<>{library.kind}</> />)}
-                </div> : <EmptyState label="没有可用的 Lux 媒体库" detail="请先启用至少一个媒体库，再迁移媒体状态或库权限。" />}
-                {!targetLibraries.isPending && !targetLibraries.error && selectedTargetLibraryIds.length === 0 ? <p className="lux-emby-scope-warning" role="alert">请选择至少一个目标 Lux 媒体库</p> : null}
+                {targetLibraries.isPending ? <LoadingState label="正在读取 Cux 媒体库…" /> : targetLibraries.error ? <InlineError message={targetLibraries.error.message} /> : enabledTargetLibraries.length ? <div className="lux-emby-scope-options">
+                  {enabledTargetLibraries.map((library) => <LuxCheckbox key={library.id} aria-label={`选择目标 Cux 媒体库 ${library.name}`} checked={selectedTargetLibraryIds.includes(library.id)} onChange={() => toggleTargetLibrary(library.id)} label=<>{library.name}</> description=<>{library.kind}</> />)}
+                </div> : <EmptyState label="没有可用的 Cux 媒体库" detail="请先启用至少一个媒体库，再迁移媒体状态或库权限。" />}
+                {!targetLibraries.isPending && !targetLibraries.error && selectedTargetLibraryIds.length === 0 ? <p className="lux-emby-scope-warning" role="alert">请选择至少一个目标 Cux 媒体库</p> : null}
               </fieldset> : null}
               <div className="lux-emby-migration-scope-note"><CheckCircle2 size={15} /><span>只读取勾选用户和迁移类别；未选择的类别不会向 Emby 发起请求。</span></div>
             </>
@@ -449,14 +449,14 @@ function MigrationWorkspace({ connection, currentStep, onStepChange, selectedUse
             <legend>已有播放状态</legend>
             <div className="lux-emby-merge-options">
               <MergePolicyOption value="MERGE" selected={mergePolicy} onChange={onMergePolicyChange} title="合并" detail="保留两边更完整的状态（推荐）" />
-              <MergePolicyOption value="OVERWRITE" selected={mergePolicy} onChange={onMergePolicyChange} title="覆盖" detail="使用 Emby 的状态覆盖 Lux" />
-              <MergePolicyOption value="SKIP" selected={mergePolicy} onChange={onMergePolicyChange} title="跳过" detail="不修改 Lux 已有状态" />
+              <MergePolicyOption value="OVERWRITE" selected={mergePolicy} onChange={onMergePolicyChange} title="覆盖" detail="使用 Emby 的状态覆盖 Cux" />
+              <MergePolicyOption value="SKIP" selected={mergePolicy} onChange={onMergePolicyChange} title="跳过" detail="不修改 Cux 已有状态" />
             </div>
           </fieldset>
           <div className="lux-emby-migration-action">
             <div><strong>{selectedUserIds.length > 0 ? `准备迁移 ${selectedUserIds.length} 位用户` : "请返回第二步选择用户"}</strong><span>迁移会在后台运行；媒体数据只会写入已选目标库。</span></div>
             <div className="lux-emby-migration-action-buttons">
-              <LuxButton tone="secondary" type="button" aria-label="生成 Emby 完整诊断预览" title="完整诊断会读取所选来源数据，但不会写入 Lux 媒体状态" disabled={!canCreate || createJob.isPending} onClick={() => createJob.mutate(true)}><RefreshCw size={15} /> 完整诊断预览</LuxButton>
+              <LuxButton tone="secondary" type="button" aria-label="生成 Emby 完整诊断预览" title="完整诊断会读取所选来源数据，但不会写入 Cux 媒体状态" disabled={!canCreate || createJob.isPending} onClick={() => createJob.mutate(true)}><RefreshCw size={15} /> 完整诊断预览</LuxButton>
               <LuxButton tone="primary" type="button" aria-label="开始 Emby 迁移" disabled={!canCreate || createJob.isPending} onClick={() => createJob.mutate(false)}><CloudDownload size={15} /> {createJob.isPending ? "创建中…" : active ? "迁移进行中" : "开始迁移"}</LuxButton>
             </div>
           </div>

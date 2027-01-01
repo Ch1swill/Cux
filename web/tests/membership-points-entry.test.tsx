@@ -53,8 +53,7 @@ describe("decoupled core entry points (no embedded payment/points, native My Req
     expect(container.textContent).not.toContain("会员自助购买");
   });
 
-  it("renders native My Media Requests on AccountPage and supports CSRF-protected withdraw", async () => {
-    writeStoredCsrfToken("csrf-portal-token");
+  it("keeps account preferences without exposing requests or sending portal calls", async () => {
     vi.spyOn(api, "accountProfile").mockResolvedValue({
       user: { id: "user-1", usernameNormalized: "alice", displayName: "Alice", email: "alice@example.com" },
     } as never);
@@ -74,35 +73,7 @@ describe("decoupled core entry points (no embedded payment/points, native My Req
       updatedAt: null,
     });
 
-    let withdrawn = false;
-    const withdrawCalls: Array<{ url: string; method?: string; headers?: HeadersInit }> = [];
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      if (url === "/api/hex/portal/media-requests") {
-        return jsonResponse({
-          items: withdrawn
-            ? []
-            : [{
-                id: 42,
-                kind: "movie",
-                tmdb_id: 1001,
-                title: "沙丘 2",
-                year: 2024,
-                requested_seasons: [],
-                status: "pending",
-                charge_status: "none",
-                can_withdraw: true,
-                created_at: "2026-12-28T08:00:00Z",
-              }],
-        });
-      }
-      if (url === "/api/hex/portal/media-requests/42" && init?.method === "DELETE") {
-        withdrawCalls.push({ url, method: init.method, headers: init.headers });
-        withdrawn = true;
-        return jsonResponse({ ok: true });
-      }
-      return jsonResponse({}, 404);
-    });
+    const fetchMock = vi.fn(async () => jsonResponse({}, 404));
     vi.stubGlobal("fetch", fetchMock);
 
     container = document.createElement("div");
@@ -130,28 +101,14 @@ describe("decoupled core entry points (no embedded payment/points, native My Req
     });
 
     await act(async () => {
-      await vi.waitFor(() => expect(container.textContent).toContain("沙丘 2"));
+      await vi.waitFor(() => expect(container.querySelector(".lux-account-profile-form")).not.toBeNull());
+      expect(container.textContent).not.toContain("我的求片");
+      expect(container.querySelector('input[type="email"]')).toBeNull();
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes("media-requests"))).toBe(false);
     });
 
     expect(container.querySelector('a[href="/portal"]')).toBeNull();
     expect(container.querySelector('a[href="/pay"]')).toBeNull();
-    expect(container.querySelector("#requests")).not.toBeNull();
-    expect(container.textContent).toContain("待审核");
-
-    const withdrawBtn = [...container.querySelectorAll<HTMLButtonElement>("#requests button")].find((btn) =>
-      btn.textContent?.includes("撤回"),
-    );
-    expect(withdrawBtn).toBeDefined();
-
-    await act(async () => {
-      withdrawBtn?.click();
-      await vi.waitFor(() => expect(withdrawCalls).toHaveLength(1));
-    });
-
-    expect(withdrawCalls[0]?.headers).toMatchObject({ "X-CSRF-Token": "csrf-portal-token" });
-    await act(async () => {
-      await vi.waitFor(() => expect(container.textContent).toContain("已撤回《沙丘 2》的求片申请"));
-    });
   });
 
   it("shows user expiry and IP threshold in AdminUsersPage without points and links to validity tab", async () => {

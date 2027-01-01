@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { PersonDetailPage } from "../src/features/detail/PersonDetailPage";
 import { isValidPeopleSearchQuery, SearchPage } from "../src/features/search/SearchPage";
-import { partitionDiscoverItems } from "../src/features/search/SearchDiscoverSection";
 import { addRecentSearch, loadRecentSearches } from "../src/features/search/recent-searches";
 import { api, ApiError } from "../src/lib/api/client";
 import { queryKeys } from "../src/lib/api/query-keys";
@@ -591,78 +590,11 @@ describe("actor search and filmography", () => {
     expect(loadRecentSearches("user-b")).toEqual([]);
   });
 
-  it("searches out-of-library TMDB titles for admins and triggers prepare subscription / resource search in place", async () => {
-    const partitioned = partitionDiscoverItems(
-      [
-        { kind: "movie", tmdb_id: 100, title: "库内电影", year: 2024, subscribed: false },
-        { kind: "tv", tmdb_id: 200, title: "未入库新剧", year: 2025, subscribed: false },
-      ],
-      [{ id: "local-100", title: "库内电影", itemType: "MOVIE", productionYear: 2024, providerIds: { Tmdb: "100" } }],
-    );
-    expect(partitioned.map((entry) => entry.item.title)).toEqual(["未入库新剧", "库内电影"]);
-    expect(partitioned[0]?.inLibrary).toBe(false);
-    expect(partitioned[1]?.inLibrary).toBe(true);
-    expect(partitioned[1]?.localItemId).toBe("local-100");
-
+  it("keeps admin search local even when the library has no match", async () => {
     vi.spyOn(api, "search").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 24 });
     vi.spyOn(api, "searchPeople").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 12 });
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.includes("/discover/search")) {
-        return new Response(
-          JSON.stringify({
-            results: [
-              {
-                kind: "tv",
-                tmdb_id: 95396,
-                title: "人生切割术",
-                year: 2022,
-                original_language: "en",
-                subscribed: false,
-              },
-            ],
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      if (url.includes("/subscriptions/prepare")) {
-        return new Response(
-          JSON.stringify({
-            kind: "tv",
-            tmdb_id: 95396,
-            title: "人生切割术",
-            year: 2022,
-            seasons: [{ season_number: 1, name: "第 1 季", episode_count: 9, aired_count: 9, emby_owned: 0 }],
-            emby_owned_total: 0,
-            smart_policy: {
-              target_resolution: "2160p",
-              target_source: "web",
-              strict_resolution: false,
-              allow_upgrade: true,
-              watchable_languages: ["zh"],
-              movie_wait_hours: 12,
-              episode_wait_hours: 6,
-              exclude_dv_p5: true,
-            },
-            smart_explanation: "智能策略",
-            default_storage_id: "115",
-            default_delivery_order: ["share_transfer"],
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      if (url.includes("/subscription-rules")) {
-        return new Response(JSON.stringify({ rules: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
-      }
-      if (url.includes("/subscriptions/settings")) {
-        return new Response(JSON.stringify({ data: { available_sources: [], source_order: [] } }), { status: 200, headers: { "Content-Type": "application/json" } });
-      }
-      if (url.includes("/storages")) {
-        return new Response(JSON.stringify({ storages: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
-      }
-      return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
-    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
 
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(queryKeys.me, {
@@ -682,19 +614,8 @@ describe("actor search and filmography", () => {
     await flushReact();
     await flushReact();
 
-    // Local library missed, but out-of-library discover results replace the empty state cleanly.
-    expect(container?.querySelector(".lux-search-empty-panel")).toBeNull();
-    expect(container?.textContent).toContain("全网影视 · 订阅与资源搜索");
-    expect(container?.textContent).toContain("人生切割术");
-    expect(container?.textContent).toContain("未入库");
-
-    const subBtn = [...(container?.querySelectorAll<HTMLButtonElement>(".lux-search-discover-btn") ?? [])]
-      .find((btn) => btn.textContent?.includes("订阅"));
-    expect(subBtn).not.toBeUndefined();
-    await act(async () => subBtn?.click());
-    await flushReact();
-    await flushReact();
-
-    expect(fetchSpy.mock.calls.some(([req]) => String(req).includes("/subscriptions/prepare"))).toBe(true);
+    expect(container?.querySelector(".lux-search-empty-panel")).not.toBeNull();
+    expect(container?.textContent).not.toMatch(/订阅|搜资源/);
+    expect(fetchSpy.mock.calls.some(([url]) => String(url).includes("/api/hex/"))).toBe(false);
   });
 });

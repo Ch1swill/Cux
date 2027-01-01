@@ -19,24 +19,19 @@ const SCOPE_OPTIONS: ScopeMeta[] = [
   {
     id: "admin",
     label: "服务器管理（含 Emby API）",
-    description: "可调用 Lux /api/v1、Emby 兼容接口、后台管理接口及 302 播放兜底。持有此权限等同于服务器管理员，切勿填入不受信任的回调 URL。",
+    description: "可调用 Cux /api/v1、Emby 兼容接口、后台管理接口及 302 播放兜底。持有此权限等同于服务器管理员，切勿填入不受信任的回调 URL。",
     highPrivilege: true,
-  },
-  {
-    id: "share_transfer",
-    label: "分享转存",
-    description: "仅允许调用外部分享链接转存入口（/api/hex/share-transfer），适合快捷指令或自动化转存脚本。",
   },
   {
     id: "webhook",
     label: "外部回调",
-    description: "仅允许企业微信应用回调与外部 Emby Webhook 入口（/api/hex/wechatwork/callback、/api/hex/emby/event）。",
+    description: "仅允许外部 Emby Webhook 入口（/api/hex/emby/event）。",
   },
 ];
 
 const SCOPE_LABELS: Record<ApiTokenScope, string> = {
   admin: "服务器管理",
-  share_transfer: "分享转存",
+  share_transfer: "已停用的权限",
   webhook: "外部回调",
 };
 
@@ -205,7 +200,7 @@ export function AdminApiKeyPanel() {
   const handleDelete = async (item: AdminApiToken) => {
     if (await confirm({
       title: `撤销令牌「${item.name}」？`,
-      description: "撤销后该令牌会立即失效，且无法恢复。使用该令牌的脚本、企微回调或分享转存将停止工作。",
+      description: "撤销后该令牌会立即失效，且无法恢复。使用该令牌的脚本或外部回调将停止工作。",
       confirmLabel: "确认撤销",
       tone: "danger",
     })) {
@@ -219,7 +214,7 @@ export function AdminApiKeyPanel() {
       <div className="lux-setting-block-heading">
         <div>
           <strong id="admin-api-key-heading"><KeyRound size={16} aria-hidden="true" />API 令牌</strong>
-          <p>统一管理 Lux、Emby 与分享转存/企业微信回调令牌。按用途分别创建并勾选最小权限，企业微信回调与分享转存页会自动选用对应权限的令牌生成地址。</p>
+          <p>为每个应用单独创建令牌，并仅授予所需权限。</p>
         </div>
         <LuxButton tone="primary" size="compact" type="button" onClick={openCreateDialog} disabled={busy}>
           <Plus size={15} />新建令牌
@@ -339,7 +334,7 @@ export function AdminApiKeyPanel() {
                 type="text"
                 autoComplete="off"
                 maxLength={64}
-                placeholder="例如：Emby 同步脚本、iOS 分享转存、企业微信回调"
+                placeholder="例如：Symedia、MoviePilot、NFO 脚本"
                 value={editor.name}
                 onChange={(event) => {
                   setEditor((prev) => (prev ? { ...prev, name: event.target.value } : prev));

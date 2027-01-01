@@ -239,6 +239,39 @@ pub(crate) struct MediaSubtitleStrategySettings {
     pub(crate) hearing_impaired: bool,
 }
 
+pub(crate) const DEFAULT_BACKDROP_COUNT: i64 = 1;
+
+/// Only new strategies use these overrides. A saved flat strategy still inherits
+/// its own switches at every level, including older multi-backdrop settings.
+pub(crate) fn default_image_levels() -> BTreeMap<String, MediaImageLevelSettings> {
+    let mut levels = BTreeMap::new();
+    for level in ["movie", "series", "season", "episode"] {
+        let mut settings = MediaImageLevelSettings::default();
+        let cells = &mut settings.artworks;
+        if level != "episode" {
+            cells.entry("poster".into()).or_default().sources = Some(vec!["SCRAPER".into()]);
+        }
+        if level == "series" {
+            cells.entry("banner".into()).or_default().enabled = Some(true);
+        }
+        if matches!(level, "season" | "episode") {
+            cells.entry("logo".into()).or_default().enabled = Some(false);
+            cells.entry("thumbnail".into()).or_default().enabled = Some(false);
+        }
+        if level == "season" {
+            cells.entry("backdrop".into()).or_default().enabled = Some(false);
+        }
+        if level == "episode" {
+            // An episode still occupies FANART, independently of the backdrop limit.
+            settings.episode_image_policy = Some("SCRAPER_STILL".into());
+            cells.entry("poster".into()).or_default().enabled = Some(false);
+            cells.entry("backdrop".into()).or_default().max_count = Some(1);
+        }
+        levels.insert(level.into(), settings);
+    }
+    levels
+}
+
 impl Default for MediaStrategySettings {
     fn default() -> Self {
         Self {
@@ -261,9 +294,9 @@ impl Default for MediaStrategySettings {
                 disc: false,
                 wallpaper: false,
                 write_to_metadata: false,
-                max_backdrop_count: 4,
+                max_backdrop_count: DEFAULT_BACKDROP_COUNT,
                 variant_cache: ImageVariantCacheSettings::default(),
-                levels: BTreeMap::new(),
+                levels: default_image_levels(),
             },
             subtitles: MediaSubtitleStrategySettings {
                 auto_download: false,
@@ -1493,13 +1526,16 @@ mod image_level_tests {
         let settings = MediaStrategySettings::default();
         assert!(settings.images.backdrop);
         assert!(!settings.images.artwork);
-        assert!(settings.images.levels.is_empty());
+        assert_eq!(settings.images.max_backdrop_count, 1);
+        assert_eq!(settings.images.levels.len(), 4);
         assert!(validate_media_strategy(&settings));
     }
 
     #[test]
     fn empty_levels_are_omitted_from_serialized_settings() {
-        let value = serde_json::to_value(MediaStrategySettings::default()).expect("serialize");
+        let mut settings = MediaStrategySettings::default();
+        settings.images.levels.clear();
+        let value = serde_json::to_value(settings).expect("serialize");
         assert!(value["images"].get("levels").is_none());
         assert_eq!(value["images"]["backdrop"], serde_json::Value::Bool(true));
     }

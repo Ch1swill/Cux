@@ -1,3 +1,4 @@
+import { AuthFrame } from "./AuthFrame";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -5,7 +6,6 @@ import { api } from "../../lib/api/client";
 import { queryKeys } from "../../lib/api/query-keys";
 import { AdminSetupForm } from "./AdminSetupForm";
 import { DatabaseSetupPanel } from "./DatabaseSetupPanel";
-import { LuxLogo } from "../../components/LuxLogo";
 import { LuxButton } from "../../components/ui";
 
 // Cadence of the readiness probes while the process restarts, the fallback
@@ -67,7 +67,7 @@ export function SetupPage() {
         <main className="lux-state-screen" role="alert">
           <h1>数据库重启耗时超出预期</h1>
           <p>
-            Lux 在 60 秒内尚未完成数据库重启或迁移。请检查服务日志确认数据库配置与进程状态，或稍后重试。
+            Cux 在 60 秒内尚未完成数据库重启或迁移。请检查服务日志确认数据库配置与进程状态，或稍后重试。
             {database.error ? `（最近错误：${database.error.message}）` : ""}
           </p>
           <div className="lux-setup-database-actions">
@@ -110,12 +110,12 @@ export function SetupPage() {
     );
   }
   if (database.data.restartRequired) {
-    return <main className="lux-auth-screen"><section className="lux-auth-card lux-setup-card"><div className="lux-auth-brand"><LuxLogo className="lux-brand-logo" /><strong>Lux</strong></div><h1>请重启 Lux</h1><p>PostgreSQL 配置已经保存。重启 Lux 后，系统会运行迁移并继续管理员初始化。</p><LuxButton tone="primary" type="button" onClick={() => restart.mutate()} disabled={restart.isPending}>{restart.isPending ? "正在准备重启…" : "重启 Lux"}</LuxButton>{restart.error ? <p className="lux-error-copy" role="alert">{restart.error.message}</p> : <p className="lux-success-copy" role="status">重启期间页面会暂时无法访问，服务恢复后将自动继续。</p>}</section></main>;
+    return <AuthFrame><section className="lux-auth-card lux-setup-card"><h1>请重启 Cux</h1><p>PostgreSQL 配置已经保存。重启 Cux 后，系统会运行迁移并继续管理员初始化。</p><LuxButton tone="primary" type="button" onClick={() => restart.mutate()} disabled={restart.isPending}>{restart.isPending ? "正在准备重启…" : "重启 Cux"}</LuxButton>{restart.error ? <p className="lux-error-copy" role="alert">{restart.error.message}</p> : <p className="lux-success-copy" role="status">重启期间页面会暂时无法访问，服务恢复后将自动继续。</p>}</section></AuthFrame>;
   }
   if (!database.data.configured) {
-    return <main className="lux-auth-screen"><DatabaseSetupPanel onSelected={() => undefined} /></main>;
+    return <AuthFrame step={1}><DatabaseSetupPanel onSelected={() => undefined} /></AuthFrame>;
   }
-  return <main className="lux-auth-screen"><AdminSetupForm onRestarting={() => setSetupRestarting(true)} /></main>;
+  return <AuthFrame step={2}><AdminSetupForm onRestarting={() => setSetupRestarting(true)} /></AuthFrame>;
 }
 
 // Shown after setup completed while the process restarts. `setup/status`
@@ -218,16 +218,16 @@ function SetupRestartGuide() {
   if (overdue) {
     return (
       <main className="lux-state-screen" role="alert">
-        <h1>Lux 重启耗时超出预期</h1>
-        <p>初始化已完成，但服务在 60 秒内没有恢复。请检查 Lux 服务日志确认进程是否成功重启，或稍后刷新页面。</p>
+        <h1>Cux 重启耗时超出预期</h1>
+        <p>初始化已完成，但服务在 60 秒内没有恢复。请检查 Cux 服务日志确认进程是否成功重启，或稍后刷新页面。</p>
         <LuxButton tone="primary" type="button" onClick={() => window.location.reload()}>刷新页面</LuxButton>
       </main>
     );
   }
-  return <RestartingScreen description="初始化已完成，Lux 正在重启以应用新配置。请不要关闭此页面，服务恢复后会自动进入登录页。" />;
+  return <RestartingScreen description="初始化已完成，Cux 正在重启以应用新配置。请不要关闭此页面，服务恢复后会自动进入登录页。" />;
 }
 
 // Shared with the database-switch flow above so both restarts look identical.
 function RestartingScreen({ description }: { description: string }) {
-  return <main className="lux-state-screen" role="status" aria-busy="true"><div className="lux-spinner" aria-hidden="true" /><h1>正在重启 Lux</h1><p>{description}</p></main>;
+  return <main className="lux-state-screen" role="status" aria-busy="true"><div className="lux-spinner" aria-hidden="true" /><h1>正在重启 Cux</h1><p>{description}</p></main>;
 }

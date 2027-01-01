@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
@@ -202,6 +202,25 @@ export function HomePage({ user }: { user: LuxUser }) {
   );
   const showEmptyHero = slides.length === 0 && !heroIsLoading &&
     carousel.isSuccess && librariesQuery.isSuccess && continueWatchingQuery.isSuccess;
+  if (showEmptyHero && !libraries.length && !continueWatching.length) {
+    return (
+      <div className="lux-home cux-first-run">
+        <section className="cux-welcome">
+          <div>
+            <h1>欢迎使用 Cux</h1>
+            <p>{user.canManageServer
+              ? "添加第一个媒体库，开始整理电影和剧集。"
+              : "还没有可访问的媒体库，请联系管理员开通权限。"}</p>
+            {user.canManageServer ? (
+              <Link className="cux-start" to="/admin/libraries"><Plus size={18} />添加媒体库</Link>
+            ) : (
+              <Link className="cux-start" to="/discover">去发现<ChevronRight size={18} /></Link>
+            )}
+          </div>
+        </section>
+      </div>
+    );
+  }
   return (
     <div className={heroTintBlend?.dragging ? "lux-home is-dragging" : "lux-home"} style={homeTintStyle}>
       <div className="lux-home-tint-bg" aria-hidden="true" />

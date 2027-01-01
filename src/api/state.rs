@@ -1397,17 +1397,13 @@ impl AppState {
             .await;
             handle.state().sync_host_tmdb_api_key().await;
             handle.state().sync_host_runtime_config().await;
-            handle.start_background_tasks().await?;
-            ready.deletion.set_hexgate(Some(handle.clone()));
-            ready.discover.set_hexgate(Some(handle.clone()));
-            ready.virtual_catalog.set_hexgate(Some(handle.clone()));
+            // Keep playback maintenance independent of the cloud and subscription scheduler.
+            handle.start_playback_maintenance().await;
             ready.ip_location.set_hexgate(Some(handle.clone()));
             if let Some(webhooks) = ready.webhooks.as_ref() {
                 webhooks.set_hexgate(Some(handle.clone()));
             }
             ready.hexgate = Some(handle);
-        } else {
-            handle.start_background_tasks().await?;
         }
         Ok(())
     }

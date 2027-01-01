@@ -218,7 +218,7 @@ describe("LoginPage session state", () => {
         ?.dispatchEvent(new Event("error"));
     });
     expect(container.querySelector<HTMLImageElement>(".lux-auth-poster-wall")?.src)
-      .toContain("/lux-poster-wall.jpg");
+      .toContain("/cux-lake.svg");
     expect(container.querySelector(".lux-auth-single-poster")).toBeNull();
     expect(container.querySelector(".lux-auth-single-poster-backdrop")).toBeNull();
   });
@@ -274,7 +274,7 @@ describe("LoginPage session state", () => {
         ?.dispatchEvent(new Event("error"));
     });
     expect(container.querySelector<HTMLImageElement>(".lux-auth-poster-wall")?.src)
-      .toContain("/lux-poster-wall.jpg");
+      .toContain("/cux-lake.svg");
     expect(container.querySelector(".lux-auth-single-image")).toBeNull();
   });
 
@@ -316,7 +316,7 @@ describe("LoginPage session state", () => {
         ?.dispatchEvent(new Event("error"));
     });
     expect(container.querySelector<HTMLImageElement>(".lux-auth-poster-wall")?.getAttribute("src"))
-      .toBe("/lux-poster-wall.jpg");
+      .toBe("/cux-lake.svg");
     expect(container.querySelector(".lux-auth-hero-image")).toBeNull();
   });
 
@@ -351,7 +351,7 @@ describe("LoginPage session state", () => {
       poster?.dispatchEvent(new Event("error"));
     });
     expect(container.querySelector<HTMLImageElement>(".lux-auth-poster-wall")?.getAttribute("src"))
-      .toBe("/lux-poster-wall.jpg");
+      .toBe("/cux-lake.svg");
     expect(container.querySelector(".lux-auth-poster-waterfall")).toBeNull();
   });
 
@@ -378,7 +378,7 @@ describe("LoginPage session state", () => {
     await act(async () => {
       await vi.waitFor(() => {
         expect(container.querySelector<HTMLImageElement>(".lux-auth-poster-wall")?.getAttribute("src"))
-          .toBe("/lux-poster-wall.jpg");
+          .toBe("/cux-lake.svg");
       });
     });
   });
@@ -401,7 +401,7 @@ describe("LoginPage session state", () => {
     await act(async () => {
       await vi.waitFor(() => {
         expect(container.querySelector<HTMLImageElement>(".lux-auth-poster-wall")?.getAttribute("src"))
-          .toBe("/lux-poster-wall.jpg");
+          .toBe("/cux-lake.svg");
       });
     });
     expect(container.querySelector(".lux-auth-poster-waterfall")).toBeNull();
@@ -960,7 +960,7 @@ describe("LoginPage session state", () => {
     }
     expect(container.querySelector(".lux-auth-poster-waterfall")).toBeNull();
     expect(container.querySelector<HTMLImageElement>(".lux-auth-poster-wall")?.getAttribute("src"))
-      .toBe("/lux-poster-wall.jpg");
+      .toBe("/cux-lake.svg");
   });
 
   it("ignores duplicate form submit events while login is already pending and allows retry after error", async () => {

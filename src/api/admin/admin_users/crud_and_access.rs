@@ -176,8 +176,12 @@ pub(crate) async fn admin_update_user_profile(
     headers: HeaderMap,
     Path(user_id): Path<String>,
     State(state): State<ReadyAppState>,
+    cux: Option<axum::Extension<crate::api::cux::Cux>>,
     Json(request): Json<UpdateUserProfileRequest>,
 ) -> JsonResult {
+    if cux.is_some() && request.email.is_some() {
+        return Err(ApiError::bad_request(&headers, "此服务器不支持邮箱设置"));
+    }
     let entry = state
         .user_store()
         .update_admin_user_profile(

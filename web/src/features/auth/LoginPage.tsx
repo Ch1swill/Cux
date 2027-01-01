@@ -1,3 +1,4 @@
+import { AuthFrame } from "./AuthFrame";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, type CSSProperties, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api/client";
@@ -109,21 +110,8 @@ export function LoginPage() {
   );
   const posterColumnWidth = `${POSTER_COLUMN_WIDTH_PERCENT}%`;
 
-  return (
-    <main className="lux-auth-screen lux-auth-split-layout">
-      {/* 顶部品牌标 (浮动在左上角，与效果图完全一致) */}
-      <div className="lux-auth-brand-badge">
-        <img
-          className="lux-auth-brand-icon"
-          src="/logo-white.svg"
-          alt="Lux"
-          width="34"
-          height="34"
-        />
-        <span className="lux-auth-brand-text">Lux</span>
-      </div>
-
-      {/* 左侧海报艺术长卷展示区 */}
+  const visual = (
+    <>
       <section className="lux-auth-visual" aria-label="登录页背景">
         {singlePosterItem ? (
           <>
@@ -199,7 +187,7 @@ export function LoginPage() {
         ) : showStaticPosterWall ? (
           <img
             className="lux-auth-poster-wall"
-            src="/lux-poster-wall.jpg"
+            src="/cux-lake.svg"
             alt=""
             loading="eager"
           />
@@ -226,91 +214,91 @@ export function LoginPage() {
           </div>
         </details>
       ) : null}
+    </>
+  );
 
-      {/* 右侧登录交互面板 */}
-      <section className="lux-auth-panel">
-        <div className="lux-auth-card lux-auth-card-animated">
-          <div className="lux-auth-header">
-            <span className="lux-auth-eyebrow">欢迎探索 · WELCOME BACK</span>
-            <h1 className="lux-auth-title">登录媒体中心</h1>
-            <p className="lux-auth-desc">连接至您的私有 Lux 媒体服务器</p>
+  return (
+    <AuthFrame visual={visual}>
+      <div className="lux-auth-card lux-auth-card-animated">
+        <div className="lux-auth-header">
+          <h1 className="lux-auth-title">欢迎回来</h1>
+          <p className="lux-auth-desc">登录你的家庭媒体库</p>
+        </div>
+
+        <form className="lux-auth-form" autoComplete="on" onSubmit={submit}>
+          <div className="lux-auth-field">
+            <label htmlFor="username">用户名</label>
+            <LuxTextField
+              id="username"
+              name="username"
+              type="text"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              autoComplete="username"
+              placeholder="请输入用户名"
+              required
+            />
           </div>
 
-          <form className="lux-auth-form" autoComplete="on" onSubmit={submit}>
-            <div className="lux-auth-field">
-              <label htmlFor="username">用户名</label>
+          <div className="lux-auth-field">
+            <label htmlFor="password">密码</label>
+            <div className="lux-auth-password-wrapper">
               <LuxTextField
-                id="username"
-                name="username"
-                type="text"
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                autoComplete="username"
-                placeholder="请输入用户名"
+                id="password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete="current-password"
+                placeholder="••••••••"
                 required
               />
-            </div>
-
-            <div className="lux-auth-field">
-              <label htmlFor="password">密码</label>
-              <div className="lux-auth-password-wrapper">
-                <LuxTextField
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete="current-password"
-                  placeholder="••••••••"
-                  required
-                />
-                <button
-                  type="button"
-                  className="lux-auth-password-toggle"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? "隐藏密码" : "显示密码"}
-                  title={showPassword ? "隐藏密码" : "显示密码"}
+              <button
+                type="button"
+                className="lux-auth-password-toggle"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                title={showPassword ? "隐藏密码" : "显示密码"}
+              >
+                <svg
+                  className="lux-eye-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  aria-hidden="true"
                 >
-                  <svg
-                    className="lux-eye-icon"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    aria-hidden="true"
-                  >
-                    {showPassword ? (
-                      <>
-                        <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" />
-                        <line x1="1" y1="1" x2="23" y2="23" />
-                      </>
-                    ) : (
-                      <>
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                        <circle cx="12" cy="12" r="3" />
-                      </>
-                    )}
-                  </svg>
-                </button>
-              </div>
+                  {showPassword ? (
+                    <>
+                      <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </>
+                  ) : (
+                    <>
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </>
+                  )}
+                </svg>
+              </button>
             </div>
+          </div>
 
-            <LuxButton size="large" className="lux-auth-submit-btn"
-              type="submit"
-              disabled={login.isPending}
-            >
-              {login.isPending ? "正在进入…" : "进入影院 ›"}
-            </LuxButton>
-          </form>
+          <LuxButton size="large" className="lux-auth-submit-btn"
+            type="submit"
+            disabled={login.isPending}
+          >
+            {login.isPending ? "正在进入…" : "登录"}
+          </LuxButton>
+        </form>
 
-          {login.error ? (
-            <p className="lux-error-copy" role="alert">
-              {login.error.message}
-            </p>
-          ) : null}
-        </div>
-      </section>
-    </main>
+        {login.error ? (
+          <p className="lux-error-copy" role="alert">
+            {login.error.message}
+          </p>
+        ) : null}
+      </div>
+    </AuthFrame>
   );
 }
 

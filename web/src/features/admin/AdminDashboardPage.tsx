@@ -1,5 +1,6 @@
+import { browserTitle, displayServerName } from "../../lib/brand";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, ChevronRight, Clock3, Cloud, Compass, Cpu, Database, FileVideo2, MemoryStick, Pencil, Sparkles, Users, X } from "lucide-react";
+import { ArrowUpRight, Clock3, Cpu, Database, MemoryStick, Pencil, Users, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { AdminDashboardActivity } from "./AdminDashboardActivity";
@@ -24,21 +25,6 @@ export function AdminDashboardPage() {
       ? queryRefreshIntervals.liveDashboardConnected
       : queryRefreshIntervals.liveDashboard,
   });
-  const hexgateHealth = useQuery({
-    queryKey: ["admin", "hexgate", "dashboard-summary"],
-    queryFn: async () => {
-      const response = await fetch("/api/hex/dashboard", { credentials: "same-origin" });
-      if (!response.ok) return null;
-      return response.json() as Promise<{
-        accounts?: { total?: number; online?: number };
-        subscriptions?: { active?: number; total?: number };
-        strm?: { tasks?: number; running?: boolean };
-        stats?: { movies?: number; episodes?: number; added_last_7_days?: number };
-      }>;
-    },
-    staleTime: 30_000,
-    retry: false,
-  });
   const [serverName, setServerName] = useState<string | null>(null);
   const [nameEditorOpen, setNameEditorOpen] = useState(false);
   const [draftServerName, setDraftServerName] = useState("");
@@ -53,7 +39,7 @@ export function AdminDashboardPage() {
     if (typeof document === "undefined") return;
 
     const name = (serverName ?? dashboard.data?.server.name)?.trim();
-    if (name) document.title = `${name} - Lux`;
+    if (name) document.title = browserTitle(name);
   }, [dashboard.data?.server.name, serverName]);
 
   const saveServerName = useMutation({
@@ -73,7 +59,7 @@ export function AdminDashboardPage() {
 
   const openServerNameEditor = () => {
     resetSaveServerName();
-    setDraftServerName((serverName ?? dashboard.data?.server.name ?? "").trim());
+    setDraftServerName(displayServerName(serverName ?? dashboard.data?.server.name));
     setNameEditorOpen(true);
   };
 
@@ -170,7 +156,7 @@ export function AdminDashboardPage() {
                 {overviewStatus(health.status) ? <><i />{overviewStatus(health.status)}</> : null}
               </div>
               <div className="lux-admin-overview-server-name-row">
-                <span className="lux-admin-overview-server-name">{serverName ?? server.name}</span>
+                <span className="lux-admin-overview-server-name">{displayServerName(serverName ?? server.name)}</span>
                 <button
                   ref={nameEditorTriggerRef}
                   className="lux-admin-overview-name-edit"
@@ -248,101 +234,6 @@ export function AdminDashboardPage() {
         <div className="lux-admin-monitor-heading"><div><h2 id="now-playing-heading">正在播放</h2><p>实时查看每个账户的播放状态、播放方式和输出轨道。</p></div><span className="lux-admin-monitor-count">{nowPlaying.length} 个会话</span></div>
         <AdminDashboardNowPlaying sessions={nowPlaying} />
       </section>
-
-      {hexgateHealth.data ? (
-        <section className="lux-admin-dashboard-monitor-section" aria-labelledby="hexgate-pipeline-heading">
-          <div className="lux-admin-monitor-heading">
-            <div>
-              <h2 id="hexgate-pipeline-heading">云盘与自动化管线</h2>
-              <p>115 号池、自动追更订阅与 STRM 实时入库状态。</p>
-            </div>
-            <div className="lux-admin-monitor-heading-actions">
-              <Link className="lux-admin-monitor-link" to="/admin/cloud">
-                打开云盘与管线面板
-                <ArrowUpRight size={13} aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-          <div className="lux-inset-group lux-admin-pipeline-group" aria-label="云盘与管线健康指标">
-            <Link className="lux-inset-row lux-inset-nav-row" to="/admin/cloud?tab=115">
-              <div className="lux-inset-nav-main">
-                <span className="lux-bento-icon-tile is-cloud" aria-hidden="true">
-                  <Cloud size={14} strokeWidth={1.85} />
-                </span>
-                <div className="lux-inset-nav-copy">
-                  <strong>115 账号池</strong>
-                  <span>在线 / 已配置账号</span>
-                </div>
-              </div>
-              <div className="lux-inset-nav-trailing">
-                <strong className="lux-inset-nav-value">
-                  {formatCount(hexgateHealth.data.accounts?.online ?? 0)} / {formatCount(hexgateHealth.data.accounts?.total ?? 0)}
-                </strong>
-                <ChevronRight className="lux-inset-chevron" size={16} aria-hidden="true" />
-              </div>
-            </Link>
-
-            <Link className="lux-inset-row lux-inset-nav-row" to="/admin/discover">
-              <div className="lux-inset-nav-main">
-                <span className="lux-bento-icon-tile is-subscribe" aria-hidden="true">
-                  <Compass size={14} strokeWidth={1.85} />
-                </span>
-                <div className="lux-inset-nav-copy">
-                  <strong>自动订阅</strong>
-                  <span>共 {formatCount(hexgateHealth.data.subscriptions?.total ?? 0)} 项订阅任务</span>
-                </div>
-              </div>
-              <div className="lux-inset-nav-trailing">
-                <strong className="lux-inset-nav-value">
-                  {formatCount(hexgateHealth.data.subscriptions?.active ?? 0)} 项活跃
-                </strong>
-                <ChevronRight className="lux-inset-chevron" size={16} aria-hidden="true" />
-              </div>
-            </Link>
-
-            <Link className="lux-inset-row lux-inset-nav-row" to="/admin/cloud?tab=strm">
-              <div className="lux-inset-nav-main">
-                <span className="lux-bento-icon-tile is-strm" aria-hidden="true">
-                  <FileVideo2 size={14} strokeWidth={1.85} />
-                </span>
-                <div className="lux-inset-nav-copy">
-                  <strong>STRM 任务</strong>
-                  <span>
-                    {hexgateHealth.data.strm?.running ? "正在同步生成中…" : "进程内增量联动已就绪"}
-                  </span>
-                </div>
-              </div>
-              <div className="lux-inset-nav-trailing">
-                {hexgateHealth.data.strm?.running ? (
-                  <span className="lux-status-pill is-direct"><i />同步中</span>
-                ) : null}
-                <strong className="lux-inset-nav-value">
-                  {formatCount(hexgateHealth.data.strm?.tasks ?? 0)} 个任务
-                </strong>
-                <ChevronRight className="lux-inset-chevron" size={16} aria-hidden="true" />
-              </div>
-            </Link>
-
-            <Link className="lux-inset-row lux-inset-nav-row" to="/admin/libraries">
-              <div className="lux-inset-nav-main">
-                <span className="lux-bento-icon-tile is-recent" aria-hidden="true">
-                  <Sparkles size={14} strokeWidth={1.85} />
-                </span>
-                <div className="lux-inset-nav-copy">
-                  <strong>近 7 天新增</strong>
-                  <span>已直连 Lux 媒体库统计</span>
-                </div>
-              </div>
-              <div className="lux-inset-nav-trailing">
-                <strong className="lux-inset-nav-value">
-                  +{formatCount(hexgateHealth.data.stats?.added_last_7_days ?? 0)}
-                </strong>
-                <ChevronRight className="lux-inset-chevron" size={16} aria-hidden="true" />
-              </div>
-            </Link>
-          </div>
-        </section>
-      ) : null}
 
       <section className="lux-admin-dashboard-monitor-section lux-admin-activity-section" aria-labelledby="activity-heading">
         <div className="lux-admin-monitor-heading">

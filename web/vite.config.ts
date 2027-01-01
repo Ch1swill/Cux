@@ -109,7 +109,8 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     fs: {
-      allow: [".."],
+      // Keep local databases, configuration and logs outside the Vite file server.
+      allow: [".", "../hex-web/src"],
     },
     proxy: {
       // `ws: true` forwards the `GET /api/v1/ws` upgrade (ADR-054); without it the dev server

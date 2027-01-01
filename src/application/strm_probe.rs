@@ -19,6 +19,7 @@ use uuid::Uuid;
 use crate::{
     application::strm_target::{StrmTargetKind, canonical_local_strm_target, classify_strm_target},
     application::{
+        candidates::ImageSelectionPolicy,
         images::{
             acquire_image_write_lock, canonical_thumbnail_path, first_available_thumbnail_path,
             read_image_dimensions_from_bytes, write_image_atomically,
@@ -38,6 +39,7 @@ use crate::{
         },
         strm_probe_policy::validate_remote_media_url,
         thumbnail_policy::ThumbnailScrapingMode,
+        thumbnails::screenshot_permissions,
     },
     domain::ids::LibraryId,
     observability::resources::ResourceMetrics,
@@ -153,7 +155,7 @@ struct ProbeSourceOptions {
     media_info_enabled: bool,
     thumbnail_enabled: bool,
     thumbnail_position_percent: i64,
-    thumbnail_mode: ThumbnailScrapingMode,
+    image_policy: ImageSelectionPolicy,
 }
 
 /// Where a probe job points: a whole library, one incremental-scan path set, or one source.
@@ -294,10 +296,19 @@ impl StrmProbeService {
             library.media_strategy_json.as_deref(),
             global_strategy.as_deref(),
         );
-        if !settings.media_info_enabled
-            && (!settings.thumbnail_enabled || !thumbnail_mode.allows_screenshots())
-        {
-            return Ok(None);
+        if !settings.media_info_enabled && !thumbnail_mode.allows_screenshots() {
+            // Libraries saved with the old shared off switch may opt a level back in.
+            let policy = ImageSelectionPolicy::from_json(
+                library.media_strategy_json.as_deref(),
+                global_strategy.as_deref(),
+            );
+            if ["MOVIE", "EPISODE"].iter().all(|kind| {
+                !policy
+                    .thumbnail_scraping_mode_for_item_type(kind)
+                    .allows_screenshots()
+            }) {
+                return Ok(None);
+            }
         }
         if !library.is_enabled {
             return Ok(None);
@@ -814,7 +825,7 @@ impl StrmProbeService {
             .await?
             .ok_or(StrmProbeError::LibraryNotFound)?;
         let global_strategy = self.database.media_strategy_settings().await?;
-        let thumbnail_mode = ThumbnailScrapingMode::from_strategy_json(
+        let image_policy = ImageSelectionPolicy::from_json(
             library.media_strategy_json.as_deref(),
             global_strategy.as_deref(),
         );
@@ -915,7 +926,7 @@ impl StrmProbeService {
                     media_info_enabled: job.media_info_enabled,
                     thumbnail_enabled: job.thumbnail_enabled,
                     thumbnail_position_percent: job.thumbnail_position_percent,
-                    thumbnail_mode,
+                    image_policy,
                 };
                 pending.spawn(async move {
                     service
@@ -1017,8 +1028,17 @@ impl StrmProbeService {
         };
         let media_info_needed =
             options.media_info_enabled && (options.include_ready || !source.has_media_info);
+        let mode = options
+            .image_policy
+            .thumbnail_scraping_mode_for_item_type(&source.item_type);
+        let types: &[&str] = match screenshot_permissions(&source.item_type, options.image_policy) {
+            (true, true) => &["POSTER", "THUMB"],
+            (true, false) => &["POSTER"],
+            (false, true) => &["THUMB"],
+            (false, false) => &[],
+        };
         let thumbnail_enabled =
-            options.thumbnail_enabled && options.thumbnail_mode.allows_screenshots();
+            options.thumbnail_enabled && mode.allows_screenshots() && !types.is_empty();
         let thumbnail_needed = if thumbnail_enabled {
             let Ok(canonical_root) = fs::canonicalize(&source.root_path).await else {
                 return SourceOutcome::failed(
@@ -1036,8 +1056,10 @@ impl StrmProbeService {
                     "STRM thumbnail path is outside the library root".to_owned(),
                 );
             };
-            if options.thumbnail_mode.prefers_screenshots() {
-                !(source.has_strm_thumbnail
+            if mode.prefers_screenshots() {
+                let registered = (!types.contains(&"POSTER") || source.has_strm_poster)
+                    && (!types.contains(&"THUMB") || source.has_strm_thumbnail);
+                !(registered
                     && usable_strm_thumbnail_with_root(
                         &expected_thumbnail,
                         &canonical_root,
@@ -1111,7 +1133,7 @@ impl StrmProbeService {
                     path,
                     result,
                     media_info_needed,
-                    thumbnail_needed,
+                    if thumbnail_needed { types } else { &[] },
                 );
                 outcome.sidecar_context = Some(sidecar_context_for_target(&url));
                 outcome
@@ -1287,7 +1309,7 @@ impl StrmProbeService {
                 return Ok(1);
             }
         }
-        if outcome.thumbnail_needed {
+        if !outcome.thumbnail_types.is_empty() {
             let Some(thumbnail) = result.thumbnail_jpeg.as_deref() else {
                 self.record_probe_failure(
                     job,
@@ -1350,6 +1372,7 @@ impl StrmProbeService {
                 dimensions.map(|(width, _)| width),
                 dimensions.map(|(_, height)| height),
                 &content_tag,
+                outcome.thumbnail_types,
             );
             if let Err(error) = self
                 .database
@@ -1545,10 +1568,12 @@ fn strm_thumbnail_image_batch(
     width: Option<i32>,
     height: Option<i32>,
     content_tag: &str,
+    image_types: &[&str],
 ) -> ItemImageBatchInsert {
     let local_path = target.to_string_lossy().into_owned();
-    let images = ["POSTER", "THUMB"]
-        .into_iter()
+    let images = image_types
+        .iter()
+        .copied()
         .map(|image_type| ItemImageInsert {
             image_type: image_type.to_owned(),
             image_index: 0,
@@ -2007,12 +2032,14 @@ mod tests {
                 StoredStrmMediaSource {
                     source_id: "source-1".to_owned(),
                     item_id: "item-1".to_owned(),
+                    item_type: "MOVIE".to_owned(),
                     poster_fallback_required: false,
                     has_media_info: false,
                     external_url: Some("gone.mkv".to_owned()),
                     root_path: root.to_string_lossy().into_owned(),
                     relative_path: "Movie.strm".to_owned(),
                     thumbnail_path: None,
+                    has_strm_poster: false,
                     has_strm_thumbnail: false,
                 },
                 Arc::new(Semaphore::new(1)),
@@ -2021,7 +2048,7 @@ mod tests {
                     media_info_enabled: true,
                     thumbnail_enabled: false,
                     thumbnail_position_percent: 30,
-                    thumbnail_mode: ThumbnailScrapingMode::default(),
+                    image_policy: ImageSelectionPolicy::from_json(None, None),
                 },
                 None,
             )
@@ -2083,6 +2110,7 @@ mod tests {
             Some(1280),
             Some(720),
             "sha256",
+            &["POSTER", "THUMB"],
         );
 
         assert_eq!(batch.item_id, "item-1");
@@ -2284,7 +2312,7 @@ struct SourceOutcome {
     sidecar_context: Option<MediaInfoSidecarContext>,
     result: Option<MediaProbeOutput>,
     media_info_needed: bool,
-    thumbnail_needed: bool,
+    thumbnail_types: &'static [&'static str],
     has_media_info: bool,
     skipped: bool,
     failure_status: String,
@@ -2302,7 +2330,7 @@ impl SourceOutcome {
         path: PathBuf,
         result: MediaProbeOutput,
         media_info_needed: bool,
-        thumbnail_needed: bool,
+        thumbnail_types: &'static [&'static str],
     ) -> Self {
         Self {
             source_id,
@@ -2313,7 +2341,7 @@ impl SourceOutcome {
             result: Some(result),
             skipped: false,
             media_info_needed,
-            thumbnail_needed,
+            thumbnail_types,
             has_media_info: true,
             failure_status: String::new(),
             error: String::new(),
@@ -2333,7 +2361,7 @@ impl SourceOutcome {
             result: None,
             skipped: true,
             media_info_needed: false,
-            thumbnail_needed: false,
+            thumbnail_types: &[],
             has_media_info,
             failure_status: String::new(),
             error: String::new(),
@@ -2353,7 +2381,7 @@ impl SourceOutcome {
             result: None,
             skipped: false,
             media_info_needed: false,
-            thumbnail_needed: false,
+            thumbnail_types: &[],
             has_media_info: false,
             failure_status: status.to_owned(),
             error,

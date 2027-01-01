@@ -14,24 +14,19 @@ import {
   adminEntryPath,
   prefetchAdminPage,
   loadAdminChangelogPage,
-  loadAdminCloudHubPage,
   loadAdminDashboardPage,
-  loadAdminDiscoverPage,
   loadAdminLibrariesPage,
   loadAdminNotificationsPage,
   loadAdminOperationsPage,
   loadAdminPlaybackPage,
   loadAdminPluginsPage,
   loadAdminSettingsPage,
-  loadAdminSubscriptionEnginePage,
   loadAdminUsersPage,
 } from "../features/admin/admin-navigation";
 import { LuxButton } from "../components/ui";
 import { HexBridgeProvider } from "../features/hex/HexBridgeProvider";
 
 const LoginPage = lazy(() => import("../features/auth/LoginPage").then(({ LoginPage }) => ({ default: LoginPage })));
-const AcceptInvitationPage = lazy(() => import("../features/auth/AcceptInvitationPage").then(({ AcceptInvitationPage }) => ({ default: AcceptInvitationPage })));
-const RegisterPage = lazy(() => import("../features/auth/RegisterPage").then(({ RegisterPage }) => ({ default: RegisterPage })));
 const SetupPage = lazy(() => import("../features/auth/SetupPage").then(({ SetupPage }) => ({ default: SetupPage })));
 const DiscoverPage = lazy(() => import("../features/discover/DiscoverPage").then(({ DiscoverPage }) => ({ default: DiscoverPage })));
 const LibrariesPage = lazy(() => import("../features/library/LibrariesPage").then(({ LibrariesPage }) => ({ default: LibrariesPage })));
@@ -43,17 +38,12 @@ const MediaDetailPage = lazy(() => import("../features/detail/MediaDetailPage").
 const CollectionDetailPage = lazy(() => import("../features/detail/CollectionDetailPage").then(({ CollectionDetailPage }) => ({ default: CollectionDetailPage })));
 const PersonDetailPage = lazy(() => import("../features/detail/PersonDetailPage").then(({ PersonDetailPage }) => ({ default: PersonDetailPage })));
 const AccountPage = lazy(() => import("../features/account/AccountPage").then(({ AccountPage }) => ({ default: AccountPage })));
-const PublicInvitePage = lazy(() => import("../features/hex/PublicHexPages").then(({ PublicInvitePage }) => ({ default: PublicInvitePage })));
-const HexLegacyRedirect = lazy(() => import("../features/hex/PublicHexPages").then(({ HexLegacyRedirect }) => ({ default: HexLegacyRedirect })));
 const AdminPluginMountPage = lazy(() => import("../features/plugins/PluginMountPages").then(({ AdminPluginMountPage }) => ({ default: AdminPluginMountPage })));
 const UserPluginMountPage = lazy(() => import("../features/plugins/PluginMountPages").then(({ UserPluginMountPage }) => ({ default: UserPluginMountPage })));
 const PublicPluginMountPage = lazy(() => import("../features/plugins/PluginMountPages").then(({ PublicPluginMountPage }) => ({ default: PublicPluginMountPage })));
 const AdminLayout = lazy(() => import("../features/admin/AdminLayout").then(({ AdminLayout }) => ({ default: AdminLayout })));
 const AdminDashboardPage = lazy(loadAdminDashboardPage);
 const AdminLibrariesPage = lazy(loadAdminLibrariesPage);
-const AdminDiscoverPage = lazy(loadAdminDiscoverPage);
-const AdminCloudHubPage = lazy(loadAdminCloudHubPage);
-const AdminSubscriptionEnginePage = lazy(loadAdminSubscriptionEnginePage);
 const AdminPlaybackPage = lazy(loadAdminPlaybackPage);
 const AdminPluginsPage = lazy(loadAdminPluginsPage);
 const AdminNotificationsPage = lazy(loadAdminNotificationsPage);
@@ -69,37 +59,12 @@ export function App() {
   const pathname = location.pathname.replace(/\/+$/, "");
   const resetKey = `${location.key}:${location.pathname}:${location.search}`;
   let content: ReactNode;
-  if (pathname.endsWith("/register/invitation")) {
-    content = (
-      <Suspense fallback={<LoadingScreen label="正在打开页面" />}>
-        <AcceptInvitationPage />
-      </Suspense>
-    );
-  } else if (pathname.endsWith("/register") || pathname.endsWith("/register/verify-email")) {
-    content = (
-      <Suspense fallback={<LoadingScreen label="正在打开页面" />}>
-        <RegisterPage />
-      </Suspense>
-    );
-  } else if (pathname.startsWith("/p/")) {
+  if (pathname.startsWith("/p/")) {
     content = (
       <Suspense fallback={<LoadingScreen label="正在打开页面" />}>
         <Routes>
           <Route path="/p/:pluginId/:slug/*" element={<PublicPluginMountPage />} />
           <Route path="/p/:pluginId/:slug" element={<PublicPluginMountPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
-    );
-  } else if (
-    pathname.startsWith("/invite/")
-    || pathname.startsWith("/hex/invite/")
-  ) {
-    content = (
-      <Suspense fallback={<LoadingScreen label="正在打开页面" />}>
-        <Routes>
-          <Route path="/invite/:token" element={<PublicInvitePage />} />
-          <Route path="/hex/*" element={<HexLegacyRedirect />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
@@ -174,11 +139,11 @@ function ServerApp() {
     }
   }, [me.error, me.isError, me.refetch, setup.data?.initialized]);
 
-  if (setup.isPending) return <LoadingScreen label="正在启动 Lux" />;
+  if (setup.isPending) return <LoadingScreen label="正在启动 Cux" />;
   if (setup.error && !setup.data) return <ErrorScreen error={setup.error} />;
   if (!setup.data?.initialized) {
     return (
-      <Suspense fallback={<LoadingScreen label="正在启动 Lux" />}>
+      <Suspense fallback={<LoadingScreen label="正在启动 Cux" />}>
         <SetupPage />
       </Suspense>
     );
@@ -275,10 +240,6 @@ function AuthenticatedRoutes({ user, serverName }: { user: LuxUser; serverName?:
               }>
                 <Route index element={<AdminDashboardPage />} />
                 <Route path="libraries" element={<AdminLibrariesPage />} />
-                <Route path="discover" element={<AdminDiscoverPage />} />
-                <Route path="cloud" element={<AdminCloudHubPage />} />
-                <Route path="cloud/downloaders/:instanceId" element={<AdminCloudHubPage />} />
-                <Route path="sources" element={<AdminSubscriptionEnginePage />} />
                 <Route path="playback" element={<AdminPlaybackPage />} />
                 <Route path="plugins" element={<AdminPluginsPage />} />
                 <Route path="notifications" element={<AdminNotificationsPage />} />
@@ -290,7 +251,6 @@ function AuthenticatedRoutes({ user, serverName }: { user: LuxUser; serverName?:
                 <Route path="changelog" element={<AdminChangelogPage />} />
                 <Route path="p/:pluginId/:mountId" element={<AdminPluginMountPage />} />
               </Route>
-              <Route path="hex/*" element={<SuspensePage><HexLegacyRedirect /></SuspensePage>} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

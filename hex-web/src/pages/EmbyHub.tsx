@@ -49,7 +49,6 @@ const LUX_UNIFIED_TAB_OPTIONS: { value: EmbyTab; label: string }[] = [
   { value: "cache", label: "直链缓存" },
   { value: "segments", label: "片头片尾" },
   { value: "realtime", label: "播放审计" },
-  { value: "settings", label: "302 与风控" },
 ]
 
 export default function EmbyHub({ unifiedLux = false }: { unifiedLux?: boolean } = {}) {
@@ -62,7 +61,7 @@ export default function EmbyHub({ unifiedLux = false }: { unifiedLux?: boolean }
         ? "cache"
         : rawTab === "segments"
           ? "segments"
-          : rawTab === "settings" || rawTab === "rules" || rawTab === "config"
+          : !unifiedLux && (rawTab === "settings" || rawTab === "rules" || rawTab === "config")
             ? "settings"
             : rawTab === "realtime" || rawTab === "audit"
               ? "realtime"

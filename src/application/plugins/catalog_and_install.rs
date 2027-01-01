@@ -1,5 +1,10 @@
 use super::*;
 
+// These store packages would reintroduce cloud transfers and SMTP configuration.
+fn available_in_cux(id: &str) -> bool {
+    !matches!(id, "org.lux.p115-void" | "org.lux.notifier.email")
+}
+
 impl PluginService {
     pub async fn list(&self, offset: i64, limit: i64) -> Result<PluginPage, PluginServiceError> {
         self.list_filtered(offset, limit, false).await
@@ -22,7 +27,9 @@ impl PluginService {
         let notification_plugins = catalog
             .plugins
             .iter()
-            .filter(|plugin| is_notification_plugin(plugin))
+            .filter(|plugin| {
+                available_in_cux(&plugin.manifest.id) && is_notification_plugin(plugin)
+            })
             .collect::<Vec<_>>();
         let plugin_ids = notification_plugins
             .iter()
@@ -71,7 +78,7 @@ impl PluginService {
         let mut status_ids = Vec::with_capacity(catalog.plugins.len() + store_index.plugins.len());
         let mut status_id_set = HashSet::new();
         for entry in &store_index.plugins {
-            if entry.is_hexgate_vfs() {
+            if entry.is_hexgate_vfs() || !available_in_cux(&entry.id) {
                 continue;
             }
             if status_id_set.insert(entry.id.clone()) {
@@ -87,7 +94,7 @@ impl PluginService {
         let mut library_options = None;
         let mut listed_ids = HashSet::new();
         for entry in &store_index.plugins {
-            if entry.is_hexgate_vfs() {
+            if entry.is_hexgate_vfs() || !available_in_cux(&entry.id) {
                 continue;
             }
             let local_plugin = catalog.get(&entry.id);
@@ -140,7 +147,7 @@ impl PluginService {
             listed_ids.insert(entry.id.clone());
         }
         for plugin in &catalog.plugins {
-            if listed_ids.contains(&plugin.manifest.id) {
+            if !available_in_cux(&plugin.manifest.id) || listed_ids.contains(&plugin.manifest.id) {
                 continue;
             }
             let status = installation_statuses.get(&plugin.manifest.id).copied();
@@ -192,6 +199,9 @@ impl PluginService {
         } else {
             plugin_id
         };
+        if !available_in_cux(&plugin_id) {
+            return Err(PluginServiceError::UnknownPlugin(plugin_id));
+        }
         if catalog
             .get(&plugin_id)
             .is_some_and(DiscoveredPlugin::is_builtin)

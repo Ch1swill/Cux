@@ -55,7 +55,7 @@ describe("SetupPage database restart", () => {
     });
 
     const button = [...container.querySelectorAll<HTMLButtonElement>("button")]
-      .find((candidate) => candidate.textContent?.includes("重启 Lux"));
+      .find((candidate) => candidate.textContent?.includes("重启 Cux"));
     expect(button).toBeTruthy();
 
     await act(async () => {
@@ -64,7 +64,7 @@ describe("SetupPage database restart", () => {
     });
 
     expect(restart).toHaveBeenCalledOnce();
-    expect(container.textContent).toContain("正在重启 Lux");
+    expect(container.textContent).toContain("正在重启 Cux");
     expect(container.querySelector("[aria-busy='true']")).not.toBeNull();
   });
 
@@ -94,12 +94,12 @@ describe("SetupPage database restart", () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(10); });
 
       const restartBtn = [...container.querySelectorAll<HTMLButtonElement>("button")]
-        .find((candidate) => candidate.textContent?.includes("重启 Lux"));
+        .find((candidate) => candidate.textContent?.includes("重启 Cux"));
       await act(async () => {
         restartBtn?.click();
         await vi.advanceTimersByTimeAsync(10);
       });
-      expect(container.textContent).toContain("正在重启 Lux");
+      expect(container.textContent).toContain("正在重启 Cux");
 
       // Advance past the 60s database restart timeout.
       await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
@@ -351,7 +351,7 @@ describe("SetupPage setup-complete restart", () => {
     await submitAdminForm();
 
     expect(setup).toHaveBeenCalledOnce();
-    expect(container.textContent).toContain("正在重启 Lux");
+    expect(container.textContent).toContain("正在重启 Cux");
     expect(container.querySelector("[aria-busy='true']")).not.toBeNull();
     expect(queryClient.getQueryData(queryKeys.setup)).toBeUndefined();
 
@@ -382,7 +382,7 @@ describe("SetupPage setup-complete restart", () => {
     // Third probe fails: the port is closed, so the disconnect is observed.
     await advance(1000);
     expect(queryClient.getQueryData(queryKeys.setup)).toBeUndefined();
-    expect(container.textContent).toContain("正在重启 Lux");
+    expect(container.textContent).toContain("正在重启 Cux");
 
     // Fourth probe succeeds: the restarted process is serving again.
     await advance(1000);
@@ -421,13 +421,13 @@ describe("SetupPage setup-complete restart", () => {
     await submitAdminForm();
 
     await advance(1000);
-    expect(container.textContent).toContain("正在重启 Lux");
+    expect(container.textContent).toContain("正在重启 Cux");
     expect(container.textContent).not.toContain("重启耗时超出预期");
 
     // Wall clock reaches 60 s without a single successful probe.
     await advance(59_000);
-    expect(container.textContent).toContain("Lux 重启耗时超出预期");
-    expect(container.textContent).toContain("请检查 Lux 服务日志");
+    expect(container.textContent).toContain("Cux 重启耗时超出预期");
+    expect(container.textContent).toContain("请检查 Cux 服务日志");
     expect(queryClient.getQueryData(queryKeys.setup)).toBeUndefined();
     const reload = [...container.querySelectorAll<HTMLButtonElement>("button")]
       .find((candidate) => candidate.textContent?.includes("刷新页面"));
@@ -468,22 +468,22 @@ describe("SetupPage setup-complete restart", () => {
     await submitAdminForm();
 
     await advance(1000);
-    expect(container.textContent).toContain("正在重启 Lux");
+    expect(container.textContent).toContain("正在重启 Cux");
 
     await advance(58_000);
-    expect(container.textContent).toContain("正在重启 Lux");
+    expect(container.textContent).toContain("正在重启 Cux");
     expect(queryClient.getQueryData(queryKeys.setup)).toBeUndefined();
 
     await advance(1000);
-    expect(container.textContent).toContain("Lux 重启耗时超出预期");
+    expect(container.textContent).toContain("Cux 重启耗时超出预期");
     expect(queryClient.getQueryData(queryKeys.setup)).toBeUndefined();
   });
 
-  it("does not treat a proxied 200 that carries no Lux status as recovery", async () => {
+  it("does not treat a proxied 200 that carries no Cux status as recovery", async () => {
     vi.spyOn(api, "setup").mockResolvedValue({ user: restartingUser, restarting: true });
     vi.spyOn(api, "setupStatus")
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      // A reverse proxy maintenance page: HTTP 200, but not a Lux status body.
+      // A reverse proxy maintenance page: HTTP 200, but not a Cux status body.
       .mockResolvedValueOnce({} as SetupStatus)
       .mockResolvedValueOnce(undefined as unknown as SetupStatus)
       .mockResolvedValue({ initialized: true });
@@ -493,15 +493,15 @@ describe("SetupPage setup-complete restart", () => {
 
     // Disconnect observed, so from here on any reply looks like the restart.
     await advance(1000);
-    expect(container.textContent).toContain("正在重启 Lux");
+    expect(container.textContent).toContain("正在重启 Cux");
 
     await advance(1000);
     expect(queryClient.getQueryData(queryKeys.setup)).toBeUndefined();
-    expect(container.textContent).toContain("正在重启 Lux");
+    expect(container.textContent).toContain("正在重启 Cux");
 
     await advance(1000);
     expect(queryClient.getQueryData(queryKeys.setup)).toBeUndefined();
-    expect(container.textContent).toContain("正在重启 Lux");
+    expect(container.textContent).toContain("正在重启 Cux");
 
     // Only a body that really says initialized:true finishes the flow.
     await advance(1000);
@@ -519,7 +519,7 @@ describe("SetupPage setup-complete restart", () => {
 
     expect(queryClient.getQueryData(queryKeys.setup)).toEqual({ initialized: true });
     expect(container.textContent).toContain("登录页占位");
-    expect(container.textContent).not.toContain("正在重启 Lux");
+    expect(container.textContent).not.toContain("正在重启 Cux");
     // No restart screen means no probing at all.
     expect(status).not.toHaveBeenCalled();
   });
@@ -544,7 +544,7 @@ describe("SetupPage setup-complete restart", () => {
 
     expect(queryClient.getQueryData(queryKeys.setup)).toEqual({ initialized: true });
     expect(container.textContent).toContain("登录页占位");
-    expect(container.textContent).not.toContain("正在重启 Lux");
+    expect(container.textContent).not.toContain("正在重启 Cux");
   });
 
   it("handles 409 SETUP_ALREADY_COMPLETED in AdminSetupForm by updating setup state and navigating to login", async () => {

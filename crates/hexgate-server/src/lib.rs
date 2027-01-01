@@ -789,6 +789,12 @@ impl EmbeddedHexgateRuntime {
         })
     }
 
+    /// Start only the playback worker on the host HTTP listener.
+    pub fn start_playback_maintenance(&mut self) {
+        self.scheduler_handle
+            .get_or_insert_with(|| scheduler::spawn_playback_maintenance(self.state.clone()));
+    }
+
     /// Phase 2 of two-phase embedded boot: spawn the cooperative background scheduler and bind
     /// the optional standalone `:2083` compatibility 302 playback listener. Idempotent.
     pub async fn start_background_tasks(&mut self) -> Result<()> {

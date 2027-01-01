@@ -59,14 +59,13 @@ describe("AdminUserDetailPage account lifecycle", () => {
     });
   });
 
-  it("explains how users verify an email changed by an administrator", async () => {
+  it("edits names without exposing email verification controls", async () => {
     renderDetail(makeUser());
     await waitForUser();
     openDisclosure("编辑资料");
 
     const profileText = container.querySelector(".lux-admin-user-profile-form")?.textContent ?? "";
-    expect(profileText).toContain("管理员修改邮箱会清除验证状态；用户可在账户设置保存当前邮箱以发送验证邮件。");
-    expect(profileText).not.toContain("验证流程将在邮件功能中接入");
+    expect(profileText).not.toContain("邮箱");
   });
 
   it("keeps the profile summary visible while the edit form stays collapsed", async () => {
@@ -76,7 +75,7 @@ describe("AdminUserDetailPage account lifecycle", () => {
     const panel = container.querySelector(".lux-admin-user-profile-panel");
     const summary = panel?.querySelector(".lux-admin-user-profile-summary");
     expect(summary?.textContent).toContain("观众");
-    expect(summary?.textContent).toContain("viewer@example.com");
+    expect(summary?.textContent).not.toContain("viewer@example.com");
     expect(panel?.querySelector(".lux-admin-user-profile-form")?.closest("[hidden]")).toBeTruthy();
 
     openDisclosure("编辑资料");
@@ -132,7 +131,7 @@ describe("AdminUserDetailPage account lifecycle", () => {
 
     expect(container.querySelector(".lux-admin-user-lifecycle-panel")?.textContent).toContain("回收站");
     expect(container.querySelector(".lux-admin-user-profile-panel .lux-user-badge")?.textContent).toBe("回收站");
-    expect(container.querySelector(".lux-admin-user-profile-summary")?.textContent).toContain("viewer@example.com");
+    expect(container.querySelector(".lux-admin-user-profile-summary")?.textContent).not.toContain("viewer@example.com");
     expect(container.querySelector(".lux-admin-user-profile-panel")?.textContent).toContain("回收站中的账号资料为只读");
     expect(container.querySelector(".lux-admin-user-profile-panel:not(.lux-admin-user-password-panel) input")).toBeNull();
     expect(container.querySelector(".lux-admin-user-password-panel")?.textContent).toContain("回收站中的账号不可修改密码");
@@ -196,7 +195,7 @@ describe("AdminUserDetailPage account lifecycle", () => {
     });
     await act(async () => {
       findButton("保存资料").click();
-      await vi.waitFor(() => expect(updateProfile).toHaveBeenCalledWith("user-1", { displayName: "新观众", email: "viewer@example.com" }));
+      await vi.waitFor(() => expect(updateProfile).toHaveBeenCalledWith("user-1", { displayName: "新观众" }));
     });
     expect(container.querySelector('.lux-admin-user-profile-form [role="status"]')?.textContent).toBe("账户资料已保存。");
 
@@ -250,7 +249,7 @@ describe("AdminUserDetailPage account lifecycle", () => {
     });
     await act(async () => {
       findButton("保存资料").click();
-      await vi.waitFor(() => expect(updateProfile).toHaveBeenCalledWith("user-1", { displayName: "活跃观众", email: "viewer@example.com" }));
+      await vi.waitFor(() => expect(updateProfile).toHaveBeenCalledWith("user-1", { displayName: "活跃观众" }));
     });
 
     const cached = queryClient.getQueryData<{ user: AdminUser }>(["admin", "user", "user-1"])?.user;

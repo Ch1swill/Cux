@@ -62,8 +62,7 @@ test("admin child pages suspend inside the admin content area", () => {
 test("auth flows, split admin user pages, and asset precompression are optimized", async () => {
   assert.match(appSource, /lazy\(\(\) => import\("\.\.\/features\/auth\/LoginPage"\)\.then/);
   assert.match(appSource, /lazy\(\(\) => import\("\.\.\/features\/auth\/SetupPage"\)\.then/);
-  assert.match(appSource, /lazy\(\(\) => import\("\.\.\/features\/auth\/RegisterPage"\)\.then/);
-  assert.match(appSource, /lazy\(\(\) => import\("\.\.\/features\/auth\/AcceptInvitationPage"\)\.then/);
+  assert.doesNotMatch(appSource, /RegisterPage|AcceptInvitationPage|PublicInvitePage|AdminCloudHubPage|AdminSubscriptionEnginePage|AdminDiscoverPage/);
   assert.match(appSource, /lazy\(\(\) => import\("\.\.\/features\/admin\/user-management\/detail\/AdminUserDetailPage"\)\.then/);
   assert.match(appSource, /lazy\(\(\) => import\("\.\.\/features\/admin\/user-management\/settings\/AdminUserSettingsPage"\)\.then/);
 

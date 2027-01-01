@@ -289,12 +289,14 @@ pub(crate) struct StoredThumbnailSource {
 pub(crate) struct StoredStrmMediaSource {
     pub(crate) source_id: String,
     pub(crate) item_id: String,
+    pub(crate) item_type: String,
     pub(crate) poster_fallback_required: bool,
     pub(crate) has_media_info: bool,
     pub(crate) external_url: Option<String>,
     pub(crate) root_path: String,
     pub(crate) relative_path: String,
     pub(crate) thumbnail_path: Option<String>,
+    pub(crate) has_strm_poster: bool,
     pub(crate) has_strm_thumbnail: bool,
 }
 

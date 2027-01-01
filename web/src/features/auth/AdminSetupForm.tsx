@@ -3,7 +3,6 @@ import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError, api } from "../../lib/api/client";
 import { queryKeys } from "../../lib/api/query-keys";
-import { LuxLogo } from "../../components/LuxLogo";
 import type { LibraryKind } from "../../lib/api/types";
 import { LuxButton, LuxDisclosure, LuxSelectField, LuxTextField } from "../../components/ui";
 
@@ -70,9 +69,8 @@ export function AdminSetupForm({ onRestarting }: { onRestarting?: () => void } =
 
   return (
     <section className="lux-auth-card lux-setup-card">
-      <div className="lux-auth-brand"><LuxLogo className="lux-brand-logo" /><strong>Lux</strong></div>
       <h1>创建管理员</h1>
-      <p>数据库已准备好。创建首个服务器管理员，稍后可以继续配置媒体库。</p>
+      <p>用这个账号登录 Cux，管理媒体库和家庭成员。</p>
       <form className="lux-auth-form" onSubmit={submit}>
         <label htmlFor="setup-username">管理员用户名<LuxTextField id="setup-username" value={values.username} onChange={(event) => updateField("username", event.target.value)} required /></label>
         <label htmlFor="setup-display-name">显示名称<LuxTextField id="setup-display-name" value={values.displayName} onChange={(event) => updateField("displayName", event.target.value)} /></label>

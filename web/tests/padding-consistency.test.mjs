@@ -27,7 +27,7 @@ test("shared control padding is used by form controls across pages", () => {
     ".lux-registered-task-editor input:not([type=\"checkbox\"])",
     ".lux-operations-log-toolbar input",
     ".lux-library-strategy-form-grid input:not([type=\"checkbox\"]):not([type=\"radio\"]), .lux-library-strategy-form-grid select, .lux-library-strategy-card input:not([type=\"checkbox\"]):not([type=\"radio\"]), .lux-library-strategy-card select",
-    ".lux-library-override-fields input, .lux-library-override-fields select",
+    ".lux-library-override-fields input:not([type=\"checkbox\"]), .lux-library-override-fields select",
     ".lux-library-dialog input:not([type=\"checkbox\"]):not([type=\"radio\"]), .lux-library-dialog select",
     ".lux-setting-field input:not([type=\"checkbox\"]):not([type=\"radio\"]), .lux-setting-field select",
     ".lux-account-settings-nav a",

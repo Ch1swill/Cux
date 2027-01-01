@@ -57,7 +57,7 @@ export function AdminUserPermissionPresetEditor({
     }
     const displayName = user.displayName || user.usernameNormalized;
     const accepted = await confirm(
-      `将“${selectedPreset.name}”应用到“${displayName}”会替换该用户当前的角色、媒体库、下载、播放和转码权限。确定继续吗？`,
+      `将“${selectedPreset.name}”应用到“${displayName}”会替换该用户当前的角色、媒体库、下载、播放权限。确定继续吗？`,
     );
     if (!accepted) return;
     setNotice("");
@@ -102,7 +102,7 @@ export function AdminUserPermissionPresetEditor({
             ))}
           </LuxSelectField>
         </label>
-        <p className="lux-admin-muted">应用会覆盖该用户当前的角色、媒体库、下载、播放和转码权限；观看记录、偏好及登录凭证不会改变。</p>
+        <p className="lux-admin-muted">应用会覆盖该用户当前的角色、媒体库、下载、播放权限；观看记录、偏好及登录凭证不会改变。</p>
         {wouldDemoteSelf ? <p className="lux-error-copy" role="alert">不能对当前登录的管理员账号应用非管理员预设，以免立即失去管理权限。</p> : null}
         <div className="lux-admin-user-profile-actions">
           <LuxButton tone="primary" type="submit" disabled={!selectedPreset || wouldDemoteSelf || apply.isPending || Boolean(presetsQuery.error)}>

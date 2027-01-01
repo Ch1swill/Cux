@@ -301,9 +301,8 @@ html[data-lux-theme="light"] .lux-library-settings-form .lux-admin-schedule-fiel
   .lux-library-dialog-form { padding-right: 16px; padding-left: 16px; }
   .lux-library-strategy-heading { align-items: flex-start; flex-direction: column; }
   .lux-library-strategy-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .lux-library-strategy-toggle-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lux-library-strategy-card-wide { grid-column: auto; }
-  .lux-library-override-modes, .lux-library-override-toggles, .lux-library-override-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lux-library-override-modes, .lux-library-override-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 460px) {
@@ -311,7 +310,7 @@ html[data-lux-theme="light"] .lux-library-settings-form .lux-admin-schedule-fiel
   .lux-directory-picker-actions { align-items: stretch; flex-direction: column; }
   .lux-library-strategy-grid { grid-template-columns: 1fr; }
   .lux-library-strategy-card-wide { grid-column: auto; }
-  .lux-library-strategy-form-grid, .lux-library-strategy-image-limits, .lux-library-strategy-toggle-grid { grid-template-columns: 1fr; }
+  .lux-library-strategy-form-grid { grid-template-columns: 1fr; }
   .lux-level-policy-table { min-width: 0; }
   .lux-level-policy-table, .lux-level-policy-table tbody, .lux-level-policy-table tr, .lux-level-policy-table th, .lux-level-policy-table td { display: block; width: 100%; }
   .lux-level-policy-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
@@ -324,6 +323,6 @@ html[data-lux-theme="light"] .lux-library-settings-form .lux-admin-schedule-fiel
   .lux-library-strategy-footer { align-items: stretch; flex-direction: column; }
   .lux-library-strategy-footer-actions { justify-content: stretch; }
   .lux-library-strategy-footer-actions .lux-library-toolbar-button { flex: 1; }
-  .lux-library-override-modes, .lux-library-override-toggles, .lux-library-override-fields { grid-template-columns: 1fr; }
+  .lux-library-override-modes, .lux-library-override-fields { grid-template-columns: 1fr; }
 }
 

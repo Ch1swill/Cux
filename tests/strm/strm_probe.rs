@@ -216,18 +216,14 @@ printf '%s' '{"format":{"format_name":"matroska","size":"1234","duration":"12.5"
     )
     .fetch_all(database.pool())
     .await?;
-    assert_eq!(images.len(), 2);
-    assert_eq!(images[0].0, "POSTER");
-    assert_eq!(images[1].0, "THUMB");
+    assert_eq!(images.len(), 1);
+    assert_eq!(images[0].0, "THUMB");
     assert_eq!(
         fs::canonicalize(&images[0].1)?,
         fs::canonicalize(&thumbnail_path)?
     );
-    assert_eq!(images[0].1, images[1].1);
     assert_eq!(images[0].2, "STRM_FFMPEG");
-    assert_eq!(images[1].2, "STRM_FFMPEG");
     assert_eq!(images[0].3, i64::try_from(thumbnail.len())?);
-    assert_eq!(images[1].3, i64::try_from(thumbnail.len())?);
 
     let item_id: String = sqlx::query_scalar("SELECT item_id FROM media_sources")
         .fetch_one(database.pool())

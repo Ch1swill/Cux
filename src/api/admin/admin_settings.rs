@@ -658,8 +658,12 @@ pub(crate) async fn admin_update_settings(
     AdminCsrfUser(actor): AdminCsrfUser,
     headers: HeaderMap,
     State(state): State<ReadyAppState>,
+    cux: Option<axum::Extension<crate::api::cux::Cux>>,
     Json(request): Json<UpdatePlaybackSettingsRequest>,
 ) -> JsonResult {
+    if cux.is_some() && request.transcoding.is_some() {
+        return Err(ApiError::bad_request(&headers, "此服务器不支持转码设置"));
+    }
     let database = state.database();
     let network_proxy = match request.extra.get("networkProxyUrl") {
         None => crate::application::settings::NetworkProxyChange::Unchanged,
@@ -745,7 +749,9 @@ pub(crate) async fn admin_update_settings(
         let variants = state.image_variants();
         variants.apply_settings(settings.media_strategy.images.variant_cache.clone());
     }
-    let hardware_status = {
+    let hardware_status = if cux.is_some() {
+        None
+    } else {
         let web_playback = state.web_playback();
         web_playback.apply_transcoding_settings(&settings.transcoding);
         // Re-run the self-test so the response and the capability flags agree immediately.

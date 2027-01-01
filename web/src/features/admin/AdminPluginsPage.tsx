@@ -1,27 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Globe2, PackageOpen, RefreshCw, Upload, X } from "lucide-react";
+import { Globe2, PackageOpen, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useInRouterContext, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api/client";
 import { queryKeys } from "../../lib/api/query-keys";
-import type { AdminHexPluginPackage, AdminPlugin } from "../../lib/api/types";
+import type { AdminPlugin } from "../../lib/api/types";
 import "./plugin-library.css";
 import { LuxButton, LuxIconButton, LuxTextField } from "../../components/ui";
 import { MAX_PLUGIN_STORE_SOURCES, validPluginStoreSource } from "./plugins/configHelpers";
-import { HexPackageInstallDialog } from "./plugins/HexPackageInstallDialog";
-import { HexPluginCard } from "./plugins/HexPluginCard";
 import { PluginCard } from "./plugins/PluginCard";
 
 export { pluginCategoryLabel } from "./plugins/configHelpers";
 
-type UnifiedCategoryFilter = "all" | "media" | "storage" | "source" | "downloader" | "other";
+type UnifiedCategoryFilter = "all" | "media" | "other";
 
 const UNIFIED_CATEGORY_TABS: Array<{ id: UnifiedCategoryFilter; label: string }> = [
   { id: "all", label: "全部" },
   { id: "media", label: "刮削与媒体" },
-  { id: "storage", label: "网盘存储" },
-  { id: "source", label: "资源源" },
-  { id: "downloader", label: "下载器" },
   { id: "other", label: "通知与工具" },
 ];
 
@@ -31,71 +25,20 @@ function classifyLuxPlugin(plugin: AdminPlugin): Exclude<UnifiedCategoryFilter, 
   return "other";
 }
 
-function classifyHexPackage(pkg: AdminHexPluginPackage): Exclude<UnifiedCategoryFilter, "all"> {
-  const cat = pkg.category.trim().toLowerCase();
-  if (cat === "storage") return "storage";
-  if (cat === "source") return "source";
-  if (cat === "downloader") return "downloader";
-  return "other";
-}
-
 export function AdminPluginsPage() {
-  const inRouter = useInRouterContext();
-  return inRouter ? <AdminPluginsPageWithRouter /> : <AdminPluginsPageStandalone />;
-}
-
-function AdminPluginsPageWithRouter() {
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const initialMode: "store" | "installed" = searchParams.get("tab") === "hex" ? "installed" : "store";
-  return <AdminPluginsPageInner initialMode={initialMode} onNavigate={(path) => navigate(path)} />;
-}
-
-function AdminPluginsPageStandalone() {
-  return (
-    <AdminPluginsPageInner
-      initialMode="store"
-      onNavigate={(path) => {
-        if (typeof window !== "undefined") window.location.assign(path);
-      }}
-    />
-  );
-}
-
-function AdminPluginsPageInner({
-  initialMode,
-  onNavigate,
-}: {
-  initialMode: "store" | "installed";
-  onNavigate: (path: string) => void;
-}) {
   const queryClient = useQueryClient();
-  const [mode, setMode] = useState<"store" | "installed">(initialMode);
+  const [mode, setMode] = useState<"store" | "installed">("store");
   const [categoryFilter, setCategoryFilter] = useState<UnifiedCategoryFilter>("all");
   const plugins = useQuery({ queryKey: queryKeys.adminPlugins, queryFn: () => api.adminPlugins() });
   const installedPlugins = useQuery({ queryKey: queryKeys.adminInstalledPlugins, queryFn: () => api.adminInstalledPlugins() });
-  const hexPackages = useQuery({
-    queryKey: queryKeys.adminHexPluginPackages,
-    queryFn: async () => {
-      try {
-        return await api.adminHexPluginPackages();
-      } catch {
-        return { packages: [], supports_external_install: false, host: null };
-      }
-    },
-    retry: false,
-  });
   const store = useQuery({ queryKey: queryKeys.adminPluginStore, queryFn: () => api.adminPluginStore() });
   const [storeUrls, setStoreUrls] = useState<string[]>([]);
   const [storeUrlsDirty, setStoreUrlsDirty] = useState(false);
   const [storeUrlDraft, setStoreUrlDraft] = useState("");
   const [storeUrlError, setStoreUrlError] = useState("");
   const [storeDialogOpen, setStoreDialogOpen] = useState(false);
-  const [hexInstallDialogOpen, setHexInstallDialogOpen] = useState(false);
-  const [hexUpdateMap, setHexUpdateMap] = useState<Record<string, { latestVersion: string; hasUpdate: boolean }>>({});
   const [pageNotice, setPageNotice] = useState<string | null>(null);
   const storeDialogCloseRef = useRef<HTMLButtonElement>(null);
-  const autoCheckedHexKeysRef = useRef<Set<string>>(new Set());
 
   const closeStoreDialog = useCallback(() => {
     setStoreDialogOpen(false);
@@ -168,7 +111,6 @@ function AdminPluginsPageInner({
     void queryClient.invalidateQueries({ queryKey: queryKeys.adminInstalledPlugins });
     void queryClient.invalidateQueries({ queryKey: queryKeys.adminPluginUiMounts });
     void queryClient.invalidateQueries({ queryKey: queryKeys.userPluginUiMounts });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.adminHexPluginPackages });
     void queryClient.invalidateQueries({ queryKey: queryKeys.adminLibraries });
     void queryClient.invalidateQueries({ queryKey: queryKeys.adminNotificationProviders });
     void queryClient.invalidateQueries({ queryKey: queryKeys.adminChapterSources });
@@ -196,147 +138,29 @@ function AdminPluginsPageInner({
     onSuccess: invalidatePluginDependents,
   });
 
-  const installHex = useMutation({
-    mutationFn: (pluginId: string) => api.installAdminHexPlugin(pluginId),
-    onSuccess: invalidatePluginDependents,
-  });
-  const toggleHexEnabled = useMutation({
-    mutationFn: ({ pluginId, enabled }: { pluginId: string; enabled: boolean }) =>
-      api.updateAdminHexPluginEnabled(pluginId, enabled),
-    onSuccess: invalidatePluginDependents,
-  });
-  const uninstallHex = useMutation({
-    mutationFn: ({ pluginId, deleteInstances, deleteState }: { pluginId: string; deleteInstances: boolean; deleteState: boolean }) =>
-      api.uninstallAdminHexPlugin(pluginId, { deleteInstances, deleteState }),
-    onSuccess: invalidatePluginDependents,
-  });
-  const upgradeHex = useMutation({
-    mutationFn: (pluginId: string) => api.upgradeAdminHexPlugin(pluginId),
-    onMutate: () => {
-      setPageNotice(null);
-    },
-    onSuccess: (data, pluginId) => {
-      const targetPkg = (hexPackages.data?.packages ?? []).find((pkg) => pkg.id === pluginId);
-      const displayName =
-        data?.package?.manifest?.display_name || targetPkg?.display_name || targetPkg?.name || pluginId;
-      const nextVersion = (
-        data?.package?.install_meta?.version ||
-        data?.package?.manifest?.version ||
-        ""
-      ).trim();
-      const prevVersion = (data?.previous_version || targetPkg?.version || "").trim();
-      if (nextVersion) {
-        autoCheckedHexKeysRef.current.add(`${pluginId}@${nextVersion}`);
-      }
-      setHexUpdateMap((current) => ({
-        ...current,
-        [pluginId]: {
-          latestVersion: nextVersion || current[pluginId]?.latestVersion || "",
-          hasUpdate: false,
-        },
-      }));
-      if (nextVersion && prevVersion && nextVersion !== prevVersion) {
-        setPageNotice(`已将「${displayName}」从 v${prevVersion} 更新至 v${nextVersion}。`);
-      } else if (nextVersion) {
-        setPageNotice(`「${displayName}」已更新并确认处于最新版本 v${nextVersion}。`);
-      } else {
-        setPageNotice(`已更新「${displayName}」。`);
-      }
-      invalidatePluginDependents();
-    },
-  });
-
   const checkUpdates = useMutation({
     mutationFn: async () => {
-      const [luxStoreRes, luxInstalledRes, hexRes] = await Promise.all([
+      const [luxStoreRes, luxInstalledRes] = await Promise.all([
         plugins.refetch(),
         installedPlugins.refetch(),
-        hexPackages.refetch(),
       ]);
-      const upgradableHex = (hexRes.data?.packages ?? []).filter((pkg) => pkg.installed && pkg.can_upgrade);
-      const hexCheckResults = await Promise.allSettled(
-        upgradableHex.map((pkg) => api.checkAdminHexPluginUpdate(pkg.id)),
-      );
-      const nextHexUpdates: Record<string, { latestVersion: string; hasUpdate: boolean }> = {};
-      let hexUpdateCount = 0;
-      let hexFailedCount = 0;
-      for (let index = 0; index < hexCheckResults.length; index += 1) {
-        const pkg = upgradableHex[index];
-        const settled = hexCheckResults[index];
-        if (!pkg || !settled) continue;
-        if (settled.status === "fulfilled") {
-          const hasUpdate = Boolean(settled.value.has_update);
-          if (hasUpdate) hexUpdateCount += 1;
-          autoCheckedHexKeysRef.current.add(`${pkg.id}@${(pkg.version || "").trim()}`);
-          nextHexUpdates[pkg.id] = {
-            latestVersion: (settled.value.latest_version || "").trim(),
-            hasUpdate,
-          };
-        } else {
-          hexFailedCount += 1;
-        }
-      }
       const luxPlugins = luxInstalledRes.data?.plugins ?? luxStoreRes.data?.plugins ?? [];
       const luxUpdateCount = luxPlugins.filter((plugin) => !plugin.builtin && plugin.updateAvailable).length;
       return {
-        nextHexUpdates,
-        totalUpdates: luxUpdateCount + hexUpdateCount,
-        hexFailedCount,
+        totalUpdates: luxUpdateCount,
       };
     },
     onMutate: () => {
       setPageNotice(null);
     },
-    onSuccess: ({ nextHexUpdates, totalUpdates, hexFailedCount }) => {
-      setHexUpdateMap(nextHexUpdates);
+    onSuccess: ({ totalUpdates }) => {
       if (totalUpdates > 0) {
         setPageNotice(`检查完成，发现 ${totalUpdates} 个可更新插件。`);
-      } else if (hexFailedCount > 0) {
-        setPageNotice(`检查完成，有 ${hexFailedCount} 个外部扩展包检查更新失败，请检查代理或来源链接。`);
       } else {
         setPageNotice("检查完成，所有已安装插件均为最新版本。");
       }
     },
   });
-
-  useEffect(() => {
-    const packages = hexPackages.data?.packages ?? [];
-    const pending = packages.filter((pkg) => {
-      if (!pkg.installed || !pkg.can_upgrade) return false;
-      const key = `${pkg.id}@${(pkg.version || "").trim()}`;
-      return !autoCheckedHexKeysRef.current.has(key);
-    });
-    if (pending.length === 0) return;
-    for (const pkg of pending) {
-      autoCheckedHexKeysRef.current.add(`${pkg.id}@${(pkg.version || "").trim()}`);
-    }
-    let cancelled = false;
-    void Promise.allSettled(pending.map((pkg) => api.checkAdminHexPluginUpdate(pkg.id))).then((results) => {
-      if (cancelled) return;
-      const updates: Record<string, { latestVersion: string; hasUpdate: boolean }> = {};
-      let hasAny = false;
-      for (let index = 0; index < results.length; index += 1) {
-        const pkg = pending[index];
-        const settled = results[index];
-        if (!pkg || !settled) continue;
-        if (settled.status === "fulfilled") {
-          hasAny = true;
-          updates[pkg.id] = {
-            latestVersion: (settled.value.latest_version || "").trim(),
-            hasUpdate: Boolean(settled.value.has_update),
-          };
-        } else {
-          autoCheckedHexKeysRef.current.delete(`${pkg.id}@${(pkg.version || "").trim()}`);
-        }
-      }
-      if (hasAny) {
-        setHexUpdateMap((current) => ({ ...current, ...updates }));
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [hexPackages.data]);
 
   useEffect(() => {
     if (store.data?.urls && (!storeDialogOpen || !storeUrlsDirty)) setStoreUrls(store.data.urls);
@@ -356,12 +180,6 @@ function AdminPluginsPageInner({
   }, [closeStoreDialog, storeDialogOpen]);
 
   const activePlugins = mode === "store" ? plugins : installedPlugins;
-  const allHexList = useMemo(() => hexPackages.data?.packages ?? [], [hexPackages.data?.packages]);
-  const installedHexList = useMemo(
-    () => allHexList.filter((pkg) => pkg.installed),
-    [allHexList],
-  );
-  const activeHexList = mode === "store" ? allHexList : installedHexList;
   const activeLuxList = useMemo(
     () => activePlugins.data?.plugins ?? [],
     [activePlugins.data?.plugins],
@@ -369,21 +187,15 @@ function AdminPluginsPageInner({
 
   const availableCategoryCounts = useMemo(() => {
     const counts: Record<UnifiedCategoryFilter, number> = {
-      all: activeLuxList.length + activeHexList.length,
+      all: activeLuxList.length,
       media: 0,
-      storage: 0,
-      source: 0,
-      downloader: 0,
       other: 0,
     };
     for (const plugin of activeLuxList) {
       counts[classifyLuxPlugin(plugin)] += 1;
     }
-    for (const pkg of activeHexList) {
-      counts[classifyHexPackage(pkg)] += 1;
-    }
     return counts;
-  }, [activeLuxList, activeHexList]);
+  }, [activeLuxList]);
 
   const visibleCategoryTabs = useMemo(
     () => UNIFIED_CATEGORY_TABS.filter((tab) => tab.id === "all" || availableCategoryCounts[tab.id] > 0),
@@ -397,11 +209,6 @@ function AdminPluginsPageInner({
     () => (effectiveCategory === "all" ? activeLuxList : activeLuxList.filter((plugin) => classifyLuxPlugin(plugin) === effectiveCategory)),
     [activeLuxList, effectiveCategory],
   );
-  const filteredHexItems = useMemo(
-    () => (effectiveCategory === "all" ? activeHexList : activeHexList.filter((pkg) => classifyHexPackage(pkg) === effectiveCategory)),
-    [activeHexList, effectiveCategory],
-  );
-
   if (activePlugins.error && !activePlugins.data) {
     return <AdminPluginsState label={activePlugins.error.message || "插件列表加载失败"} error />;
   }
@@ -409,8 +216,8 @@ function AdminPluginsPageInner({
     return <AdminPluginsState label={mode === "store" ? "正在读取插件商店…" : "正在读取已安装插件…"} />;
   }
 
-  const storeTotal = (plugins.data?.total ?? plugins.data?.plugins?.length ?? 0) + allHexList.length;
-  const installedTotal = (installedPlugins.data?.total ?? installedPlugins.data?.plugins?.length ?? 0) + installedHexList.length;
+  const storeTotal = (plugins.data?.total ?? plugins.data?.plugins?.length ?? 0);
+  const installedTotal = (installedPlugins.data?.total ?? installedPlugins.data?.plugins?.length ?? 0);
   const auxiliaryLoading = (mode === "store" ? installedPlugins.isPending : plugins.isPending) || store.isPending;
   const auxiliaryError = (mode === "store" ? installedPlugins.error : plugins.error) || store.error;
   const pageToggleError = toggleEnabled.variables?.approveHostApi === undefined ? toggleEnabled.error : null;
@@ -419,30 +226,20 @@ function AdminPluginsPageInner({
     uninstall.error ||
     pageToggleError ||
     update.error ||
-    installHex.error ||
-    toggleHexEnabled.error ||
-    uninstallHex.error ||
-    upgradeHex.error ||
     checkUpdates.error;
-  const supportsExternalInstall = Boolean(hexPackages.data?.supports_external_install);
-  const hasVisibleCards = filteredLuxItems.length > 0 || filteredHexItems.length > 0;
+  const hasVisibleCards = filteredLuxItems.length > 0;
 
   return (
     <div className="lux-admin-page">
       <header className="lux-admin-page-heading">
         <div>
           <h1>插件库</h1>
-          <p>统一管理媒体刮削、通知、网盘存储、资源源与下载器插件。</p>
+          <p>管理媒体刮削、播放、通知和工具插件。</p>
         </div>
         <div className="lux-admin-plugin-heading-actions">
           <LuxButton tone="secondary" size="compact" type="button" aria-label="检查插件更新" onClick={() => checkUpdates.mutate()} disabled={checkUpdates.isPending}>
             <RefreshCw size={15} /> {checkUpdates.isPending ? "检查中…" : "检查更新"}
           </LuxButton>
-          {supportsExternalInstall ? (
-            <LuxButton tone="secondary" size="compact" type="button" aria-label="安装外部扩展包" aria-haspopup="dialog" aria-expanded={hexInstallDialogOpen} onClick={() => setHexInstallDialogOpen(true)}>
-              <Upload size={15} /> 安装扩展包
-            </LuxButton>
-          ) : null}
           <LuxButton tone="secondary" size="compact" className="lux-admin-plugin-store-trigger" type="button" aria-label="设置插件商店来源" aria-haspopup="dialog" aria-expanded={storeDialogOpen} onClick={openStoreDialog}>
             <Globe2 size={15} /> 插件商店来源
           </LuxButton>
@@ -555,13 +352,6 @@ function AdminPluginsPageInner({
         </div>
       ) : null}
 
-      <HexPackageInstallDialog
-        open={hexInstallDialogOpen}
-        platform={hexPackages.data?.host?.platform}
-        onClose={() => setHexInstallDialogOpen(false)}
-        onInstalled={invalidatePluginDependents}
-      />
-
       <div className="lux-admin-plugin-toolbar">
         <nav className="lux-admin-plugin-tabs" aria-label="插件库视图">
           <button
@@ -636,25 +426,6 @@ function AdminPluginsPageInner({
                 }}
                 onUninstall={() => uninstall.mutate(plugin.id)}
                 onUpdate={() => update.mutate(plugin.id)}
-              />
-            ))}
-            {filteredHexItems.map((pkg) => (
-              <HexPluginCard
-                key={`hex:${pkg.id}`}
-                pkg={pkg}
-                installedManagement={mode === "installed"}
-                installing={installHex.isPending && installHex.variables === pkg.id}
-                toggling={toggleHexEnabled.isPending && toggleHexEnabled.variables?.pluginId === pkg.id}
-                uninstalling={uninstallHex.isPending && uninstallHex.variables?.pluginId === pkg.id}
-                upgrading={upgradeHex.isPending && upgradeHex.variables === pkg.id}
-                updateInfo={hexUpdateMap[pkg.id]}
-                onInstall={() => installHex.mutate(pkg.id)}
-                onToggleEnabled={(enabled) => toggleHexEnabled.mutate({ pluginId: pkg.id, enabled })}
-                onConfigure={onNavigate}
-                onUninstall={({ deleteInstances, deleteState }) =>
-                  uninstallHex.mutate({ pluginId: pkg.id, deleteInstances, deleteState })
-                }
-                onUpgrade={() => upgradeHex.mutate(pkg.id)}
               />
             ))}
           </>

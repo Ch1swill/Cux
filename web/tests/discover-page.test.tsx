@@ -217,27 +217,12 @@ describe("DiscoverPage", () => {
     container = null;
   });
 
-  it("renders clean Lux sections without developer slug subtitles, switches CN platforms, filters by kind, and supports one-click subscribe", async () => {
+  it("renders clean Lux sections without developer slug subtitles, switches CN platforms, filters by kind, and only offers catalog actions", async () => {
     const mockCharts = buildMockCharts();
     const chartsSpy = vi.spyOn(api, "discoverCharts").mockResolvedValue(mockCharts);
     const refreshSpy = vi.spyOn(api, "refreshDiscoverCharts").mockResolvedValue({
       ...mockCharts,
       updatedAt: "2026-04-20T09:30:00Z",
-    });
-    const prepareSpy = vi.spyOn(api, "prepareHexSubscription").mockResolvedValue({
-      kind: "tv",
-      tmdb_id: 88801,
-      title: "山花烂漫时",
-      default_selection_mode: "smart",
-      default_rule_set_id: 1,
-      default_target_storage_id: "local",
-      default_source_ids: ["src-1"],
-      available_seasons: [{ season_number: 1 }],
-    });
-    const createSpy = vi.spyOn(api, "createHexSubscription").mockResolvedValue({
-      reused: false,
-      search_running: true,
-      subscription: { id: 99 },
     });
 
     const queryClient = new QueryClient({
@@ -301,7 +286,7 @@ describe("DiscoverPage", () => {
     });
     expect(refreshSpy).toHaveBeenCalledWith("zh-CN");
 
-    // Open detail modal on a CN item matched to TMDb and trigger one-click subscribe
+    // Even a matched TMDB item must not expose subscription controls.
     const cnCard = [...container.querySelectorAll("button.lux-discover-card")].find((btn) =>
       btn.textContent?.includes("山花烂漫时"),
     ) as HTMLButtonElement | undefined;
@@ -311,29 +296,8 @@ describe("DiscoverPage", () => {
       cnCard!.click();
     });
 
-    const subscribeBtn = [...container.querySelectorAll("button")].find((btn) =>
-      btn.textContent?.includes("一键订阅追更"),
-    ) as HTMLButtonElement | undefined;
-    expect(subscribeBtn).toBeDefined();
-
-    await act(async () => {
-      subscribeBtn!.click();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-
-    await vi.waitFor(() => {
-      expect(container?.textContent).toContain("已加入订阅追更《山花烂漫时》");
-    });
-
-    expect(prepareSpy).toHaveBeenCalledWith("tv", 88801);
-    expect(createSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        kind: "tv",
-        tmdb_id: 88801,
-        seasons: [1],
-        search_immediately: true,
-      }),
-    );
+    expect(container.textContent).not.toContain("订阅");
+    expect(container.textContent).toContain("在 Cux 中搜索");
 
     // Close modal and switch to Douban platform pill
     const closeBtn = container.querySelector('button[aria-label="关闭详情"]') as HTMLButtonElement | null;

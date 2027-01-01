@@ -74,7 +74,7 @@ describe("LuxShell user control", () => {
       );
     });
 
-    expect(document.title).toBe("客厅 Lux - Lux");
+    expect(document.title).toBe("客厅 Lux - Cux");
   });
 
   it("uses the built-in server title while the server name is unavailable", () => {
@@ -90,7 +90,7 @@ describe("LuxShell user control", () => {
       );
     });
 
-    expect(document.title).toBe("Lux Server - Lux");
+    expect(document.title).toBe("Cux");
   });
 
   it("puts the current user id in the account route", () => {
@@ -300,17 +300,17 @@ describe("LuxShell user control", () => {
     expect(container.querySelector('.lux-mobile-search-orb[href="/search"]')).not.toBeNull();
   });
 
-  it("renders a 4+1 mobile tabbar (home, discover, subscriptions, settings + search) for admins across foreground and /admin/discover, and hands off to the admin bar on /admin", () => {
+  it("gives admins the same library and favorites shortcuts, plus console access", () => {
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
 
     act(() => {
       renderWithProviders(root,
-        <MemoryRouter initialEntries={["/admin/discover"]}>
+        <MemoryRouter initialEntries={["/libraries"]}>
           <Routes>
             <Route element={<LuxShell user={{ id: "admin-1", usernameNormalized: "admin", canManageServer: true }} />}>
-              <Route path="admin/*" element={<div>discover-outlet</div>} />
+              <Route path="libraries" element={<div>library</div>} />
             </Route>
           </Routes>
         </MemoryRouter>,
@@ -324,8 +324,8 @@ describe("LuxShell user control", () => {
     }));
     expect(mobileTabs).toEqual([
       { href: "/", label: "首页", active: false },
-      { href: "/discover", label: "发现", active: false },
-      { href: "/admin/discover", label: "订阅", active: true },
+      { href: "/libraries", label: "媒体库", active: true },
+      { href: "/favorites", label: "收藏", active: false },
       { href: "/admin", label: "设置", active: false },
     ]);
     expect(container.querySelector(".lux-mobile-tabbar-pill.is-four-tabs")).not.toBeNull();
@@ -339,7 +339,7 @@ describe("LuxShell user control", () => {
     ]);
     expect(container.querySelector('.lux-mobile-search-orb[href="/search"]')).not.toBeNull();
     expect(container.querySelector(".lux-mobile-back-link")).toBeNull();
-    expect(container.querySelector(".lux-app.is-mobile-discover-route")).not.toBeNull();
+    expect(container.querySelector('a[href="/admin/discover"], a[href="/admin/cloud"], a[href="/admin/sources"]')).toBeNull();
   });
 
   it("focuses the sidebar search on Cmd/Ctrl+K and navigates to /search?q= on submit", () => {
