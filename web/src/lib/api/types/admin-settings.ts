@@ -120,6 +120,7 @@ export type MediaImageStrategySettings = {
   wallpaper: boolean;
   writeToMetadata: boolean;
   maxBackdropCount: number;
+  episodeFramePercent?: number;
   variantCache?: MediaImageVariantCacheSettings;
   levels?: Partial<Record<MediaImageLevelKey, MediaImageLevelSettings>>;
 };

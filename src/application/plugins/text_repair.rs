@@ -9,6 +9,7 @@ use crate::{
     storage::StoredTextRepairItem,
 };
 use std::collections::{BTreeMap, BTreeSet};
+mod episodes;
 mod translation;
 use translation::{Translator, chinese, english};
 const TASK: &str = "PLUGIN_TASK:text-repair";
@@ -264,7 +265,7 @@ impl PluginService {
                 stats.attempted += 1;
                 let mut error = patch.error;
                 if patch.title.is_some() || patch.overview.is_some() {
-                    match self.apply_text(run_id, &item, &needs, &patch).await {
+                    match self.apply_text(Some(run_id), &item, &needs, &patch).await {
                         Ok(true) => {
                             stats.changed += 1;
                             stats.titles += u64::from(patch.title.is_some());
@@ -395,7 +396,7 @@ impl PluginService {
 
     async fn apply_text(
         &self,
-        run_id: &str,
+        run_id: Option<&str>,
         item: &StoredTextRepairItem,
         needs: &Needs,
         patch: &Patch,
@@ -438,7 +439,11 @@ impl PluginService {
                 return Ok(false);
             }
         }
-        if !self.repairing(run_id).await {
+        let allowed = match run_id {
+            Some(id) => self.repairing(id).await,
+            None => db.episode_repair_enabled(&item.id).await.map_err(|_| ())?,
+        };
+        if !allowed {
             return Ok(false);
         }
         let request = MetadataWriteRequest {

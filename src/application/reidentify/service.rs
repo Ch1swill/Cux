@@ -1499,6 +1499,16 @@ impl MetadataReidentifyService {
         ) {
             return;
         }
+        // Only automatically maintained TMDb libraries use the new persistent queue.
+        if item_type == "EPISODE"
+            && self
+                .database
+                .episode_repair_enabled(item_id)
+                .await
+                .unwrap_or(false)
+        {
+            return;
+        }
         let first_attempt_at = unix_now();
         let Some(next_retry_at) = thumbnail_scraper_retry_at(first_attempt_at, 1) else {
             return;

@@ -33,6 +33,7 @@ pub mod downloads;
 pub mod embedded_subtitle;
 pub mod emby_migration;
 pub mod emby_migration_service;
+mod episode_frame;
 pub(crate) mod fs_atomic;
 pub mod hexgate;
 pub mod hexgate_bridges;

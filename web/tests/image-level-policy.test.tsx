@@ -133,6 +133,20 @@ describe("image level policy editor", () => {
     expect(container!.querySelector<HTMLInputElement>('input[aria-label="电影背景图"]')?.checked).toBe(false);
   });
 
+  it("configures the frame position for episode screenshots only", () => {
+    let next = resetArtwork(base);
+    render(<ArtworkSettings images={next} onChange={value => { next = value; }} />);
+    const slider = container!.querySelector<HTMLInputElement>('input[aria-label="单集截图位置"]')!;
+    expect(slider.value).toBe("10");
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, "37");
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(next.episodeFramePercent).toBe(37);
+    act(() => root!.render(<ArtworkSettings images={changeSource(next, "backdrop", "SCRAPER")} onChange={() => {}} />));
+    expect(container!.querySelector('input[aria-label="单集截图位置"]')).toBeNull();
+  });
+
   it("opens the advanced editor with the current image choices", () => {
     render(<ArtworkSettings images={resetArtwork(base)} onChange={() => {}} />);
     const details = container!.querySelector<HTMLDetailsElement>(".lux-artwork-advanced")!;

@@ -6,8 +6,8 @@
 //! geometry/HDR/Dolby Vision, audio codec/channels/language, and subtitle streams.
 
 mod helpers;
-mod mkv;
-mod mp4;
+pub(super) mod mkv;
+pub(super) mod mp4;
 mod ts;
 
 #[cfg(test)]

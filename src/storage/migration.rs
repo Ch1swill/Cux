@@ -412,6 +412,12 @@ pub(super) async fn migrate_sqlite_catalog_constraints(
             "CREATE INDEX idx_media_items_library_sortname_sort
              ON media_items(library_id, LOWER(sort_title), id)
              WHERE removed_at IS NULL",
+            // Rebuilding media_items drops the index and cleanup trigger installed by 0268.
+            "CREATE INDEX idx_episode_repair_discovery ON media_items(added_at DESC,id DESC)
+             WHERE item_type='EPISODE' AND removed_at IS NULL AND merged_into_item_id IS NULL AND has_available_source=1",
+            "CREATE TRIGGER trg_episode_repair_remove AFTER UPDATE OF removed_at, merged_into_item_id ON media_items
+             WHEN NEW.removed_at IS NOT NULL OR NEW.merged_into_item_id IS NOT NULL
+             BEGIN DELETE FROM episode_repair WHERE item_id=NEW.id; END",
             // idx_media_items_library_added_sort is not recreated: migration 0265 drops it because
             // DateCreated orders by the per-series episode rollup, never plain added_at.
             "CREATE INDEX idx_media_items_identity_merge_title

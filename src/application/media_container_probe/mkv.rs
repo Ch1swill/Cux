@@ -807,3 +807,52 @@ fn read_utf8_nonempty(bytes: &[u8]) -> Option<String> {
     let trimmed = text.trim_matches('\0').trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
+
+const CUES: u32 = 0x1C53_BB6B;
+fn elements(bytes: &[u8]) -> impl Iterator<Item = (u32, usize, &[u8])> {
+    let mut pos = 0;
+    std::iter::from_fn(move || {
+        let (id, size, start) = read_element_header(bytes, pos)?;
+        pos = element_end(start, size, bytes.len());
+        Some((id, start, bytes.get(start..pos)?))
+    })
+}
+fn uint_child(bytes: &[u8], key: u32) -> Option<u64> {
+    read_be_uint(elements(bytes).find(|x| x.0 == key)?.2)
+}
+
+/// Matroska cue offsets are relative to the Segment payload, not the file.
+pub(crate) fn frame_index(head: &[u8], percent: u8) -> Option<(i64, u64, u64, u64)> {
+    let (_, base, segment) = elements(head).find(|e| e.0 == ID_SEGMENT)?;
+    let info = parse_info(elements(segment).find(|e| e.0 == ID_INFO)?.2);
+    let time = info.duration_ticks()?;
+    let stamp = ((time as u64).checked_mul(u64::from(percent))?) / info.timestamp_scale_ns.max(1);
+    let seek = elements(segment).find(|e| e.0 == ID_SEEK_HEAD)?.2;
+    let offset = elements(seek).find_map(|(id, _, entry)| {
+        if id != ID_SEEK || uint_child(entry, ID_SEEK_ID)? != u64::from(CUES) {
+            return None;
+        }
+        uint_child(entry, ID_SEEK_POSITION)
+    })?;
+    Some((time, base as u64, (base as u64).checked_add(offset)?, stamp))
+}
+
+pub(crate) fn frame_cluster(bytes: &[u8], base: u64, stamp: u64) -> Option<u64> {
+    let (id, _, points) = elements(bytes).next()?;
+    if id != CUES {
+        return None;
+    }
+    let mut offset = None;
+    for (_, _, point) in elements(points).filter(|e| e.0 == 0xbb) {
+        if uint_child(point, 0xb3)? > stamp {
+            break;
+        }
+        if let Some(position) = elements(point)
+            .find(|e| e.0 == 0xb7)
+            .and_then(|e| uint_child(e.2, 0xf1))
+        {
+            offset = base.checked_add(position);
+        }
+    }
+    offset
+}

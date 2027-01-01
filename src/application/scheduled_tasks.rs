@@ -74,6 +74,8 @@ pub struct ScheduledTaskService {
     cursors: Arc<Mutex<HashMap<String, TaskCursor>>>,
     cached_schedules: Arc<Mutex<CachedScheduleSnapshot>>,
     next_integrity_check: Option<Arc<AtomicI64>>,
+    episode_worker: super::background_loop::BackgroundLoopHandle,
+    episode_images: Option<super::images::ImageWriteService>,
     last_checked_recommendation_batch_key: Arc<AtomicI64>,
     last_cron_minute: Arc<AtomicI64>,
     plans_dirty: Arc<AtomicBool>,
@@ -258,6 +260,8 @@ impl ScheduledTaskService {
             cursors: Arc::new(Mutex::new(HashMap::new())),
             cached_schedules: Arc::new(Mutex::new(CachedScheduleSnapshot::default())),
             next_integrity_check: None,
+            episode_worker: super::background_loop::BackgroundLoopHandle::empty(),
+            episode_images: None,
             last_checked_recommendation_batch_key: Arc::new(AtomicI64::new(i64::MIN)),
             last_cron_minute: Arc::new(AtomicI64::new(i64::MIN)),
             plans_dirty: Arc::new(AtomicBool::new(true)),
@@ -296,7 +300,8 @@ impl ScheduledTaskService {
         self
     }
 
-    pub(crate) fn configure_cux(&mut self) {
+    pub(crate) fn configure_cux(&mut self, images: Option<super::images::ImageWriteService>) {
+        self.episode_images = images;
         self.next_integrity_check.get_or_insert_with(|| {
             Arc::new(AtomicI64::new(
                 OffsetDateTime::now_utc().unix_timestamp() + 600,
@@ -326,6 +331,15 @@ impl ScheduledTaskService {
 
     /// Starts the scheduler loop once and records its stop handle.
     pub async fn spawn(&self) {
+        if let Some(images) = self.episode_images.clone() {
+            let plugins = self.plugins.clone();
+            self.episode_worker
+                .spawn_if_idle("episode_repair", move |shutdown| {
+                    let plugins = plugins.clone();
+                    let images = images.clone();
+                    async move { plugins.run_episode_repairs(images, shutdown).await }
+                });
+        }
         let service = self.clone();
         self.worker
             .spawn_if_idle("scheduled_tasks", move |shutdown| {
@@ -351,6 +365,7 @@ impl ScheduledTaskService {
     /// The syncs are stopped before this returns because the caller closes the plugin processes
     /// and the database right afterwards.
     pub async fn shutdown(&self) {
+        self.episode_worker.shutdown().await;
         self.worker.shutdown().await;
         if let Some(ratings_sync) = self.ratings_sync.as_ref() {
             ratings_sync.shutdown().await;

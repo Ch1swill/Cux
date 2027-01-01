@@ -21,6 +21,7 @@ pub struct ImageWriteService {
 pub(super) struct ImageTargetWrite<'a> {
     /// Keep an existing file instead of picking a new variant path.
     reuse_existing_path: bool,
+    episode_repair: bool,
     /// The claimed attempt whose finish joins the image-row write, when one owns this download.
     attempt: Option<ImageAttemptWrite<'a>>,
 }
@@ -327,6 +328,7 @@ impl ImageWriteService {
                 image_index,
                 crop,
                 ImageTargetWrite {
+                    episode_repair: false,
                     reuse_existing_path: true,
                     attempt: Some(ImageAttemptWrite {
                         item_id,
@@ -878,6 +880,87 @@ impl ImageWriteService {
             .await
     }
 
+    /// The repair queue owns its retry schedule, including rechecking past NO_IMAGE results.
+    pub(crate) async fn download_episode_still(
+        &self,
+        id: &str,
+        url: &str,
+        crop: Option<crate::application::scraper::ScraperImageCrop>,
+    ) -> Result<(), ImageWriteError> {
+        self.download_item_image_impl(
+            id,
+            "FANART",
+            url,
+            "tmdb",
+            0,
+            crop,
+            ImageTargetWrite {
+                episode_repair: true,
+                reuse_existing_path: false,
+                attempt: None,
+            },
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// A frame is private cache artwork. Never create an episode sidecar that a rescan
+    /// could mistake for a user's still. A later real FANART/0 replaces the index entry.
+    pub(crate) async fn store_episode_frame(
+        &self,
+        id: &str,
+        body: Vec<u8>,
+    ) -> Result<(), ImageWriteError> {
+        validate_image_payload(ImageFormat::Jpeg, &body)?;
+        let config = self
+            .config_dir
+            .as_ref()
+            .ok_or(ImageWriteError::ItemNotFound)?;
+        let _guard = acquire_image_write_lock(id).await;
+        if !self.database.episode_repair_enabled(id).await?
+            || self
+                .database
+                .list_item_images(id)
+                .await?
+                .iter()
+                .any(|i| matches!(i.image_type.as_str(), "FANART" | "POSTER" | "THUMB"))
+            || self.has_local_image(id, "FANART").await?
+            || self.has_local_image(id, "THUMB").await?
+            || self.has_local_image(id, "POSTER").await?
+        {
+            return Ok(());
+        }
+        let directory = self.metadata_image_directory(config, id).await?;
+        let path = directory.join("episode-frame.jpg");
+        let size = body.len() as i64;
+        let (tag, dimensions) = image_content_tag_and_dimensions_from_bytes(body.clone())
+            .await
+            .map_err(|_| ImageWriteError::ItemNotFound)?;
+        let Some((width, height)) = dimensions else {
+            return Err(ImageWriteError::InvalidContent {
+                content_type: "image/jpeg",
+            });
+        };
+        write_image_atomically(&path, &body).await?;
+        self.database
+            .upsert_item_image_at_index(
+                id,
+                "FANART",
+                0,
+                &path,
+                ItemImageMetadata {
+                    width: Some(width),
+                    height: Some(height),
+                    file_size: size,
+                    content_tag: &tag,
+                    source: "FFMPEG_FALLBACK",
+                    source_url: None,
+                },
+            )
+            .await?;
+        Ok(())
+    }
+
     pub async fn upload_item_image(
         &self,
         item_id: &str,
@@ -976,6 +1059,7 @@ impl ImageWriteService {
             "MANUAL",
             None,
             ImageTargetWrite {
+                episode_repair: false,
                 reuse_existing_path,
                 attempt: None,
             },
@@ -1000,6 +1084,7 @@ impl ImageWriteService {
     ) -> Result<ImageWriteReport, ImageWriteError> {
         let ImageTargetWrite {
             reuse_existing_path,
+            episode_repair,
             attempt,
         } = write;
         let image_type = normalize_image_type(image_type)
@@ -1123,6 +1208,7 @@ impl ImageWriteService {
             Some(image_url),
             ImageTargetWrite {
                 reuse_existing_path,
+                episode_repair,
                 attempt,
             },
         )
@@ -1143,12 +1229,27 @@ impl ImageWriteService {
     ) -> Result<ImageWriteReport, ImageWriteError> {
         let ImageTargetWrite {
             reuse_existing_path,
+            episode_repair,
             attempt,
         } = write;
         let size = u64::try_from(body.len()).unwrap_or(u64::MAX);
         let _image_write_lock = acquire_image_write_lock(item_id).await;
         let (root, directory, movie_stem, episode_stem) = self.writeback_paths(item_id).await?;
         let indexed_images = self.database.list_item_images(item_id).await?;
+        // A user may have saved or uploaded art while the network request was running.
+        // Recheck under the image lock, immediately before choosing the destination.
+        if episode_repair
+            && (!self.database.episode_repair_enabled(item_id).await?
+                || indexed_images.iter().any(|i| {
+                    matches!(i.image_type.as_str(), "FANART" | "THUMB" | "POSTER")
+                        && !is_fallback_image_source(&i.source)
+                })
+                || self.has_local_image(item_id, "FANART").await?
+                || self.has_local_image(item_id, "THUMB").await?
+                || self.has_local_image(item_id, "POSTER").await?)
+        {
+            return Err(ImageWriteError::ConcurrentModification(directory));
+        }
         let image_index = requested_index.unwrap_or_else(|| {
             if image_type == "FANART" {
                 indexed_images
@@ -1270,6 +1371,22 @@ impl ImageWriteService {
                 .await
                 .map_err(|error| image_row_write_error(&target, error))?,
         };
+        // Only the worker's own private cache file can be retired. Never delete a sidecar.
+        if episode_repair
+            && let Some(config) = self.config_dir.as_ref()
+            && let Ok(directory) = self.metadata_image_directory(config, item_id).await
+        {
+            let cached = directory.join("episode-frame.jpg");
+            if indexed_images.iter().any(|i| {
+                i.source == "FFMPEG_FALLBACK"
+                    && i.image_type == "FANART"
+                    && i.image_index == 0
+                    && Path::new(&i.local_path) == cached
+            }) && cached != target
+            {
+                let _ = fs::remove_file(cached).await;
+            }
+        }
         if let Some(resources) = &self.resources {
             resources.record_metadata_stage("image_write", write_started.elapsed());
             resources.record_metadata_image_bytes(size);
@@ -1456,6 +1573,7 @@ impl ImageWriteService {
             0,
             None,
             ImageTargetWrite {
+                episode_repair: false,
                 reuse_existing_path: false,
                 attempt: None,
             },

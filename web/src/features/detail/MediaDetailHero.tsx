@@ -44,7 +44,7 @@ export function MediaSeriesProvider({ media, children }: { media: MediaItem; chi
     queryKey: queryKeys.item(seriesId ?? ""), queryFn: () => api.item(seriesId ?? ""),
     enabled: Boolean(seriesId), refetchInterval, refetchIntervalInBackground: false,
   }).data;
-  return <SeriesContext value={series}>{children}</SeriesContext>;
+  return <SeriesContext value={media.itemType === "SERIES" ? media : series}>{children}</SeriesContext>;
 }
 
 export function useSeriesContext() {

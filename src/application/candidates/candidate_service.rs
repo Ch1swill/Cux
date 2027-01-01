@@ -2343,7 +2343,7 @@ impl From<StorageError> for MetadataCandidateError {
     }
 }
 
-pub(super) fn candidate_image_targets(
+pub(crate) fn candidate_image_targets(
     image_type: &str,
     item_type: ScraperItemType,
 ) -> &'static [&'static str] {

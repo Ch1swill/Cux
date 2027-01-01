@@ -2,6 +2,20 @@ import type { ChangelogRelease } from "../types";
 
 export const changelogReleases10: ChangelogRelease[] = [
   {
+    version: "1.0.6",
+    date: "2027-01-02",
+    sections: [
+      {
+        kind: "added",
+        items: [
+          "已开启 TMDb 自动刮削的媒体库会分批补全新旧单集的剧照、占位集名和空白简介，保留手工图片和锁定字段。",
+          "TMDb 暂无剧照时，后台可用 FFmpeg 截图。正式剧照上线后会自动替换截图。网页在缺图时借用剧集背景或海报。",
+          "单集截图位置可按片长设置为 1%–99%，默认 10%。支持 HDR 和杜比视界色调映射。远程 STRM 每次最多读取 32 MiB 视频数据，可选「仅在线刮削」关闭截图。",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.0.5",
     date: "2027-01-01",
     sections: [

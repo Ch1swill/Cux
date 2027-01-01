@@ -125,6 +125,8 @@ pub(crate) struct MediaImageStrategySettings {
     #[serde(default)]
     pub(crate) write_to_metadata: bool,
     pub(crate) max_backdrop_count: i64,
+    #[serde(default = "default_episode_frame_percent")]
+    pub(crate) episode_frame_percent: u8,
     #[serde(default)]
     pub(crate) variant_cache: ImageVariantCacheSettings,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -295,6 +297,7 @@ impl Default for MediaStrategySettings {
                 wallpaper: false,
                 write_to_metadata: false,
                 max_backdrop_count: DEFAULT_BACKDROP_COUNT,
+                episode_frame_percent: default_episode_frame_percent(),
                 variant_cache: ImageVariantCacheSettings::default(),
                 levels: default_image_levels(),
             },
@@ -1022,6 +1025,10 @@ pub(crate) fn default_show_metadata_pending() -> bool {
     true
 }
 
+pub(crate) fn default_episode_frame_percent() -> u8 {
+    10
+}
+
 pub(crate) fn default_thumbnail_scraping_mode() -> String {
     crate::application::thumbnail_policy::DEFAULT_THUMBNAIL_SCRAPING_MODE.to_owned()
 }
@@ -1150,6 +1157,7 @@ pub(crate) fn validate_media_strategy(settings: &MediaStrategySettings) -> bool 
             .map(valid_plugin_id)
             .unwrap_or(true)
         && THUMBNAIL_SCRAPING_MODE_KEYS.contains(&settings.images.thumbnail_scraping_mode.as_str())
+        && (1..=99).contains(&settings.images.episode_frame_percent)
         && (0..=20).contains(&settings.images.max_backdrop_count)
         && settings.images.variant_cache.is_valid()
         && settings
@@ -1405,6 +1413,19 @@ mod variant_cache_tests {
             ]
         );
         assert!(parse_plugin_proxy_bypass("   \n ").is_empty());
+    }
+
+    #[test]
+    fn episode_frame_percent_is_a_real_position() {
+        let mut settings = MediaStrategySettings::default();
+        assert_eq!(settings.images.episode_frame_percent, 10);
+        for percent in [0, 1, 37, 99, 100] {
+            settings.images.episode_frame_percent = percent;
+            assert_eq!(
+                validate_media_strategy(&settings),
+                (1..=99).contains(&percent)
+            );
+        }
     }
 
     #[test]

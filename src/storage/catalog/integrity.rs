@@ -17,11 +17,14 @@ impl Database {
                AND m.added_at < ?
                AND (m.item_type IN ('SEASON','SERIES') OR m.has_available_source=1)
                AND (
-                 (m.item_type IN ('MOVIE','SERIES','EPISODE') AND trim(coalesce(m.overview,''))='')
+                 (m.item_type IN ('MOVIE','SERIES') AND trim(coalesce(m.overview,''))='')
+                 OR (m.item_type='EPISODE' AND NOT (l.scraper_id IN ('org.lux.tmdb','tmdb') OR EXISTS (
+                   SELECT 1 FROM library_scrapers ls WHERE ls.library_id=l.id
+                   AND ls.scraper_id IN ('org.lux.tmdb','tmdb')))
+                     AND (trim(coalesce(m.overview,''))='' OR NOT EXISTS (
+                       SELECT 1 FROM item_images i WHERE i.item_id=m.id AND i.image_type IN ('THUMB','FANART'))))
                  OR (m.item_type IN ('MOVIE','SERIES','SEASON') AND NOT EXISTS (
                       SELECT 1 FROM item_images i WHERE i.item_id=m.id AND i.image_type='POSTER'))
-                 OR (m.item_type='EPISODE' AND NOT EXISTS (
-                      SELECT 1 FROM item_images i WHERE i.item_id=m.id AND i.image_type IN ('THUMB','FANART')))
                )
                AND NOT EXISTS (SELECT 1 FROM metadata_reidentify_job_items j
                     WHERE j.item_id=m.id AND (j.updated_at>=? OR j.status IN ('PENDING','RUNNING')))
@@ -67,7 +70,7 @@ impl Database {
         };
         let condition = match issue {
             IntegrityIssue::Poster => "m.item_type IN ('MOVIE','SERIES','SEASON') AND NOT EXISTS (SELECT 1 FROM item_images i WHERE i.item_id=m.id AND i.image_type='POSTER')",
-            IntegrityIssue::Still => "m.item_type='EPISODE' AND NOT EXISTS (SELECT 1 FROM item_images i WHERE i.item_id=m.id AND i.image_type IN ('THUMB','FANART'))",
+            IntegrityIssue::Still => "m.item_type='EPISODE' AND NOT EXISTS (SELECT 1 FROM item_images i WHERE i.item_id=m.id AND i.image_type IN ('THUMB','FANART') AND upper(i.source) NOT IN ('FFMPEG','STRM_FFMPEG','FFMPEG_FALLBACK'))",
             IntegrityIssue::Overview => "m.item_type IN ('MOVIE','SERIES','EPISODE') AND trim(coalesce(m.overview,''))=''",
             IntegrityIssue::Title => "m.item_type='EPISODE' AND length(trim(m.title))<=32",
             IntegrityIssue::Avatar => "m.item_type IN ('SERIES','MOVIE')",

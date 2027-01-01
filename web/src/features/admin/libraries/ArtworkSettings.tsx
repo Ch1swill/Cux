@@ -33,7 +33,7 @@ export function resetArtwork(images: Images): Images {
     ...images,
     poster: true, backdrop: true, logo: true, thumbnail: true, maxBackdropCount: 1,
     artwork: false, banner: false, disc: false, wallpaper: false,
-    thumbnailScrapingMode: "SCRAPER_FIRST",
+    thumbnailScrapingMode: "SCRAPER_FIRST", episodeFramePercent: 10,
     levels: {
       movie: { artworks: { poster } },
       series: { artworks: { poster, banner: { enabled: true } } },
@@ -167,7 +167,16 @@ export function ArtworkSettings({ images, onChange, children }: {
           onChange={event => onChange({ ...images, maxBackdropCount: Number(event.target.value) })} />
       </label>
     </div>
-    <p>海报和横版缩略图的来源偏好适用于电影。电视剧和季使用在线图片。当前版本不在本机截帧，只有支持截图的插件才能补图。</p>
+    {count(images, "episode", "backdrop") > 0 && sourceValue(images, "backdrop") !== "SCRAPER" && (
+      <label className="lux-episode-frame">
+        单集截图位置 <output>{images.episodeFramePercent ?? 10}%</output>
+        <input aria-label="单集截图位置" type="range" min={1} max={99} step={1}
+          value={images.episodeFramePercent ?? 10}
+          onChange={event => onChange({ ...images, episodeFramePercent: Number(event.target.value) })} />
+        <small>按单集时长取帧。远程 STRM 截图会消耗网盘流量，每次最多读取 32 MiB。调整后仅影响后续截图。</small>
+      </label>
+    )}
+    <p>海报和横版缩略图的来源偏好适用于电影。单集选择在线优先时，后台会继续查找正式剧照。</p>
     <details className="lux-artwork-advanced" onToggle={event => setShowRules(event.currentTarget.open)}>
       <summary><ChevronDown size={16} aria-hidden="true" />高级设置<small>{children ? "图片缓存、覆盖策略和刮削器" : "覆盖策略和刮削器"}</small></summary>
       {children}

@@ -21,6 +21,15 @@ describe("image variant URLs", () => {
     );
   });
 
+  it("uses the series only until a frame or an official episode still arrives", () => {
+    const ep = { id: "ep", itemType: "EPISODE", title: "第 11 集" } as MediaItem;
+    expect(episodeCardImageUrl(ep, true, item)).toBe("/api/v1/items/item-1/images/fanart?tag=fanart-tag&w=360");
+    expect(episodeCardImageUrl(ep, false, { ...item, imageTags: { poster: "p" } })).toContain("/item-1/images/poster");
+    expect(episodeCardImageUrl({ ...ep, imageTags: { thumb: "t" } }, false, item)).toContain("/ep/images/thumb");
+    expect(episodeCardImageUrl({ ...ep, imageTags: { thumb: "t", fanart: "f" } }, false, item)).toContain("/ep/images/fanart");
+    expect(episodeCardImageUrl(ep, false)).toBeUndefined();
+  });
+
   it("keeps the existing URL byte-for-byte when no width is requested", () => {
     expect(imageUrl(item)).toBe("/api/v1/items/item-1/images/poster?tag=poster-tag");
     expect(imageUrl(item, "fanart")).toBe("/api/v1/items/item-1/images/fanart?tag=fanart-tag");

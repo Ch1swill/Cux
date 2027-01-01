@@ -1192,7 +1192,9 @@ impl AppState {
 
     pub fn with_cux_tasks(mut self) -> Self {
         if let Some(services) = self.ready_services_mut() {
-            services.scheduled_tasks.configure_cux();
+            services
+                .scheduled_tasks
+                .configure_cux(services.image_writes.clone());
         }
         self
     }

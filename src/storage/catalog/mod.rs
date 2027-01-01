@@ -1324,6 +1324,7 @@ pub(super) const PENDING_NFO_COLLECTION_RECONCILIATION_QUERY: &str =
 
 #[cfg(test)]
 mod catalog_tests;
+mod episode_repair;
 mod integrity;
 mod media_sources;
 mod queries;

@@ -121,7 +121,7 @@ hexgate-server = { path = "crates/hexgate-server" }
 
 [package]
 name = "luxd"
-version = "1.0.5"
+version = "1.0.6"
 edition = "2024"
 rust-version = "1.94"
 description = "Lux personal media server"
@@ -172,6 +172,7 @@ notify = { version = "8", default-features = false, features = ["macos_fsevent"]
 sha2 = "0.10"
 sqlx = { version = "0.9", default-features = false, features = ["any", "macros", "migrate", "runtime-tokio", "sqlite"] }
 subtle = "2"
+tempfile = { workspace = true }
 tokio = { version = "1", features = ["io-std", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["io"] }
 tower = "0.5"
@@ -199,7 +200,6 @@ tikv-jemallocator = "0.6"
 
 [dev-dependencies]
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
-tempfile = "3"
 # The test client for `/embywebsocket`. Same version axum's `ws` feature already builds, so the
 # dependency graph gains no second WebSocket stack.
 tokio-tungstenite = "0.29"

@@ -53,7 +53,7 @@ const THUMBNAIL_WORKER_CONCURRENCY: usize = 4;
 const GLOBAL_FFMPEG_CONCURRENCY: usize = MAX_FFMPEG_CONCURRENCY as usize;
 static GLOBAL_FFMPEG_PERMITS: OnceLock<Arc<Semaphore>> = OnceLock::new();
 
-fn global_ffmpeg_permits() -> Arc<Semaphore> {
+pub(crate) fn global_ffmpeg_permits() -> Arc<Semaphore> {
     GLOBAL_FFMPEG_PERMITS
         .get_or_init(|| Arc::new(Semaphore::new(configured_ffmpeg_concurrency())))
         .clone()
@@ -266,7 +266,11 @@ impl ThumbnailService {
         let Some(source) = self.database.find_local_thumbnail_source(item_id).await? else {
             return Ok(ScraperFirstRetryState::default());
         };
-        if source.scraper_id.is_none() || is_strm_path(&source.relative_path) {
+        if source.scraper_id.is_none()
+            || is_strm_path(&source.relative_path)
+            || (source.item_type == "EPISODE"
+                && self.database.episode_repair_enabled(item_id).await?)
+        {
             return Ok(ScraperFirstRetryState::default());
         }
         let global_strategy = self.database.media_strategy_settings().await?;

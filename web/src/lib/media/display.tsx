@@ -64,9 +64,12 @@ export function posterUrlWithFallback(item: MediaItem, series?: MediaItem, width
  * The image of one episode card in a season's list: a small landscape box, so it asks for the 360
  * variant (the season poster keeps 720). Falls back to the poster when the episode has no fanart.
  */
-export function episodeCardImageUrl(episode: MediaItem, enabled: boolean) {
-  return imageUrl(episode, "fanart", enabled ? 360 : undefined)
-    ?? imageUrl(episode, "poster", enabled ? 360 : undefined);
+export function episodeCardImageUrl(episode: MediaItem, enabled: boolean, series?: MediaItem) {
+  const width = enabled ? 360 : undefined;
+  return imageUrl(episode, "fanart", width)
+    ?? (!episode.posterItemId || episode.posterItemId === episode.id ? imageUrl(episode, "poster", width) : undefined)
+    ?? (series && (imageUrl(series, "fanart", width) ?? imageUrl(series, "poster", width)))
+    ?? imageUrl(episode, "poster", width);
 }
 
 /**

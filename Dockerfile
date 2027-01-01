@@ -7,6 +7,31 @@ RUN set -eux; \
     mkdir -p /rootfs/config /rootfs/media /rootfs/strm /rootfs/usr/share/doc/lux; \
     rm -rf /var/lib/apt/lists/*
 
+# ADR-061. Keep FFmpeg private to the episode worker. Use Mesa's software Vulkan
+# device on NAS hosts without a GPU. Ship only the loader, lavapipe and their closure.
+FROM debian:bookworm-slim AS episode-frame
+ARG TARGETARCH
+ARG FRAME_REV=a6d7acde0f4654b6a5832f08aa02fbdd28ff226c
+RUN set -eu; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates curl unzip libvulkan1 mesa-vulkan-drivers; \
+    case "${TARGETARCH}" in \
+      amd64) arch=x64; hash=68eff8915840a83b0ea18861f3e8019523d09f1a7c2a6a92e132e81346fa3cd9 ;; \
+      arm64) arch=arm64; hash=ec72c4b110c27f9f62ca89ebf206fb7a1bd57f153350e13b97dc2f9bcb878f0b ;; \
+      *) exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 3 "https://raw.githubusercontent.com/sjtuross/StrmAssistant.Releases/$FRAME_REV/static-ffmpeg/linux_$arch/ffmpeg_9.0.2.zip" -o /frame.zip; \
+    echo "$hash  /frame.zip" | sha256sum -c -; \
+    mkdir -p /frame/lib; unzip /frame.zip ffmpeg -d /frame; chmod 755 /frame/ffmpeg; \
+    cp -L /usr/lib/*/libvulkan.so.1 /usr/lib/*/libvulkan_lvp.so /frame/lib/; \
+    ldd /frame/lib/libvulkan_lvp.so | awk '/=> \// {print $3}' | while read -r lib; do \
+      case "$lib" in */libc.so.*|*/libm.so.*|*/libpthread.so.*|*/libdl.so.*) continue ;; esac; \
+      cp -L "$lib" /frame/lib/; \
+    done; \
+    sed -E 's@"library_path": *"[^"]+"@"library_path": "/opt/cux-frame/lib/libvulkan_lvp.so"@' /usr/share/vulkan/icd.d/lvp*.json > /frame/lvp.json; \
+    cp /usr/share/common-licenses/GPL-3 /frame/COPYING; \
+    cp -r /usr/share/doc/mesa-vulkan-drivers /usr/share/doc/libvulkan1 /frame/
+
 # Stage 2: ultra-lean zero-shell Distroless Debian 12 runtime
 # (glibc 2.36 + libgcc_s + ca-certificates + tzdata, exact ABI match with rust:1.94-bookworm).
 FROM gcr.io/distroless/cc-debian12 AS runtime
@@ -15,10 +40,12 @@ ARG LUX_RUNTIME_VERSION=hex-distroless-v1
 
 LABEL org.opencontainers.image.title="CUX Distroless runtime" \
       org.opencontainers.image.version="$LUX_RUNTIME_VERSION" \
-      org.opencontainers.image.description="Zero-shell, zero-FFmpeg Distroless Debian 12 runtime for CUX"
+      org.opencontainers.image.description="Zero-shell Distroless Debian 12 runtime for CUX"
 
 COPY --from=prep /usr/bin/tini /usr/bin/tini
 COPY --from=prep /rootfs /
+COPY --from=episode-frame /frame /opt/cux-frame
+ENV CUX_FRAME_FFMPEG=/opt/cux-frame/ffmpeg
 
 USER 0:0
 

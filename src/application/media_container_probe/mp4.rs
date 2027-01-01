@@ -158,7 +158,7 @@ fn extract_moov_from_buffer(buffer: &[u8]) -> Option<Vec<u8>> {
         let header = read_box_header(buffer, cursor)?;
         let end = box_end(buffer, cursor, header);
         if &header.fourcc == b"moov" {
-            return Some(buffer[header.payload_offset..end].to_vec());
+            return Some(buffer.get(header.payload_offset..end)?.to_vec());
         }
         if end <= cursor {
             break;
@@ -179,7 +179,7 @@ fn find_moov_by_scan(buffer: &[u8]) -> Option<Vec<u8>> {
             && (pos as u64).saturating_add(header.total_size) <= buffer.len() as u64
         {
             let end = pos + header.total_size as usize;
-            return Some(buffer[header.payload_offset..end].to_vec());
+            return Some(buffer.get(header.payload_offset..end)?.to_vec());
         }
     }
     None
@@ -861,4 +861,66 @@ fn box_end(bytes: &[u8], offset: usize, header: BoxHeader) -> usize {
     }
     let len = usize::try_from(header.total_size).unwrap_or(bytes.len());
     offset.saturating_add(len).min(bytes.len())
+}
+
+/// Locate the chunk containing the preceding video sync sample. Seeking by file-size
+/// percentage alone misses the target on variable bitrate movies.
+pub(crate) fn frame_index(bytes: &[u8], percent: u8) -> Option<(i64, u64)> {
+    let moov = find_moov_by_scan(bytes)?;
+    let ticks = parse_mvhd_duration_ticks(find_child_box(&moov, b"mvhd")?)?;
+    let mut tail = moov.as_slice();
+    while !tail.is_empty() {
+        let header = read_box_header(tail, 0)?;
+        let end = box_end(tail, 0, header);
+        let payload = tail.get(header.payload_offset..end)?;
+        tail = tail.get(end..)?;
+        if &header.fourcc != b"trak" {
+            continue;
+        }
+        let mdia = find_child_box(payload, b"mdia")?;
+        if find_child_box(mdia, b"hdlr")?.get(8..12)? != b"vide" {
+            continue;
+        }
+        let table = find_child_box(find_child_box(mdia, b"minf")?, b"stbl")?;
+        let count = word(find_child_box(table, b"stsz")?, 8)?;
+        let target = count.checked_mul(u64::from(percent))? / 100 + 1;
+        let sample = if let Some(sync) = find_child_box(table, b"stss") {
+            sync.get(8..)?
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| u64::from(u32::from_be_bytes(*b)))
+                .take_while(|&n| n <= target)
+                .last()?
+        } else {
+            target
+        };
+        let entries = find_child_box(table, b"stsc")?.get(8..)?;
+        let mut first = 1_u64;
+        for (i, entry) in entries.as_chunks::<12>().0.iter().enumerate() {
+            let chunk = word(entry, 0)?;
+            let per = word(entry, 4)?;
+            let index = chunk.checked_add(sample.checked_sub(first)?.checked_div(per)?)?;
+            if let Some(next) = word(entries, (i + 1) * 12)
+                && next <= index
+            {
+                first = first.checked_add(next.checked_sub(chunk)?.checked_mul(per)?)?;
+                continue;
+            }
+            let k = usize::try_from(index.checked_sub(1)?).ok()?;
+            let offset = if let Some(stco) = find_child_box(table, b"stco") {
+                word(stco, 8 + k * 4)?
+            } else {
+                let co64 = find_child_box(table, b"co64")?;
+                u64::from_be_bytes(co64.get(8 + k * 8..16 + k * 8)?.try_into().ok()?)
+            };
+            return Some((ticks, offset));
+        }
+    }
+    None
+}
+fn word(bytes: &[u8], pos: usize) -> Option<u64> {
+    Some(u64::from(u32::from_be_bytes(
+        bytes.get(pos..pos + 4)?.try_into().ok()?,
+    )))
 }

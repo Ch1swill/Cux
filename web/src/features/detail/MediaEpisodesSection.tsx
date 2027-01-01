@@ -15,6 +15,7 @@ import {
 } from "../../lib/media/display";
 import { useImageVariants } from "../../lib/media/image-variants";
 import { HorizontalScrollRail } from "../../components/layout/HorizontalScrollRail";
+import { useSeriesContext } from "./MediaDetailHero";
 import { useMediaEpisodes } from "./useMediaEpisodes";
 import { ExternalPlayerButton } from "./ExternalPlayerButton";
 import { LuxButton } from "../../components/ui";
@@ -436,7 +437,7 @@ function SeasonEpisodeRow({
   isResumeTarget?: boolean;
 }) {
   const { enabled } = useImageVariants();
-  const image = episodeCardImageUrl(episode, enabled);
+  const image = episodeCardImageUrl(episode, enabled, useSeriesContext());
   const number = episode.indexNumber ?? fallbackNumber;
   const detailHref = `/items/${episode.id}`;
   const runtime = runtimeLabel(episodeRuntimeTicks(episode));
@@ -501,6 +502,7 @@ function EpisodeRail({
   episodesPending: boolean;
 }) {
   const { enabled } = useImageVariants();
+  const series = useSeriesContext();
   const otherEpisodes = episodes.filter((episode) => episode.id !== currentEpisodeId);
   if (episodesPending || !otherEpisodes.length) return null;
   const railHeading = seasonNumber != null && Number.isFinite(seasonNumber) && seasonNumber >= 0
@@ -516,7 +518,7 @@ function EpisodeRail({
       </div>
       <div className="lux-episode-card-rail" role="list">
         {otherEpisodes.map((episode) => {
-          const image = episodeCardImageUrl(episode, enabled);
+          const image = episodeCardImageUrl(episode, enabled, series);
           const detailHref = `/items/${episode.id}`;
           return (
             <article className="lux-episode-card" role="listitem" key={episode.id}>

@@ -2176,6 +2176,13 @@ impl ScraperPluginClient {
         decode_search_response_ref(&value)
     }
 
+    /// A scheduled recheck must not reuse the 24h season/bundle snapshot from ingestion.
+    /// Keep the shared plugin's rate limiter, capabilities and process supervisor.
+    pub(crate) fn for_episode_recheck(mut self) -> Self {
+        self.response_cache = ProviderResponseCache::new(None);
+        self
+    }
+
     pub async fn get(&self, request: ScraperGetRequest) -> Result<ScraperMetadata, ScraperError> {
         let value = self.call("metadata.get", request).await?;
         decode_metadata_response_ref(&value)

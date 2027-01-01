@@ -236,6 +236,7 @@ pub(crate) struct ImageSelectionPolicy {
     pub(super) wallpaper: bool,
     pub(super) thumbnail_scraping_mode: ThumbnailScrapingMode,
     pub(super) max_backdrop_count: i64,
+    pub(crate) episode_frame_percent: u8,
     pub(super) levels: [LevelOverrides; ImageLevel::ALL.len()],
 }
 
@@ -460,6 +461,8 @@ pub(super) struct StoredImageStrategy {
     #[serde(default)]
     pub(super) max_backdrop_count: Option<i64>,
     #[serde(default)]
+    pub(super) episode_frame_percent: Option<u8>,
+    #[serde(default)]
     pub(super) levels: BTreeMap<String, MediaImageLevelSettings>,
 }
 
@@ -546,6 +549,10 @@ pub(super) fn policy_from_stored_strategy(strategy: StoredImageStrategy) -> Imag
         levels[level.index()] = overrides;
     }
     ImageSelectionPolicy {
+        episode_frame_percent: strategy
+            .episode_frame_percent
+            .filter(|p| (1..=99).contains(p))
+            .unwrap_or_else(crate::application::settings::default_episode_frame_percent),
         poster: strategy.poster,
         backdrop: strategy.backdrop,
         artwork: strategy.artwork,
