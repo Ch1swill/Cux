@@ -1,5 +1,8 @@
 <div align="center">
-  <img src="logo.svg" alt="CUX" width="88">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/public/logo-white.svg">
+    <img src="web/public/logo-black.svg" alt="CUX" width="88">
+  </picture>
   <h1>CUX</h1>
   <p>基于 <a href="https://github.com/Qoo-330ml/Lux">Lux</a> 的个人自用精简版媒体服务器</p>
 </div>
