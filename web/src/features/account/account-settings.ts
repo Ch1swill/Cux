@@ -1,3 +1,5 @@
+import { brandIcons } from "../../lib/brand";
+
 export type LuxTheme = "light" | "dark";
 export type LuxAccentColor = "silver" | "podcast" | "berry" | "ocean" | "amber" | "mint";
 export type LibraryMoveDirection = "up" | "down";
@@ -152,7 +154,7 @@ export function applyAccountTheme(
     document.documentElement.classList.toggle("dark", theme !== "light");
     document.documentElement.style.colorScheme = theme;
     const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-    if (favicon) favicon.href = theme === "light" ? "/favicon.svg" : "/favicon-white.svg";
+    if (favicon) favicon.href = brandIcons[theme];
     syncThemeChromeMeta(theme, activeThemeChromeMode);
   }
   const storage = getStorage();

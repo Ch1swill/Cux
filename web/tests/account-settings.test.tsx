@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountPage } from "../src/features/account/AccountPage";
+import { brandIcons } from "../src/lib/brand";
 import { LuxShell } from "../src/components/layout/LuxShell";
 import { ApiError, api } from "../src/lib/api/client";
 import { accountSettingsStorageKey, applyAccountTheme, DEFAULT_ACCOUNT_SETTINGS, moveLibrary, readAccountSettings, readStoredAccountSettings, syncDocumentThemeChrome } from "../src/features/account/account-settings";
@@ -212,10 +213,11 @@ describe("account settings", () => {
     document.head.append(favicon);
 
     applyAccountTheme("light");
-    expect(favicon.href).toBe("http://localhost:3000/favicon.svg");
+    expect(favicon.getAttribute("href")).toBe(brandIcons.light);
 
     applyAccountTheme("dark");
-    expect(favicon.href).toBe("http://localhost:3000/favicon-white.svg");
+    expect(favicon.getAttribute("href")).toBe(brandIcons.dark);
+    expect(brandIcons.dark).not.toBe(brandIcons.light);
   });
 
   it("keeps iOS status bar translucent and syncs theme-color across default, grouped, and immersive modes", () => {

@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { brandIcons } from "../src/lib/brand";
 import { LuxShell } from "../src/components/layout/LuxShell";
 import { accountSettingsStorageKey } from "../src/features/account/account-settings";
 import { useAvatar } from "../src/lib/auth/avatar-context";
@@ -207,8 +208,8 @@ describe("LuxShell user control", () => {
 
     const logo = container.querySelector<HTMLImageElement>(".lux-brand-logo");
 
-    expect(logo?.querySelector<HTMLImageElement>(".lux-theme-logo-light")?.getAttribute("src")).toBe("/logo-black.svg");
-    expect(logo?.querySelector<HTMLImageElement>(".lux-theme-logo-dark")?.getAttribute("src")).toBe("/logo-white.svg");
+    expect(logo?.querySelector<HTMLImageElement>(".lux-theme-logo-light")?.getAttribute("src")).toBe(brandIcons.light);
+    expect(logo?.querySelector<HTMLImageElement>(".lux-theme-logo-dark")?.getAttribute("src")).toBe(brandIcons.dark);
     expect(logo?.querySelector<HTMLImageElement>(".lux-theme-logo-light")?.getAttribute("alt")).toBe("");
   });
 

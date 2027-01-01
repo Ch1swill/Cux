@@ -29,6 +29,14 @@ test("index.html declares complete PWA manifest, iOS standalone meta, and apple-
   assert.match(indexHtml, /<meta name="theme-color" content="#0b1119" \/>/);
 });
 
+test("the initial favicon uses the bundled dark Cux mark before theme selection", () => {
+  assert.match(indexHtml, /rel="icon" href="\/src\/assets\/cux-dark\.svg\?no-inline"/);
+  for (const [theme, color] of [["dark", "white"], ["light", "black"]]) {
+    const icon = readFileSync(new URL(`../src/assets/cux-${theme}.svg`, import.meta.url), "utf8");
+    assert.equal(icon, readFileSync(new URL(`../public/logo-${color}.svg`, import.meta.url), "utf8"));
+  }
+});
+
 test("manifest.webmanifest defines standalone Cux PWA metadata and verified PNG icons", () => {
   const manifest = JSON.parse(manifestRaw);
   assert.equal(manifest.name, "Cux");

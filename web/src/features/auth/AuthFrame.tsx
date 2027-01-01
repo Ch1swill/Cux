@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { brandIcons } from "../../lib/brand";
 
 type AuthFrameProps = {
   children: ReactNode;
@@ -13,7 +14,7 @@ export function AuthFrame({ children, visual, step }: AuthFrameProps) {
         <div className="cux-entry-scene">
           {visual ?? <img className="cux-entry-lake" src="/cux-lake.svg" alt="" />}
           <div className="cux-entry-brand">
-            <img src="/logo.svg" alt="" width="36" height="36" />
+            <img src={brandIcons.dark} alt="" width="36" height="36" />
             Cux
           </div>
         </div>
