@@ -170,6 +170,7 @@ export const ERROR_LABELS: Record<string, string> = {
   POSTPROCESSING_FAILED: "部分后处理未完成，已完成部分已保留",
   POSTPROCESSING_TARGET_ROOT_UNAVAILABLE: "媒体库路径不可用，请恢复路径后重试",
   PROBE_FAILED: "媒体信息探测失败",
+  MEDIA_INFO_WRITE_FAILED: "媒体信息已保存，写入 mediainfo.json 失败",
   METADATA_FAILED: "元数据处理失败",
   THUMBNAIL_FAILED: "缩略图生成失败",
 };

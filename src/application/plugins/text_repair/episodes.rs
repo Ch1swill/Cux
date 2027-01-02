@@ -35,6 +35,7 @@ fn next_check(first: i64, at: i64) -> i64 {
 enum Outcome {
     Done,
     Missing,
+    RetryFrame,
     Transient,
     RateLimited,
     Configuration,
@@ -164,7 +165,7 @@ impl PluginService {
                 // An index page always advances, even if every title is locked or already complete.
                 match self
                     .database
-                    .discover_episode_repairs((cursor.0, &cursor.1))
+                    .discover_episode_repairs((cursor.0, &cursor.1), at)
                     .await
                 {
                     Ok(rows) => {
@@ -262,6 +263,7 @@ impl PluginService {
             Outcome::Done => None,
             Outcome::Waiting => Some(at + 6 * HOUR),
             Outcome::Missing => Some(next_check(first, at)),
+            Outcome::RetryFrame => Some(frame_after),
             Outcome::Transient => {
                 errors = (failures + 1).min(7);
                 Some(at + (300_i64 << errors.saturating_sub(1)).min(6 * HOUR))
@@ -324,13 +326,26 @@ impl PluginService {
         let missing =
             cell.enabled && cell.max_count > 0 && mode != EpisodeImagePolicy::None && !has_art;
         let screenshot = missing && !has_frame && cell.sources.screenshot;
+        let at = now();
+        let expired = item.tmdb_expired != 0;
+        if expired && (has_frame || has_art) {
+            return Ok(Outcome::Done);
+        }
+        // A failed frame must never cause another TMDb lookup for an old episode.
+        let checked = expired && (item.tmdb_empty != 0 || frame.after > 0);
+        if checked && screenshot && at < frame.after {
+            return Ok(Outcome::RetryFrame);
+        }
         let mut online =
-            missing && cell.sources.scraper && mode == EpisodeImagePolicy::ScraperStill;
-        let needs = Needs::for_item(&item).and_then(|mut needs| {
-            // The optional translation plugin alone may replace an existing English plot.
-            needs.overview &= item.overview.as_deref().is_none_or(|s| s.trim().is_empty());
-            (needs.title || needs.overview).then_some(needs)
-        });
+            !checked && missing && cell.sources.scraper && mode == EpisodeImagePolicy::ScraperStill;
+        let needs = Needs::for_item(&item)
+            // For an old episode, text may only piggyback on its single still lookup.
+            .filter(|_| !expired || online)
+            .and_then(|mut needs| {
+                // The optional translation plugin alone may replace an existing English plot.
+                needs.overview &= item.overview.as_deref().is_none_or(|s| s.trim().is_empty());
+                (needs.title || needs.overview).then_some(needs)
+            });
         if !online && !screenshot && needs.is_none() {
             return Ok(
                 if !has_art
@@ -361,7 +376,7 @@ impl PluginService {
                 return Ok(Outcome::Waiting);
             }
             online &= cell.scraper_roles.allows(role.unwrap_or("PRIMARY"));
-            if !online && !pending_text {
+            if !online && (expired || !pending_text) {
                 return Ok(Outcome::Waiting);
             }
             let ids: BTreeMap<String, String> = item
@@ -427,6 +442,11 @@ impl PluginService {
                     }
                 }
                 confirmed_empty = url.is_none();
+                if confirmed_empty && item.tmdb_empty == 0 {
+                    // Persist before waiting for the capture slot. A crash or shutdown
+                    // must not turn a confirmed miss into another provider lookup.
+                    db.mark_episode_tmdb_empty(id).await?;
+                }
             }
         }
         if missing && (url.is_some() || screenshot && confirmed_empty && now() >= frame.after) {
@@ -496,10 +516,20 @@ impl PluginService {
                     item_id = id,
                     "episode frame unavailable within capture limits"
                 );
-                return Ok(Outcome::Missing);
+                return Ok(if expired {
+                    Outcome::RetryFrame
+                } else {
+                    Outcome::Missing
+                });
             }
         }
-        Ok(if text_failed {
+        Ok(if expired {
+            if missing && online && !screenshot {
+                Outcome::Waiting
+            } else {
+                Outcome::Done
+            }
+        } else if text_failed {
             Outcome::Transient
         } else if online || pending_text {
             Outcome::Missing
@@ -513,6 +543,22 @@ impl PluginService {
 #[tokio::test]
 async fn episode_repair_replaces_only_a_fallback_after_tmdb_updates()
 -> Result<(), Box<dyn std::error::Error>> {
+    check_episode_repairs(None).await
+}
+
+#[cfg(all(test, unix))]
+#[tokio::test]
+#[ignore = "requires CUX_FRAME_FFMPEG and a Vulkan software device"]
+async fn episode_repair_old_strm_recovers_without_repeating_tmdb()
+-> Result<(), Box<dyn std::error::Error>> {
+    let binary = std::env::var_os("CUX_FRAME_FFMPEG").ok_or("missing ffmpeg")?;
+    check_episode_repairs(Some(binary)).await
+}
+
+#[cfg(all(test, unix))]
+async fn check_episode_repairs(
+    ffmpeg: Option<std::ffi::OsString>,
+) -> Result<(), Box<dyn std::error::Error>> {
     use crate::{
         application::{
             images::ImageDownloadConfig, libraries::LibraryService, scanner::LibraryScanner,
@@ -543,6 +589,13 @@ async fn episode_repair_replaces_only_a_fallback_after_tmdb_updates()
         season.join("Test.S01E11.nfo"),
         r#"<episodedetails><title>第 11 集</title><season>1</season><episode>11</episode><uniqueid type="tmdb">911</uniqueid><custom>keep</custom></episodedetails>"#,
     )?;
+    // This older episode must attempt capture even with a missing title and overview.
+    // A broken local target gives a deterministic failure without any network reads.
+    std::fs::write(season.join("Test.S01E10.strm"), "missing.mp4")?;
+    std::fs::write(
+        season.join("Test.S01E10.nfo"),
+        r#"<episodedetails><title>第 10 集</title><season>1</season><episode>10</episode><aired>2000-01-01</aired></episodedetails>"#,
+    )?;
     let libraries = LibraryService::new(db.clone());
     let library = libraries
         .create_library_with_scraper(
@@ -565,11 +618,15 @@ async fn episode_repair_replaces_only_a_fallback_after_tmdb_updates()
         ))
         .enrich_series_library(library.id)
         .await?;
-    let item = db
-        .text_repair_page("", None)
-        .await?
-        .pop()
+    let episodes = db.text_repair_page("", None).await?;
+    let item = episodes
+        .iter()
+        .find(|e| e.episode_number == Some(11))
         .ok_or("episode")?;
+    let old = episodes
+        .iter()
+        .find(|e| e.episode_number == Some(10))
+        .ok_or("old episode")?;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let dir = config.config_dir.join("plugins/org.lux.tmdb");
@@ -586,12 +643,18 @@ async fn episode_repair_replaces_only_a_fallback_after_tmdb_updates()
     std::fs::write(dir.join("fixture"),r#"#!/usr/bin/env python3
 import json,sys
 attempt=0
+old_calls=set()
 for line in sys.stdin:
     r=json.loads(line)
     p=r.get("params",{})
     result={}
     if r["method"]=="plugin.hello":
         result={"id":"org.lux.tmdb","apiVersion":1,"capabilities":["metadata.search","metadata.get","metadata.images"],"supportedItemTypes":["Episode","Series"]}
+    if r["method"] in ("metadata.get","metadata.images") and p.get("episodeNumber")==10:
+        assert r["method"] not in old_calls
+        old_calls.add(r["method"])
+        if r["method"]=="metadata.get":
+            result={"metadata":{"Name":"旧集首查","Overview":None}}
     if r["method"]=="metadata.get" and p.get("providerId")=="435" and p.get("seasonNumber")==1 and p.get("episodeNumber")==11:
         attempt+=1
         result={"metadata":{"Name":"重逢","Overview":None}}
@@ -626,6 +689,105 @@ for line in sys.stdin:
     )?;
     let mut after = FrameAttempt::new(i64::MAX);
     let limits = RepairBatch::new(EpisodeRepairSettings::default());
+    let mut stale = FrameAttempt::new(0);
+    let before = now();
+    db.queue_episode_repairs(std::slice::from_ref(&old.id), before)
+        .await?;
+    assert_eq!(
+        plugins
+            .repair_episode(&old.id, &images, &limits, &mut stale)
+            .await,
+        Ok(Outcome::RetryFrame)
+    );
+    assert!(stale.after >= before + 7 * DAY);
+    let retry = stale.after;
+    drop(stale);
+    let checked = db
+        .text_repair_page("", Some(&old.id))
+        .await?
+        .pop()
+        .ok_or("old episode")?;
+    assert_eq!(checked.tmdb_empty, 1);
+    assert_eq!(checked.title, "旧集首查");
+    let mut stale = FrameAttempt::new(retry);
+    assert_eq!(
+        plugins
+            .repair_episode(&old.id, &images, &limits, &mut stale)
+            .await,
+        Ok(Outcome::RetryFrame)
+    );
+    assert_eq!(stale.after, retry);
+    assert!(stale.slot.is_none());
+    // Simulate a restart after the provider miss but before saving the frame cooldown.
+    let mut resumed = FrameAttempt::new(0);
+    assert_eq!(
+        plugins
+            .repair_episode(&old.id, &images, &limits, &mut resumed)
+            .await,
+        Ok(Outcome::RetryFrame)
+    );
+    assert!(resumed.slot.is_some());
+    drop(resumed);
+    plugins
+        .schedule_episode_result(&old.id, before, 0, retry, Outcome::RetryFrame)
+        .await;
+    assert!(db.due_episode_repairs(retry - 1).await?.is_empty());
+    assert_eq!(db.due_episode_repairs(retry).await?.len(), 1);
+    if let Some(binary) = ffmpeg {
+        // Restore the local STRM target and simulate the end of the seven-day cooldown.
+        let status = tokio::process::Command::new(binary)
+            .args([
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=640x360:rate=15:duration=12",
+                "-threads",
+                "2",
+                "-c:v",
+                "mpeg4",
+                "-q:v",
+                "4",
+                "-g",
+                "15",
+            ])
+            .arg(season.join("missing.mp4"))
+            .status()
+            .await?;
+        assert!(status.success());
+        let mut due = FrameAttempt::new(1);
+        assert_eq!(
+            plugins
+                .repair_episode(&old.id, &images, &limits, &mut due)
+                .await,
+            Ok(Outcome::Done)
+        );
+        assert!(due.slot.is_some());
+    } else {
+        images.store_episode_frame(&old.id, jpeg.clone()).await?;
+    }
+    db.finish_episode_repair(&old.id, None, 0, 0).await?;
+    assert_eq!(
+        plugins
+            .repair_episode(&old.id, &images, &limits, &mut stale)
+            .await,
+        Ok(Outcome::Done)
+    );
+    assert_eq!(
+        db.list_item_images(&old.id).await?[0].source,
+        "FFMPEG_FALLBACK"
+    );
+    let unchanged = db
+        .text_repair_page("", Some(&old.id))
+        .await?
+        .pop()
+        .ok_or("old episode")?;
+    assert_eq!(unchanged.title, "旧集首查");
+    assert_eq!(unchanged.overview, old.overview);
+    let page = db.discover_episode_repairs((now() + 1, ""), now()).await?;
+    assert_eq!(page.iter().find(|r| r.1 == old.id).map(|r| r.3), Some(0));
+
     assert_eq!(
         plugins
             .repair_episode(&item.id, &images, &limits, &mut after)

@@ -9,7 +9,13 @@
 
 .lux-operations-stat strong { margin-top: 0; font-size: 1.55rem; font-weight: 740; line-height: 1.1; }
 
-.lux-operations-stat p { margin-top: 2px; }
+.lux-operations-stat-detail { margin-top: 2px; }
+
+button.lux-operations-stat { cursor: pointer; text-align: left; font: inherit; color: var(--lux-muted); }
+
+button.lux-operations-stat > svg { flex-shrink: 0; margin-left: auto; }
+
+button.lux-operations-stat:is(:hover, :focus-visible) { outline: 2px solid currentColor; outline-offset: 2px; }
 
 .lux-operations-stat.is-warn { border-color: color-mix(in srgb, var(--lux-status-warning) 38%, var(--lux-hairline)); background: color-mix(in srgb, var(--lux-status-warning) 8%, var(--lux-canvas-card)); }
 
@@ -98,6 +104,8 @@
 .lux-runs-table tbody tr:last-child td { border-bottom: 0; }
 
 .lux-admin-job-row:hover td { background: rgba(255, 255, 255, .03); }
+
+.lux-admin-job-row:focus { outline: 2px solid var(--lux-status-warning); outline-offset: -2px; }
 
 .lux-admin-job-row.is-expanded td { border-bottom-color: transparent; background: rgba(255, 255, 255, .025); }
 

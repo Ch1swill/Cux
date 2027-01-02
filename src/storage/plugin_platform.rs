@@ -666,6 +666,24 @@ impl PluginsRepo<'_> {
     }
 }
 
+// Both discovery and execution use the episode's own date, then its actual season.
+// A series premiere (or inherited production year) can predate a new season by years.
+// Compare UTC dates, keeping the anniversary itself, clamped to the month's last day.
+macro_rules! episode_tmdb_expired {
+    () => {
+        "date(coalesce(
+              CASE WHEN date(m.premiere_date)=m.premiere_date THEN m.premiere_date END,
+              (SELECT s.premiere_date FROM media_items s WHERE s.id=m.parent_id
+                 AND s.item_type='SEASON' AND s.library_id=m.library_id
+                 AND s.series_id=m.series_id AND s.season_number=m.season_number
+                 AND s.removed_at IS NULL AND s.merged_into_item_id IS NULL
+                 AND date(s.premiere_date)=s.premiere_date),
+              date(m.added_at,'unixepoch')), '+6 months','floor') < date(?,'unixepoch')"
+    };
+}
+
+pub(super) use episode_tmdb_expired;
+
 /// Episodes use their series provider IDs. An episode's own TMDb ID is not a show ID.
 #[derive(Clone, Debug, Eq, PartialEq, sqlx::FromRow)]
 pub(crate) struct StoredTextRepairItem {
@@ -679,6 +697,8 @@ pub(crate) struct StoredTextRepairItem {
     pub(crate) provider_ids_json: Option<String>,
     pub(crate) season_number: Option<i64>,
     pub(crate) episode_number: Option<i64>,
+    pub(crate) tmdb_expired: i64,
+    pub(crate) tmdb_empty: i64,
 }
 
 impl Database {
@@ -687,22 +707,42 @@ impl Database {
         after: &str,
         exact_id: Option<&str>,
     ) -> Result<Vec<StoredTextRepairItem>, StorageError> {
-        self.query_as::<StoredTextRepairItem>(
-            "SELECT mi.id, mi.library_id, l.scraper_id, mi.item_type, mi.title,
-                    mi.overview, mi.locked_fields_json, mi.season_number, mi.episode_number,
-                    CASE WHEN mi.item_type = 'EPISODE' THEN series.provider_ids_json
-                         ELSE mi.provider_ids_json END AS provider_ids_json
-             FROM media_items mi
-             JOIN libraries l ON l.id = mi.library_id AND l.is_enabled = 1
-             LEFT JOIN media_items series ON series.id = mi.series_id
-                  AND series.library_id = mi.library_id AND series.item_type = 'SERIES'
-                  AND series.removed_at IS NULL AND series.merged_into_item_id IS NULL
-             WHERE mi.id > ? AND mi.id >= ? AND (? = '' OR mi.id = ?)
-               AND mi.removed_at IS NULL AND mi.merged_into_item_id IS NULL
-               AND mi.has_available_source = 1 AND mi.item_type IN ('MOVIE','EPISODE')
-               AND (mi.overview IS NULL OR length(mi.overview) <= 32768)
-             ORDER BY mi.id LIMIT 128",
+        self.text_repair_page_at(
+            after,
+            exact_id,
+            time::OffsetDateTime::now_utc().unix_timestamp(),
         )
+        .await
+    }
+
+    pub(super) async fn text_repair_page_at(
+        &self,
+        after: &str,
+        exact_id: Option<&str>,
+        now: i64,
+    ) -> Result<Vec<StoredTextRepairItem>, StorageError> {
+        self.query_as::<StoredTextRepairItem>(concat!(
+            "SELECT m.id, m.library_id, l.scraper_id, m.item_type, m.title,
+                    m.overview, m.locked_fields_json, m.season_number, m.episode_number,
+                    CASE WHEN m.item_type = 'EPISODE' AND ",
+            episode_tmdb_expired!(),
+            " THEN 1 ELSE 0 END AS tmdb_expired,
+                    coalesce(q.tmdb_empty,0) AS tmdb_empty,
+                    CASE WHEN m.item_type = 'EPISODE' THEN series.provider_ids_json
+                         ELSE m.provider_ids_json END AS provider_ids_json
+             FROM media_items m
+             JOIN libraries l ON l.id = m.library_id AND l.is_enabled = 1
+             LEFT JOIN episode_repair q ON q.item_id=m.id
+             LEFT JOIN media_items series ON series.id = m.series_id
+                  AND series.library_id = m.library_id AND series.item_type = 'SERIES'
+                  AND series.removed_at IS NULL AND series.merged_into_item_id IS NULL
+             WHERE m.id > ? AND m.id >= ? AND (? = '' OR m.id = ?)
+               AND m.removed_at IS NULL AND m.merged_into_item_id IS NULL
+               AND m.has_available_source = 1 AND m.item_type IN ('MOVIE','EPISODE')
+               AND (m.overview IS NULL OR length(m.overview) <= 32768)
+             ORDER BY m.id LIMIT 128",
+        ))
+        .bind(now)
         .bind(after)
         .bind(exact_id.unwrap_or_default())
         .bind(exact_id.unwrap_or_default())

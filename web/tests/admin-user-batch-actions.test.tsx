@@ -382,7 +382,11 @@ describe("AdminUsersPage batch user actions", () => {
       await vi.waitFor(() => expect(container.textContent).toContain("鲍勃"));
     });
 
-    expect(container.textContent).toContain("当前账号");
+    for (const selector of [".lux-users-row", ".lux-users-card-item"]) {
+      const self = container.querySelector(selector);
+      expect(self?.querySelector(".lux-users-account-head")?.textContent).toContain("当前账号");
+      expect(self?.querySelector(".lux-users-status")?.textContent).toBe("正常");
+    }
     const selfCheckbox = container.querySelector<HTMLInputElement>('input[aria-label="当前登录账号管理员不可批量选择"]');
     expect(selfCheckbox?.disabled).toBe(true);
 

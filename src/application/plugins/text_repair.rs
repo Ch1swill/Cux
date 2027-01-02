@@ -253,6 +253,14 @@ impl PluginService {
                 let Some(scrapers) = libraries.get(&item.library_id) else {
                     continue;
                 };
+                if item.tmdb_expired != 0
+                    && !scrapers.is_empty()
+                    && scrapers
+                        .iter()
+                        .all(|s| matches!(s.as_str(), TMDB_PLUGIN_ID | "tmdb"))
+                {
+                    continue;
+                }
                 if scrapers.is_empty() && translator.is_none() {
                     continue;
                 }
@@ -329,6 +337,9 @@ impl PluginService {
                         || source.is_some())
                 {
                     break;
+                }
+                if item.tmdb_expired != 0 && matches!(scraper.as_str(), TMDB_PLUGIN_ID | "tmdb") {
+                    continue;
                 }
                 let Ok(client) = self.scraper_client(scraper).await else {
                     patch.error = true;
@@ -484,6 +495,8 @@ mod tests {
             provider_ids_json: None,
             season_number: None,
             episode_number: None,
+            tmdb_expired: 0,
+            tmdb_empty: 0,
         };
         assert!(Needs::for_item(&item).is_some_and(|n| !n.title && n.overview));
         item.overview = Some("已有中文简介".into());

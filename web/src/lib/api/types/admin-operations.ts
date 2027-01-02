@@ -211,6 +211,23 @@ export type AdminActivityEvent = {
   createdAt: number;
 };
 
+export type AdminJobAttention = {
+  kind: "scan" | "metadata" | "strm" | "cover";
+  jobId: string;
+  jobType: string;
+  libraryId: string | null;
+  itemId: string | null;
+  title: string | null;
+  series: string | null;
+  seasonNumber: number | null;
+  episodeNumber: number | null;
+  status: string;
+  eventAt: number;
+  error: string | null;
+  candidates: number;
+  occurrences: number;
+};
+
 export type AdminJob = {
   id: string;
   libraryId: string;

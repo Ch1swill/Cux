@@ -821,12 +821,19 @@ fn uint_child(bytes: &[u8], key: u32) -> Option<u64> {
     read_be_uint(elements(bytes).find(|x| x.0 == key)?.2)
 }
 
+pub(in crate::application) struct CueIndex {
+    pub offset: u64,
+    base: u64,
+    target_ms: u64,
+    scale_ns: u64,
+}
+
 /// Matroska cue offsets are relative to the Segment payload, not the file.
-pub(crate) fn frame_index(head: &[u8], percent: u8) -> Option<(i64, u64, u64, u64)> {
+pub(in crate::application) fn frame_index(head: &[u8], percent: u8) -> Option<CueIndex> {
     let (_, base, segment) = elements(head).find(|e| e.0 == ID_SEGMENT)?;
     let info = parse_info(elements(segment).find(|e| e.0 == ID_INFO)?.2);
     let time = info.duration_ticks()?;
-    let stamp = ((time as u64).checked_mul(u64::from(percent))?) / info.timestamp_scale_ns.max(1);
+    let target_ms = super::frame_time_ms(time, percent)?;
     let seek = elements(segment).find(|e| e.0 == ID_SEEK_HEAD)?.2;
     let offset = elements(seek).find_map(|(id, _, entry)| {
         if id != ID_SEEK || uint_child(entry, ID_SEEK_ID)? != u64::from(CUES) {
@@ -834,25 +841,51 @@ pub(crate) fn frame_index(head: &[u8], percent: u8) -> Option<(i64, u64, u64, u6
         }
         uint_child(entry, ID_SEEK_POSITION)
     })?;
-    Some((time, base as u64, (base as u64).checked_add(offset)?, stamp))
+    Some(CueIndex {
+        offset: (base as u64).checked_add(offset)?,
+        base: base as u64,
+        target_ms,
+        scale_ns: info.timestamp_scale_ns,
+    })
 }
 
-pub(crate) fn frame_cluster(bytes: &[u8], base: u64, stamp: u64) -> Option<u64> {
+pub(in crate::application) fn frame_cluster(
+    bytes: &[u8],
+    cues: CueIndex,
+) -> Option<super::FrameIndex> {
     let (id, _, points) = elements(bytes).next()?;
     if id != CUES {
         return None;
     }
-    let mut offset = None;
+    let mut previous = None;
+    let mut anchor = None;
+    let mut next = None;
     for (_, _, point) in elements(points).filter(|e| e.0 == 0xbb) {
-        if uint_child(point, 0xb3)? > stamp {
-            break;
-        }
+        let ms = uint_child(point, 0xb3)?.checked_mul(cues.scale_ns)? / 1_000_000;
         if let Some(position) = elements(point)
             .find(|e| e.0 == 0xb7)
             .and_then(|e| uint_child(e.2, 0xf1))
         {
-            offset = base.checked_add(position);
+            let key = super::FramePoint {
+                offset: cues.base.checked_add(position)?,
+                ms,
+            };
+            if ms > cues.target_ms {
+                next = Some(key);
+                break;
+            }
+            previous = anchor;
+            anchor = Some(key);
         }
     }
-    offset
+    let alternate = [previous, next]
+        .into_iter()
+        .flatten()
+        .min_by_key(|p| p.ms.abs_diff(cues.target_ms));
+    Some(super::FrameIndex {
+        target_ms: cues.target_ms,
+        target_offset: None,
+        anchor: anchor?,
+        alternate,
+    })
 }

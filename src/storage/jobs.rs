@@ -23,6 +23,21 @@ mod strm_probe;
 pub(crate) use super::media_sources::MAX_MEDIA_SOURCE_DELETE_BATCH_SIZE;
 use std::{collections::HashMap, time::Instant};
 
+impl Database {
+    pub(crate) async fn job_attention_page(
+        &self,
+        offset: i64,
+        limit: i64,
+    ) -> Result<Vec<crate::storage::JobAttentionRow>, StorageError> {
+        self.query_as(include_str!("jobs/attention.sql"))
+            .bind(limit.clamp(1, 100))
+            .bind(offset.max(0))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(self.sqlx_err())
+    }
+}
+
 #[cfg(test)]
 #[path = "jobs/tests.rs"]
 mod tests;

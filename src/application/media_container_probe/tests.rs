@@ -236,6 +236,90 @@ fn mp4_full_box(fourcc: &[u8; 4], version: u8, flags: [u8; 3], payload: &[u8]) -
     mp4_box(fourcc, &body)
 }
 
+#[test]
+fn episode_frame_long_gop_index_preserves_64_bit_offsets() {
+    // Synthetic four-chunk tracks model the long GOPs seen in 25 fps MP4s.
+    let words = |values: &[u32]| {
+        values
+            .iter()
+            .flat_map(|n| n.to_be_bytes())
+            .collect::<Vec<_>>()
+    };
+    for (duration, count, sync_sample, gap_kib) in [
+        (2_684_040_u32, 67_101, 6_519, 34_696_u64),
+        (2_440_760, 61_019, 5_891, 17_107),
+        (2_656_680, 66_417, 6_441, 16_677),
+        (2_140_240, 53_506, 5_207, 18_050),
+    ] {
+        let target = duration / 400 + 1;
+        let anchor = 5_u64 << 30;
+        let offset = anchor + gap_kib * 1024;
+        let mut co64 = words(&[4]);
+        for pos in [48, anchor, offset, offset + 65536] {
+            co64.extend_from_slice(&pos.to_be_bytes());
+        }
+        let table = mp4_box(
+            b"stbl",
+            &[
+                mp4_full_box(b"stsz", 0, [0; 3], &words(&[100, count])),
+                mp4_full_box(b"stss", 0, [0; 3], &words(&[3, 1, sync_sample, target + 1])),
+                mp4_full_box(b"stts", 0, [0; 3], &words(&[1, count, 40])),
+                mp4_full_box(
+                    b"stsc",
+                    0,
+                    [0; 3],
+                    &words(&[
+                        4,
+                        1,
+                        sync_sample - 1,
+                        1,
+                        2,
+                        target - sync_sample,
+                        1,
+                        3,
+                        1,
+                        1,
+                        4,
+                        count - target,
+                        1,
+                    ]),
+                ),
+                mp4_full_box(b"co64", 0, [0; 3], &co64),
+            ]
+            .concat(),
+        );
+        let mdia = mp4_box(
+            b"mdia",
+            &[
+                mp4_full_box(b"mdhd", 0, [0; 3], &words(&[0, 0, 1000, count * 40, 0])),
+                mp4_full_box(b"hdlr", 0, [0; 3], b"\0\0\0\0vide"),
+                mp4_box(b"minf", &table),
+            ]
+            .concat(),
+        );
+        let moov = mp4_box(
+            b"moov",
+            &[
+                mp4_full_box(b"mvhd", 0, [0; 3], &words(&[0, 0, 1000, duration])),
+                mp4_box(b"trak", &mdia),
+            ]
+            .concat(),
+        );
+        let plan = mp4::frame_index(&moov, 10).unwrap();
+        assert_eq!(plan.target_ms, u64::from(duration / 10));
+        assert_eq!(
+            plan.anchor,
+            FramePoint {
+                offset: anchor,
+                ms: u64::from(sync_sample - 1) * 40
+            }
+        );
+        assert_eq!(plan.target_offset, Some(offset));
+        assert!(offset > plan.anchor.offset + 16 * 1024 * 1024);
+        assert_eq!(plan.alternate.unwrap().offset, offset + 65536);
+    }
+}
+
 fn encode_iso639_mp4_lang(code: &str) -> u16 {
     let b = code.as_bytes();
     (((b[0] - 0x60) as u16) << 10) | (((b[1] - 0x60) as u16) << 5) | ((b[2] - 0x60) as u16)

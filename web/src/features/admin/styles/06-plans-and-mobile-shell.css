@@ -234,6 +234,10 @@
   font-size: .66rem;
 }
 
+.lux-registered-plan-row .lux-registered-task-actions {
+  align-items: center;
+}
+
 .lux-workbench-row-switch {
   margin-right: 4px;
 }

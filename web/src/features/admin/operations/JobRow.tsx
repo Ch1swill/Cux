@@ -12,12 +12,12 @@ import {
   RotateCcw,
   StopCircle,
 } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { LuxIconButton, LuxSelect } from "../../../components/ui";
 import { api } from "../../../lib/api/client";
 import { queryKeys } from "../../../lib/api/query-keys";
-import type { AdminLibrary } from "../../../lib/api/types";
+import type { AdminJobAttention, AdminLibrary } from "../../../lib/api/types";
 import { formatAdminDate } from "../date";
 import {
   ERROR_LABELS,
@@ -38,6 +38,7 @@ import {
 
 export function RunsSection({
   jobs,
+  attention,
   libraryNames,
   libraryKinds,
   status,
@@ -47,6 +48,7 @@ export function RunsSection({
   busy,
 }: {
   jobs: OperationsJob[];
+  attention?: AdminJobAttention[];
   libraryNames: ReadonlyMap<string, string>;
   libraryKinds: ReadonlyMap<string, AdminLibrary["kind"]>;
   status: string;
@@ -55,19 +57,32 @@ export function RunsSection({
   onRetry: (job: OperationsJob) => void;
   busy: boolean;
 }) {
+  const grouped = status === "NEEDS_ATTENTION";
+  const empty = grouped ? !attention?.length : !jobs.length;
+  const [original, setOriginal] = useState("");
+  useEffect(() => {
+    if (!original || grouped) return;
+    const row = document.getElementById(original);
+    row?.focus();
+    row?.scrollIntoView?.({ block: "center" });
+    setOriginal("");
+  }, [grouped, original]);
   return (
     <section className="lux-admin-panel lux-operations-section" aria-labelledby="runs-title">
       <div className="lux-operations-section-heading">
         <div>
           <span className="lux-eyebrow">执行历史</span>
           <h2 id="runs-title">运行记录</h2>
-          <p>查看后台任务进度；有问题、失败或取消的任务可以从这里重试。</p>
+          <p>{grouped
+            ? "汇总每类任务最近 50 次运行中仍未解决的问题。切换到「全部状态」可查看原始记录。"
+            : "查看后台任务进度；有问题、失败或取消的任务可以从这里重试。"}</p>
         </div>
         <LuxSelect
           className="lux-admin-filter-select"
           value={status}
           options={[
             { value: "", label: "全部状态" },
+            { value: "NEEDS_ATTENTION", label: "需留意" },
             { value: "PENDING", label: "等待中" },
             { value: "RUNNING", label: "运行中" },
             { value: "COMPLETED_WITH_ISSUES", label: "已完成，有问题" },
@@ -85,12 +100,12 @@ export function RunsSection({
         <span>整库元数据操作会调用所属媒体库的注册刮削任务，低匹配项可从对应媒体库的“待确认”筛选处理。</span>
       </div>
       <div className="lux-admin-job-list">
-        {jobs.length === 0 ? (
+        {grouped && !attention ? <p role="alert">暂时无法读取需留意的问题。</p> : empty ? (
           <div className="lux-operations-empty" role="status">
             <span className="lux-operations-empty-icon"><Inbox size={22} /></span>
             <div>
-              <strong>暂无运行记录</strong>
-              <p>手动或计划任务开始执行后，状态会显示在这里。</p>
+              <strong>{grouped ? "暂无需留意的问题" : "暂无运行记录"}</strong>
+              {!grouped && <p>手动或计划任务开始执行后，状态会显示在这里。</p>}
             </div>
           </div>
         ) : (
@@ -98,15 +113,25 @@ export function RunsSection({
             <table className="lux-runs-table">
               <thead>
                 <tr>
-                  <th scope="col">任务</th>
+                  <th scope="col">{grouped ? "条目 / 任务" : "任务"}</th>
                   <th scope="col">状态</th>
-                  <th scope="col">进度 / 规模</th>
-                  <th scope="col">耗时 · 完成时间</th>
+                  <th scope="col">{grouped ? "最近原因" : "进度 / 规模"}</th>
+                  <th scope="col">{grouped ? "出现次数 · 最近时间" : "耗时 · 完成时间"}</th>
                   <th scope="col"><span className="lux-visually-hidden">操作</span></th>
                 </tr>
               </thead>
               <tbody>
-                {jobs.map((job) => (
+                {grouped ? attention?.map((issue) => (
+                  <AttentionRow
+                    key={`${issue.kind}-${issue.jobId}-${issue.itemId}`}
+                    issue={issue}
+                    library={libraryNames.get(issue.libraryId ?? "")}
+                    onOpen={jobs.some(job => job.kind === issue.kind && job.id === issue.jobId) ? () => {
+                      setOriginal(`run-${issue.kind}-${issue.jobId}`);
+                      onStatusChange("");
+                    } : undefined}
+                  />
+                )) : jobs.map((job) => (
                   <JobRow
                     key={`${job.kind}-${job.id}`}
                     job={job}
@@ -123,6 +148,43 @@ export function RunsSection({
         )}
       </div>
     </section>
+  );
+}
+
+function AttentionRow({ issue, library, onOpen }: {
+  issue: AdminJobAttention;
+  library?: string;
+  onOpen?: () => void;
+}) {
+  const task = formatJobType(issue.jobType);
+  const season = issue.seasonNumber != null ? `第 ${issue.seasonNumber} 季` : "";
+  const title = [
+    issue.series,
+    season,
+    issue.episodeNumber != null && `第 ${issue.episodeNumber} 集`,
+    issue.title !== season && issue.title,
+  ].filter(Boolean).join(" · ");
+  const reason = issue.kind === "metadata"
+    ? metadataItemIssueText(issue.error, issue.candidates)
+    : formatJobError(issue.error, "请查看原任务");
+  return (
+    <tr className="lux-admin-job-row">
+      <td className="lux-runs-col-task">
+        <div className="lux-runs-task-copy">
+          <strong>{title || task}</strong>
+          <span className="lux-admin-job-meta">{[library, title && task].filter(Boolean).join(" · ")}</span>
+        </div>
+      </td>
+      <td><span className={`lux-job-status status-${issue.status.toLowerCase().replaceAll("_", "-")}`}>{formatJobStatus(issue.status)}</span></td>
+      <td>{reason}</td>
+      <td><div className="lux-runs-time-cell">
+        <strong>{issue.occurrences} 次</strong>
+        <time className="lux-admin-job-finished-at">{formatAdminDate(issue.eventAt)}</time>
+      </div></td>
+      <td className="lux-runs-col-actions">
+        {onOpen && <button type="button" className="lux-admin-job-details-toggle" onClick={onOpen}>查看原任务</button>}
+      </td>
+    </tr>
   );
 }
 
@@ -258,7 +320,7 @@ function JobRow({
 
   return (
     <Fragment>
-      <tr className={`lux-admin-job-row${detailsOpen ? " is-expanded" : ""}`}>
+      <tr id={`run-${job.kind}-${job.id}`} tabIndex={-1} className={`lux-admin-job-row${detailsOpen ? " is-expanded" : ""}`}>
         <td className="lux-runs-col-task">
           <div className="lux-runs-task-cell">
             <div className={`lux-job-icon${iconToneClass}`}>

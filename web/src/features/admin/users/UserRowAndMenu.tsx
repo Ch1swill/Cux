@@ -57,12 +57,7 @@ export function ActiveUserRow({ user, membership, sortBy = "lastActivityAt", gra
         <div className="lux-users-account">
           <Link className="lux-users-avatar" to={detailHref} tabIndex={-1} aria-hidden="true">{avatarInitial(user)}</Link>
           <div className="lux-users-account-copy">
-            <div className="lux-users-account-head">
-              <Link className="lux-users-account-name" to={detailHref}>{displayName}</Link>
-              {membership?.groups?.map((groupName) => (
-                <span key={groupName} className="lux-users-tag is-group">{groupName}</span>
-              ))}
-            </div>
+            <UserAccountHeading user={user} groups={membership?.groups} isCurrentUser={isCurrentUser} />
             <span className="lux-users-account-meta"><Link className="lux-users-account-username" to={detailHref} tabIndex={-1} aria-hidden="true">@{user.usernameNormalized}</Link>{user.email ? ` · ${user.email}` : ""}</span>
           </div>
         </div>
@@ -89,7 +84,7 @@ export function ActiveUserRow({ user, membership, sortBy = "lastActivityAt", gra
         </Link>
       </td>
       <td><RelativeTime value={timestamp} /></td>
-      <td><UserStatusBadge user={user} membership={membership} isCurrentUser={isCurrentUser} /></td>
+      <td><UserStatusBadge user={user} membership={membership} /></td>
       <td className="lux-users-col-actions">
         {isDisabled && !isCurrentUser ? (
           <LuxButton
@@ -306,16 +301,33 @@ export function UserMenu({ user, membership, graceDays, isCurrentUser = false, o
   );
 }
 
-export function UserStatusBadge({ user, membership, isCurrentUser = false }: { user: AdminUser; membership?: HexAdminUserSummary; isCurrentUser?: boolean }) {
+export function UserAccountHeading({ user, groups, isCurrentUser }: {
+  user: AdminUser;
+  groups?: HexAdminUserSummary["groups"];
+  isCurrentUser: boolean;
+}) {
+  return (
+    <div className="lux-users-account-head">
+      <Link className="lux-users-account-name" to={`/admin/users/${encodeURIComponent(user.id)}`}>
+        {user.displayName || user.usernameNormalized}
+      </Link>
+      {isCurrentUser ? <span className="lux-users-tag is-current">当前账号</span> : null}
+      {groups?.map((groupName) => (
+        <span key={groupName} className="lux-users-tag is-group">{groupName}</span>
+      ))}
+    </div>
+  );
+}
+
+export function UserStatusBadge({ user, membership }: { user: AdminUser; membership?: HexAdminUserSummary }) {
   const { isDisabled, reasonText: disableReason } = resolveUserDisabledState(user, membership);
   return (
     <span className="lux-users-status">
       {isDisabled
         ? <span className="lux-user-badge is-warn" title={disableReason || undefined}>已禁用</span>
         : <span className="lux-user-badge is-ok">正常</span>}
-      {disableReason ? <span className="lux-users-status-reason" title={disableReason}>{disableReason}</span> : null}
-      {isCurrentUser ? <span className="lux-user-badge">当前账号</span> : null}
       {(user.currentPlaybackCount ?? 0) > 0 ? <span className="lux-user-badge">播放中 {user.currentPlaybackCount}</span> : null}
+      {disableReason ? <span className="lux-users-status-reason" title={disableReason}>{disableReason}</span> : null}
     </span>
   );
 }

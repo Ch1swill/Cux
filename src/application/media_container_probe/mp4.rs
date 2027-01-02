@@ -863,11 +863,55 @@ fn box_end(bytes: &[u8], offset: usize, header: BoxHeader) -> usize {
     offset.saturating_add(len).min(bytes.len())
 }
 
-/// Locate the chunk containing the preceding video sync sample. Seeking by file-size
-/// percentage alone misses the target on variable bitrate movies.
-pub(crate) fn frame_index(bytes: &[u8], percent: u8) -> Option<(i64, u64)> {
+/// Map the requested time to a video sample and sync samples to decode
+/// timestamps. A variable frame rate makes the frame count alone unreliable.
+struct SampleClock<'a> {
+    entries: &'a [[u8; 8]],
+    scale: u64,
+}
+
+impl<'a> SampleClock<'a> {
+    fn new(mdia: &[u8], table: &'a [u8]) -> Option<Self> {
+        let scale = parse_mdhd(find_child_box(mdia, b"mdhd")?).0?;
+        let entries = find_child_box(table, b"stts")?.get(8..)?.as_chunks::<8>().0;
+        Some(Self { entries, scale })
+    }
+
+    fn sample_at(&self, ms: u64) -> Option<u64> {
+        let mut remaining = ms.checked_mul(self.scale)? / 1000;
+        let mut first = 1_u64;
+        for entry in self.entries {
+            let count = word(entry, 0)?;
+            let delta = word(entry, 4)?;
+            let span = count.checked_mul(delta)?;
+            if remaining < span {
+                return first.checked_add(remaining.checked_div(delta)?);
+            }
+            remaining -= span;
+            first = first.checked_add(count)?;
+        }
+        None
+    }
+
+    fn time_at(&self, sample: u64) -> Option<u64> {
+        let mut left = sample.checked_sub(1)?;
+        let mut elapsed = 0_u64;
+        for entry in self.entries {
+            let count = word(entry, 0)?;
+            elapsed = elapsed.checked_add(left.min(count).checked_mul(word(entry, 4)?)?)?;
+            if left < count {
+                return Some(elapsed.checked_mul(1000)? / self.scale);
+            }
+            left -= count;
+        }
+        None
+    }
+}
+
+pub(in crate::application) fn frame_index(bytes: &[u8], percent: u8) -> Option<super::FrameIndex> {
     let moov = find_moov_by_scan(bytes)?;
     let ticks = parse_mvhd_duration_ticks(find_child_box(&moov, b"mvhd")?)?;
+    let target_ms = super::frame_time_ms(ticks, percent)?;
     let mut tail = moov.as_slice();
     while !tail.is_empty() {
         let header = read_box_header(tail, 0)?;
@@ -883,39 +927,81 @@ pub(crate) fn frame_index(bytes: &[u8], percent: u8) -> Option<(i64, u64)> {
         }
         let table = find_child_box(find_child_box(mdia, b"minf")?, b"stbl")?;
         let count = word(find_child_box(table, b"stsz")?, 8)?;
-        let target = count.checked_mul(u64::from(percent))? / 100 + 1;
-        let sample = if let Some(sync) = find_child_box(table, b"stss") {
-            sync.get(8..)?
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|b| u64::from(u32::from_be_bytes(*b)))
-                .take_while(|&n| n <= target)
-                .last()?
-        } else {
-            target
-        };
-        let entries = find_child_box(table, b"stsc")?.get(8..)?;
-        let mut first = 1_u64;
-        for (i, entry) in entries.as_chunks::<12>().0.iter().enumerate() {
-            let chunk = word(entry, 0)?;
-            let per = word(entry, 4)?;
-            let index = chunk.checked_add(sample.checked_sub(first)?.checked_div(per)?)?;
-            if let Some(next) = word(entries, (i + 1) * 12)
-                && next <= index
-            {
-                first = first.checked_add(next.checked_sub(chunk)?.checked_mul(per)?)?;
-                continue;
-            }
-            let k = usize::try_from(index.checked_sub(1)?).ok()?;
-            let offset = if let Some(stco) = find_child_box(table, b"stco") {
-                word(stco, 8 + k * 4)?
-            } else {
-                let co64 = find_child_box(table, b"co64")?;
-                u64::from_be_bytes(co64.get(8 + k * 8..16 + k * 8)?.try_into().ok()?)
-            };
-            return Some((ticks, offset));
+        if count == 0 {
+            return None;
         }
+        let clock = SampleClock::new(mdia, table);
+        let target = clock
+            .as_ref()
+            .and_then(|t| t.sample_at(target_ms))
+            .filter(|&i| i <= count)
+            .unwrap_or(count * u64::from(percent) / 100 + 1);
+        let (mut previous, mut anchor, mut next) = (None, None, None);
+        if let Some(sync) = find_child_box(table, b"stss") {
+            for key in sync.get(8..)?.as_chunks::<4>().0 {
+                let n = u64::from(u32::from_be_bytes(*key));
+                if n == 0 || n > count {
+                    return None;
+                }
+                if n > target {
+                    next = Some(n);
+                    break;
+                }
+                previous = anchor;
+                anchor = Some(n);
+            }
+        } else {
+            // No sync table means every sample is independently decodable.
+            anchor = Some(target);
+            previous = target.checked_sub(1).filter(|&n| n > 0);
+            next = (target < count).then_some(target + 1);
+        }
+        let point = |n: u64| -> Option<super::FramePoint> {
+            let offset = chunk_offset(table, n)?;
+            let ms = clock
+                .as_ref()
+                .and_then(|t| t.time_at(n))
+                .unwrap_or((ticks as u64 / 10000) * (n - 1) / count);
+            Some(super::FramePoint { offset, ms })
+        };
+        let anchor = point(anchor?)?;
+        let alternate = [previous, next]
+            .into_iter()
+            .flatten()
+            .filter_map(point)
+            .min_by_key(|p| p.ms.abs_diff(target_ms));
+        return Some(super::FrameIndex {
+            target_ms,
+            target_offset: chunk_offset(table, target),
+            anchor,
+            alternate,
+        });
+    }
+    None
+}
+
+/// Chunk offsets preserve the original file coordinates in the sparse input.
+fn chunk_offset(table: &[u8], sample: u64) -> Option<u64> {
+    let entries = find_child_box(table, b"stsc")?.get(8..)?;
+    let mut first = 1_u64;
+    for (i, entry) in entries.as_chunks::<12>().0.iter().enumerate() {
+        let chunk = word(entry, 0)?;
+        let per = word(entry, 4)?;
+        let index = chunk.checked_add(sample.checked_sub(first)?.checked_div(per)?)?;
+        if let Some(next) = word(entries, (i + 1) * 12)
+            && next <= index
+        {
+            first = first.checked_add(next.checked_sub(chunk)?.checked_mul(per)?)?;
+            continue;
+        }
+        let k = usize::try_from(index.checked_sub(1)?).ok()?;
+        let offset = if let Some(stco) = find_child_box(table, b"stco") {
+            word(stco, 8 + k * 4)?
+        } else {
+            let co64 = find_child_box(table, b"co64")?;
+            u64::from_be_bytes(co64.get(8 + k * 8..16 + k * 8)?.try_into().ok()?)
+        };
+        return Some(offset);
     }
     None
 }

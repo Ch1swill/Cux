@@ -1462,6 +1462,7 @@ async fn builtin_text_repair_scheduled_run_preserves_locks_and_sidecars()
         (3, "第 3 集", "保留简介"),
         (4, "EP4", ""),
         (5, "#5", "已有简介"),
+        (6, "Episode 6", ""),
     ] {
         let stem = season.join(format!("Test.S01E{n:02}.mkv"));
         fs::write(&stem, b"fixture")?;
@@ -1494,6 +1495,10 @@ async fn builtin_text_repair_scheduled_run_preserves_locks_and_sidecars()
             .await?;
     assert!(series_ids.contains("435"), "{series_ids}");
     sqlx::query(r#"UPDATE media_items SET locked_fields_json='["title","overview"]' WHERE episode_number=4"#).execute(db.pool()).await?;
+    // The optional text job must not bypass the one-time TMDb policy for old episodes.
+    sqlx::query("UPDATE media_items SET premiere_date='2001-01-01' WHERE episode_number=6")
+        .execute(db.pool())
+        .await?;
     // An editor changed this file without scanning it back into the database yet.
     let edited = season.join("Test.S01E05.nfo");
     fs::write(
@@ -1571,13 +1576,15 @@ for line in sys.stdin:
     )
     .fetch_all(db.pool())
     .await?;
-    assert_eq!(rows.len(), 5);
+    assert_eq!(rows.len(), 6);
     assert_eq!(rows[0].0, "重逢1", "logs {logs:?}");
     assert_eq!(rows[1], ("原集名".to_owned(), Some("中文简介".to_owned())));
     assert_eq!(rows[2], ("重逢3".to_owned(), Some("保留简介".to_owned())));
     assert_eq!(rows[3].0, "EP4");
     assert!(rows[3].1.as_deref().is_none_or(str::is_empty));
     assert_eq!(rows[4].0, "#5");
+    assert_eq!(rows[5].0, "Episode 6");
+    assert!(rows[5].1.as_deref().is_none_or(str::is_empty));
     assert!(fs::read_to_string(&edited)?.contains("人工修正"));
     let changed = fs::read_to_string(season.join("Test.S01E02.nfo"))?;
     assert!(changed.contains("中文简介") && changed.contains("<custom>keep</custom>"));

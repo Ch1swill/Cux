@@ -1,6 +1,7 @@
 import type {
   AdminAuditEvent,
   AdminJob,
+  AdminJobAttention,
   AdminJobEventPage,
   AdminTaskActivity,
   AdminScheduledTask,
@@ -39,6 +40,12 @@ export class AdminOperationsApiClient extends AdminUsersApiClient {
   probeMissing(itemId: string, sourceId: string) {
     return this.request<{ queued: boolean }>(
       `/api/v1/admin/integrity/${encodeURIComponent(itemId)}/${encodeURIComponent(sourceId)}`, { method: "POST" });
+  }
+
+  adminJobAttention(page: number, signal?: AbortSignal) {
+    return this.request<{ items: AdminJobAttention[]; page: number; pageSize: number; total: number }>(
+      `/api/v1/admin/job-attention?page=${page}&pageSize=50`, { signal },
+    );
   }
 
   adminJobs(status?: string, filter?: { hasPostprocessingIssues?: boolean }) {

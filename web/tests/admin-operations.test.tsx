@@ -1975,6 +1975,107 @@ describe("AdminOperationsPage", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.adminScheduledTaskPlansRoot });
   });
 
+  it("opens grouped attention items, focuses the original run and retains resolved history", async () => {
+    vi.spyOn(api, "adminScheduledTasks").mockResolvedValue({ scheduledTasks: [], total: 0 });
+    vi.spyOn(api, "adminJobs").mockResolvedValue({ jobs: [] });
+    const jobs = ["old", "latest", "resolved"].map(id => ({
+      id, libraryId: "library-1", mode: "FILL_MISSING", status: "COMPLETED_WITH_ISSUES",
+      createdAt: 1_700_000_000, processedCount: 2, totalCount: 2,
+    }));
+    const metadataJobs = vi.spyOn(api, "adminMetadataReidentifyJobs").mockResolvedValue({ jobs });
+    const attention = vi.spyOn(api, "adminJobAttention").mockResolvedValue({
+      page: 1, pageSize: 50, total: 1,
+      items: [{
+        kind: "metadata", jobId: "latest", jobType: "FILL_MISSING", libraryId: "library-1",
+        itemId: "episode", title: "第一场雪", series: "剧集", seasonNumber: 1, episodeNumber: 7,
+        error: "SCRAPER_UNAVAILABLE", candidates: 0, occurrences: 3, status: "COMPLETED_WITH_ISSUES", eventAt: 1_700_000_000,
+      }],
+    });
+    const client = renderPage();
+    const card = () => container.querySelector<HTMLButtonElement>("button.lux-operations-stat");
+    await act(async () => {
+      await vi.waitFor(() => expect(card()?.querySelector("strong")?.textContent).toBe("1"));
+    });
+    await act(async () => card()?.click());
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("运行记录");
+    expect(container.querySelector('button[aria-label="运行记录状态"]')?.textContent).toBe("需留意");
+    expect(container.querySelectorAll(".lux-admin-job-row")).toHaveLength(1);
+    const row = container.querySelector(".lux-admin-job-row");
+    expect(row?.textContent).toContain("剧集 · 第 1 季 · 第 7 集 · 第一场雪");
+    expect(row?.textContent).toContain("元数据刮削器不可用");
+    expect(row?.textContent).toContain("3 次");
+    expect(metadataJobs.mock.calls.every(([status]) => status === undefined)).toBe(true);
+    act(() => row?.querySelector("button")?.click());
+    expect(container.querySelectorAll(".lux-admin-job-row")).toHaveLength(3);
+    expect(document.activeElement?.id).toBe("run-metadata-latest");
+
+    attention.mockResolvedValue({ page: 1, pageSize: 50, total: 0, items: [] });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: queryKeys.adminJobsRoot });
+      await vi.waitFor(() => expect(card()?.querySelector("strong")?.textContent).toBe("0"));
+    });
+    expect(container.querySelectorAll(".lux-admin-job-row")).toHaveLength(3);
+    act(() => card()?.click());
+    expect(container.textContent).toContain("暂无需留意的问题");
+    expect(container.querySelectorAll(".lux-admin-job-row")).toHaveLength(0);
+  });
+
+  it("paginates attention independently and recovers when the last issue on a page is fixed", async () => {
+    vi.spyOn(api, "adminScheduledTasks").mockResolvedValue({ scheduledTasks: [], total: 0 });
+    vi.spyOn(api, "adminJobs").mockResolvedValue({ jobs: [] });
+    vi.spyOn(api, "adminMetadataReidentifyJobs").mockResolvedValue({ jobs: [] });
+    let total = 2;
+    vi.spyOn(api, "adminJobAttention").mockImplementation(async page => ({
+      page, pageSize: 1, total,
+      items: page > total ? [] : [{
+        kind: "strm", jobId: `probe-${page}`, jobType: "STRM_MEDIA_INFO", libraryId: "library-1",
+        itemId: `item-${page}`, title: `影片 ${page}`, series: null, seasonNumber: null, episodeNumber: null,
+        error: "MEDIA_INFO_WRITE_FAILED", candidates: 0, occurrences: 1, status: "FAILED", eventAt: 1_700_000_000,
+      }],
+    }));
+    const client = renderPage(["/admin/jobs?tab=runs"]);
+    await act(async () => {
+      await vi.waitFor(() => expect(container.querySelector('button[aria-label="运行记录状态"]')).not.toBeNull());
+    });
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="运行记录状态"]')?.click());
+    act(() => document.querySelector<HTMLButtonElement>('[role="option"][data-value="NEEDS_ATTENTION"]')?.click());
+    expect(container.textContent).toContain("影片 1");
+    expect(container.textContent).toContain("媒体信息已保存");
+    await act(async () => {
+      [...container.querySelectorAll("button")].find(b => b.textContent === "下一页")?.click();
+    });
+    const waitForPage = (title: string) => vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); });
+      expect(container.textContent).toContain(title);
+    });
+    await waitForPage("影片 2");
+    total = 1;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: queryKeys.adminJobsRoot });
+    });
+    await waitForPage("影片 1");
+    await act(async () => {
+      await vi.waitFor(() => expect(container.querySelector(".lux-admin-pagination")).toBeNull());
+    });
+  });
+
+  it("does not present an attention request failure as zero issues or unfiltered history", async () => {
+    vi.spyOn(api, "adminScheduledTasks").mockResolvedValue({ scheduledTasks: [], total: 0 });
+    vi.spyOn(api, "adminJobs").mockResolvedValue({ jobs: [
+      { id: "done", libraryId: "library-1", jobType: "INCREMENTAL_SCAN", status: "COMPLETED" },
+    ] });
+    vi.spyOn(api, "adminMetadataReidentifyJobs").mockResolvedValue({ jobs: [] });
+    vi.spyOn(api, "adminJobAttention").mockRejectedValue(new Error("读取失败"));
+    renderPage();
+    await act(async () => {
+      await vi.waitFor(() => expect(container.querySelector("button.lux-operations-stat strong")?.textContent).toBe("—"));
+    });
+    await act(async () => container.querySelector<HTMLButtonElement>("button.lux-operations-stat")?.click());
+    expect(container.textContent).toContain("暂时无法读取需留意的问题");
+    expect(container.textContent).not.toContain("暂无需留意的问题");
+    expect(container.querySelectorAll(".lux-admin-job-row")).toHaveLength(0);
+  });
+
   it("keeps global KPI summary cards unpolluted when filtering runtime records by status and switching tabs", async () => {
     vi.spyOn(api, "adminScheduledTasks").mockResolvedValue({ scheduledTasks: [], total: 0 });
     vi.spyOn(api, "adminLogs").mockResolvedValue({ events: [] });
@@ -1987,6 +2088,11 @@ describe("AdminOperationsPage", () => {
       return { jobs: status ? jobs.filter((job) => job.status === status) : jobs };
     });
     vi.spyOn(api, "adminMetadataReidentifyJobs").mockResolvedValue({ jobs: [] });
+    vi.spyOn(api, "adminJobAttention").mockResolvedValue({ page: 1, pageSize: 50, total: 1, items: [{
+      kind: "scan", jobId: "scan-fail", jobType: "INCREMENTAL_SCAN", libraryId: "library-1",
+      itemId: null, title: null, series: null, seasonNumber: null, episodeNumber: null,
+      error: "WORKER_FAILED", candidates: 0, occurrences: 1, status: "FAILED", eventAt: 1_700_000_200,
+    }] });
     renderPage();
 
     const kpiValue = (label: string) => {
@@ -2129,6 +2235,9 @@ describe("AdminOperationsPage", () => {
           roots: [],
         }],
       });
+    }
+    if (!vi.isMockFunction(api.adminJobAttention)) {
+      vi.spyOn(api, "adminJobAttention").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 50 });
     }
     if (!vi.isMockFunction(api.adminStrmProbeJobs)) {
       vi.spyOn(api, "adminStrmProbeJobs").mockResolvedValue({ jobs: [] });

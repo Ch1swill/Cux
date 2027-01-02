@@ -1027,3 +1027,24 @@ pub(crate) struct IntegrityRow {
     pub episode_number: Option<i64>,
     pub source_id: Option<String>,
 }
+
+#[derive(sqlx::FromRow, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct JobAttentionRow {
+    pub library_id: Option<String>,
+    pub status: String,
+    pub job_type: String,
+    pub event_at: i64,
+    pub kind: String,
+    pub job_id: String,
+    pub item_id: Option<String>,
+    pub title: Option<String>,
+    pub series: Option<String>,
+    pub season_number: Option<i64>,
+    pub episode_number: Option<i64>,
+    pub error: Option<String>,
+    pub candidates: i64,
+    pub occurrences: i64,
+    #[serde(skip)]
+    pub total: i64,
+}

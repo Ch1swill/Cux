@@ -183,13 +183,13 @@
 
 .lux-operations-stat.is-warn .lux-operations-stat-icon { border-color: rgba(226,163,75,.25); color: var(--lux-status-warning); background: rgba(226,163,75,.09); }
 
-.lux-operations-stat small, .lux-operations-stat strong, .lux-operations-stat p { display: block; }
+.lux-operations-stat small, .lux-operations-stat strong, .lux-operations-stat-detail { display: block; }
 
 .lux-operations-stat small { color: var(--lux-muted); font-size: .7rem; }
 
 .lux-operations-stat strong { margin-top: 4px; color: var(--lux-text); font-size: 1.4rem; font-weight: 740; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
 
-.lux-operations-stat p { margin: 4px 0 0; color: var(--lux-subtle); font-size: .68rem; }
+.lux-operations-stat-detail { margin: 4px 0 0; color: var(--lux-subtle); font-size: .68rem; }
 
 .lux-operations-tabs { display: flex; gap: 22px; margin-top: 22px; border-bottom: 1px solid var(--lux-hairline); }
 

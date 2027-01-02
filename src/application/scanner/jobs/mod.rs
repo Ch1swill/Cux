@@ -200,6 +200,34 @@ impl ScanJobService {
         crate::application::admin_scan_jobs::find_admin_scan_job(&self.database, job_id).await
     }
 
+    pub(crate) async fn job_attention_page(
+        &self,
+        offset: i64,
+        limit: i64,
+    ) -> Result<(i64, Vec<crate::storage::JobAttentionRow>), StorageError> {
+        let mut rows = self.database.job_attention_page(offset, limit).await?;
+        // A concurrent repair can remove the last page. Keep its total accurate.
+        let total = if rows.is_empty() && offset > 0 {
+            self.database
+                .job_attention_page(0, 1)
+                .await?
+                .first()
+                .map_or(0, |row| row.total)
+        } else {
+            rows.first().map_or(0, |row| row.total)
+        };
+        for row in &mut rows {
+            // Raw worker diagnostics can include provider details or source paths.
+            row.error = row.error.take().filter(|code| {
+                code.len() <= 80
+                    && code
+                        .bytes()
+                        .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+            });
+        }
+        Ok((total, rows))
+    }
+
     pub(crate) async fn list_admin_scan_jobs(
         &self,
         status: Option<&str>,

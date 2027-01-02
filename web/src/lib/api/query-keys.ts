@@ -140,6 +140,7 @@ export const queryKeys = {
   adminUserDevices: (userId: string, page: number) => ["admin", "user", userId, "devices", page] as const,
   adminUserActivity: (userId: string, page: number, filters: unknown) =>
     ["admin", "user", userId, "activity", page, filters] as const,
+  adminJobAttention: (page: number) => ["admin", "jobs", "attention", page] as const,
   adminJobsRoot: ["admin", "jobs"] as const,
   adminJobs: (status?: string) => ["admin", "jobs", status ?? "all"] as const,
   adminJobEventsRoot: (jobId: string) => ["admin", "job-events", jobId] as const,

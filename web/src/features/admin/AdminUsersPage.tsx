@@ -15,7 +15,7 @@ import {
   type BatchMembershipResultState,
   type BatchPresetResultState,
 } from "./users/UserBatchResultsPanel";
-import { accessTags, ActiveUserRow, avatarInitial, UserMenu, UserStatusBadge } from "./users/UserRowAndMenu";
+import { accessTags, ActiveUserRow, avatarInitial, UserAccountHeading, UserMenu, UserStatusBadge } from "./users/UserRowAndMenu";
 import { UserSelectionBar } from "./users/UserSelectionBar";
 import { useAdminUsersActions } from "./users/useAdminUsersActions";
 import { useCurrentUserId } from "./users/useCurrentUserId";
@@ -530,15 +530,9 @@ export function AdminUsersPage() {
                           />
                           <Link className="lux-users-avatar" to={`/admin/users/${encodeURIComponent(user.id)}`} tabIndex={-1} aria-hidden="true">{avatarInitial(user)}</Link>
                           <div className="lux-users-account-copy">
-                            <div className="lux-users-account-head">
-                              <Link className="lux-users-account-name" to={`/admin/users/${encodeURIComponent(user.id)}`}>{displayName}</Link>
-                              {membership?.groups?.map((groupName) => (
-                                <span key={groupName} className="lux-users-tag is-group">{groupName}</span>
-                              ))}
-                            </div>
+                            <UserAccountHeading user={user} groups={membership?.groups} isCurrentUser={isCurrentUser(user)} />
                             <span className="lux-users-account-meta"><Link className="lux-users-account-username" to={`/admin/users/${encodeURIComponent(user.id)}`} tabIndex={-1} aria-hidden="true">@{user.usernameNormalized}</Link></span>
                           </div>
-                          <UserStatusBadge user={user} membership={membership} isCurrentUser={isCurrentUser(user)} />
                           <UserMenu
                             user={user}
                             membership={membership}
@@ -555,7 +549,10 @@ export function AdminUsersPage() {
                             onCopyPreference={(trigger) => openPreferenceCopy(user, trigger)}
                           />
                         </div>
-                        <div className="lux-users-tags">{accessTags(user)}</div>
+                        <div className="lux-users-tags">
+                          {accessTags(user)}
+                          <UserStatusBadge user={user} membership={membership} />
+                        </div>
                         {membership ? (() => {
                           const ip = formatHexIpThreshold(membership);
                           return (

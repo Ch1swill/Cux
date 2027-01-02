@@ -1,6 +1,6 @@
 import { IntegrityPanel } from "./IntegrityPanel";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, ClipboardList, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronRight, ClipboardList, RefreshCw } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AdminPageHeading } from "../../components/layout/AdminPageHeading";
@@ -50,7 +50,14 @@ export function AdminOperationsPage() {
     else nextParams.set("tab", next);
     setSearchParams(nextParams, { replace: true });
   };
-  const [status, setStatus] = useState("");
+  const [runFilter, setRunFilter] = useState("");
+  const [attentionPage, setAttentionPage] = useState(1);
+  const changeRunFilter = (filter: string) => {
+    setAttentionPage(1);
+    setRunFilter(filter);
+  };
+  const showAttention = runFilter === "NEEDS_ATTENTION";
+  const status = showAttention ? "" : runFilter;
   const tabsRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -102,6 +109,19 @@ export function AdminOperationsPage() {
     queryKey: queryKeys.adminLibraries,
     queryFn: () => api.adminLibraries(),
   });
+  const attention = useQuery({
+    queryKey: queryKeys.adminJobAttention(attentionPage),
+    queryFn: ({ signal }) => api.adminJobAttention(attentionPage, signal),
+    enabled: tab === "runs" || tab === "registered",
+    refetchInterval: jobsFallbackInterval,
+    retry: false,
+  });
+  useEffect(() => {
+    const data = attention.data;
+    if (data && attentionPage > 1 && !data.items.length) {
+      setAttentionPage(Math.max(1, Math.ceil(data.total / data.pageSize)));
+    }
+  }, [attention.data, attentionPage]);
   const hasStatusFilter = status !== "";
   // The pending aggregation only feeds the "低匹配 N 项" link on the runtime records rows, so it is
   // requested only while that tab is on screen; the badge counts need no pending number.
@@ -259,18 +279,17 @@ export function AdminOperationsPage() {
   if (tab === "registered" && !usingPlans && tasks.isLoading) return <AdminOperationsState label="正在读取注册任务…" />;
 
   const runningCount = allJobItems.filter(isActiveJob).length;
-  const failedCount = allJobItems.filter((job) => ["FAILED", "COMPLETED_WITH_ISSUES", "DEFERRED"].includes(job.status)).length;
   const enabledCount = usingPlans
     ? registeredPlans.filter((plan) => plan.isEnabled && Boolean(plan.schedule)).length
     : registeredTasks.filter((task) => task.isEnabled && Boolean(task.schedule)).length;
   const libraryKinds = new Map((libraries.data?.libraries ?? []).map((library) => [library.id, library.kind]));
-  const runtimeLoading = hasStatusFilter
+  const runtimeLoading = (showAttention && attention.isLoading) || (hasStatusFilter
     ? (filteredJobs.isLoading || filteredMetadataJobs.isLoading || filteredStrmJobs.isLoading || filteredLibraryCoverJobs.isLoading)
-    : (allJobs.isLoading || allMetadataJobs.isLoading || allStrmJobs.isLoading || allLibraryCoverJobs.isLoading);
+    : (allJobs.isLoading || allMetadataJobs.isLoading || allStrmJobs.isLoading || allLibraryCoverJobs.isLoading));
   const runtimeError = (hasStatusFilter
     ? (filteredJobs.error || filteredMetadataJobs.error || filteredStrmJobs.error || filteredLibraryCoverJobs.error)
     : null)
-    || allJobs.error || allMetadataJobs.error || allStrmJobs.error || allLibraryCoverJobs.error;
+    || attention.error || allJobs.error || allMetadataJobs.error || allStrmJobs.error || allLibraryCoverJobs.error;
   const jobActionError = cancel.error || cancelMetadata.error || cancelStrm.error || retry.error || retryMetadata.error || retryStrm.error;
   const logsLoading = logs.isLoading;
   async function exportLogs() {
@@ -313,7 +332,17 @@ export function AdminOperationsPage() {
           <OperationsStat label="已注册任务" value={usingPlans ? registeredPlanTotal : registeredTaskTotal} detail="系统与插件提供" icon={<ClipboardList size={18} />} />
           <OperationsStat label="已启用" value={enabledCount} detail="已配置执行计划" icon={<CheckCircle2 size={18} />} />
           <OperationsStat label="正在运行" value={runningCount} detail="实时运行记录" icon={<RefreshCw size={18} />} />
-          <OperationsStat label="需留意" value={failedCount} detail="失败、部分完成或延后" icon={<AlertTriangle size={18} />} tone={failedCount ? "warn" : "default"} />
+          <OperationsStat
+            label="需留意"
+            value={attention.data?.total}
+            detail="未解决 · 重复项已合并"
+            icon={<AlertTriangle size={18} />}
+            tone={attention.data?.total ? "warn" : "default"}
+            onClick={() => {
+              changeRunFilter("NEEDS_ATTENTION");
+              setTab("runs");
+            }}
+          />
         </section>
       ) : null}
 
@@ -360,12 +389,16 @@ export function AdminOperationsPage() {
           jobs={visibleJobItems}
           libraryNames={libraryNames}
           libraryKinds={libraryKinds}
-          status={status}
-          onStatusChange={setStatus}
+          status={runFilter}
+          onStatusChange={changeRunFilter}
+          attention={showAttention ? attention.data?.items : undefined}
           onCancel={(job) => job.kind === "cover" ? undefined : job.kind === "metadata" ? cancelMetadata.mutate(job.id) : job.kind === "strm" ? cancelStrm.mutate(job.id) : cancel.mutate(job.id)}
           onRetry={(job) => job.kind === "cover" ? undefined : job.kind === "metadata" ? retryMetadata.mutate(job.id) : job.kind === "strm" ? retryStrm.mutate(job.id) : retry.mutate(job.id)}
           busy={cancel.isPending || cancelMetadata.isPending || cancelStrm.isPending || retry.isPending || retryMetadata.isPending || retryStrm.isPending}
         />
+        {showAttention && attention.data && attention.data.total > attention.data.pageSize ? (
+          <Pagination page={attentionPage} pageSize={attention.data.pageSize} total={attention.data.total} onPageChange={setAttentionPage} />
+        ) : null}
         </>
       ) : null}
       {tab === "logs" ? (
@@ -422,8 +455,31 @@ function resolveLogChannel(raw: string | null): ActiveLogChannelId {
   }
 }
 
-function OperationsStat({ label, value, detail, icon, tone = "default" }: { label: string; value: number; detail: string; icon: ReactNode; tone?: "default" | "warn" }) {
-  return <div className={`lux-operations-stat${tone === "warn" ? " is-warn" : ""}`}><span className="lux-operations-stat-icon">{icon}</span><div><small>{label}</small><strong>{value.toLocaleString("zh-CN")}</strong><p>{detail}</p></div></div>;
+function OperationsStat({ label, value, detail, icon, tone = "default", onClick }: {
+  label: string;
+  value: number | undefined;
+  detail: string;
+  icon: ReactNode;
+  tone?: "default" | "warn";
+  onClick?: () => void;
+}) {
+  const className = `lux-operations-stat${tone === "warn" ? " is-warn" : ""}`;
+  const content = (
+    <>
+      <span className="lux-operations-stat-icon">{icon}</span>
+      <span>
+        <small>{label}</small>
+        <strong>{value?.toLocaleString("zh-CN") ?? "—"}</strong>
+        <span className="lux-operations-stat-detail">{detail}</span>
+      </span>
+    </>
+  );
+  return onClick ? (
+    <button type="button" className={className} onClick={onClick}>
+      {content}
+      <ChevronRight size={16} aria-hidden="true" />
+    </button>
+  ) : <div className={className}>{content}</div>;
 }
 
 function OperationsTabButton({ active, label, count, onClick }: { active: boolean; label: string; count?: number; onClick: () => void }) {

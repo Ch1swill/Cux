@@ -373,10 +373,43 @@ html[data-lux-theme="light"] .lux-users-avatar { background: linear-gradient(145
   font-weight: 600;
 }
 
-.lux-users-status { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.lux-users-tag.is-current {
+  min-height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--lux-accent) 12%, transparent);
+  color: color-mix(in srgb, var(--lux-accent) 70%, var(--lux-text));
+  font-size: .64rem;
+}
+
+.lux-users-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  max-width: 220px;
+}
+
+.lux-users-status .lux-user-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 0 8px;
+  font-size: .68rem;
+  font-weight: 560;
+}
+
+.lux-users-status .lux-user-badge:is(.is-ok, .is-warn)::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
 
 .lux-users-status-reason {
-  max-width: 220px;
+  flex-basis: 100%;
   overflow: hidden;
   color: var(--lux-danger);
   font-size: .68rem;
@@ -569,6 +602,12 @@ html[data-lux-theme="light"] .lux-users-avatar { background: linear-gradient(145
 }
 
 .lux-users-card-item-head { display: flex; align-items: center; gap: 11px; }
+
+.lux-users-card-item .lux-users-status { display: contents; }
+
+.lux-users-card-item .lux-users-status .lux-user-badge:first-child { margin-left: auto; }
+
+.lux-users-card-item .lux-users-status-reason { text-align: right; }
 
 .lux-users-card-item-head .lux-users-menu-wrap { margin-left: auto; }
 

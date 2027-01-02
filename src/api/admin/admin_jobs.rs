@@ -92,6 +92,7 @@ pub(super) fn api_routes() -> Router<ReadyAppState> {
             get(admin_list_job_events),
         )
         .route("/api/v1/admin/jobs", get(admin_list_jobs))
+        .route("/api/v1/admin/job-attention", get(admin_job_attention))
         .route("/api/v1/admin/integrity", get(admin_integrity))
         .route(
             "/api/v1/admin/integrity/{item_id}/{source_id}",
@@ -792,6 +793,23 @@ pub(crate) struct AdminJobEventsQuery {
     pub(crate) page_size: Option<i64>,
     pub(crate) level: Option<String>,
     pub(crate) event_code: Option<String>,
+}
+
+async fn admin_job_attention(
+    _admin: AdminUser,
+    headers: HeaderMap,
+    Query(query): Query<AdminJobsQuery>,
+    State(state): State<ReadyAppState>,
+) -> JsonResult {
+    let (offset, limit) = page_params(query.page, query.page_size).api_err(&headers)?;
+    let (total, items) = state
+        .scan_jobs()
+        .job_attention_page(offset, limit)
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(json!({
+        "items": items, "total": total, "page": offset / limit + 1, "pageSize": limit,
+    })))
 }
 
 pub(crate) async fn admin_list_jobs(

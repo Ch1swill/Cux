@@ -1,3 +1,4 @@
+use super::super::plugin_platform::episode_tmdb_expired;
 use super::*;
 
 impl Database {
@@ -5,10 +6,11 @@ impl Database {
     pub(crate) async fn discover_episode_repairs(
         &self,
         before: (i64, &str),
+        now: i64,
     ) -> Result<Vec<(i64, String, String, i64)>, StorageError> {
-        self.query_as(
+        self.query_as(concat!(
             "WITH page AS MATERIALIZED (
-                SELECT added_at,id,library_id,title,overview FROM media_items
+                SELECT added_at,id,library_id,title,overview,premiere_date,parent_id,series_id,season_number FROM media_items
                 WHERE item_type='EPISODE' AND removed_at IS NULL AND merged_into_item_id IS NULL
                   AND has_available_source=1 AND (added_at,id)<(?,?)
                 ORDER BY added_at DESC,id DESC LIMIT 256)
@@ -17,6 +19,9 @@ impl Database {
                   OR q.item_id IS NOT NULL OR NOT (coalesce(l.scraper_id,'') IN ('org.lux.tmdb','tmdb') OR EXISTS (
                    SELECT 1 FROM library_scrapers ls WHERE ls.library_id=l.id
                    AND ls.scraper_id IN ('org.lux.tmdb','tmdb'))) THEN 0
+                 WHEN ", episode_tmdb_expired!(), " THEN
+                     CASE WHEN EXISTS (SELECT 1 FROM item_images i WHERE i.item_id=m.id
+                         AND i.image_type IN ('THUMB','FANART','POSTER')) THEN 0 ELSE 2 END
                  WHEN trim(coalesce(m.overview,''))='' OR NOT EXISTS (
                      SELECT 1 FROM item_images i WHERE i.item_id=m.id
                      AND i.image_type IN ('THUMB','FANART','POSTER')
@@ -25,9 +30,10 @@ impl Database {
              FROM page m JOIN libraries l ON l.id=m.library_id
              LEFT JOIN episode_repair q ON q.item_id=m.id
              ORDER BY m.added_at DESC,m.id DESC",
-        )
+        ))
         .bind(before.0)
         .bind(before.1)
+        .bind(now)
         .fetch_all(&self.pool)
         .await
         .map_err(self.sqlx_err())
@@ -71,6 +77,15 @@ impl Database {
                EXISTS(SELECT 1 FROM user_item_state u WHERE u.item_id=m.id AND u.is_played=0 AND u.position_ticks>0) DESC,
                q.next_at,m.added_at DESC,m.id LIMIT 8")
              .bind(now).bind(now-86400).fetch_all(&self.pool).await.map_err(self.sqlx_err())
+    }
+
+    pub(crate) async fn mark_episode_tmdb_empty(&self, id: &str) -> Result<(), StorageError> {
+        self.query("UPDATE episode_repair SET tmdb_empty=1 WHERE item_id=? AND tmdb_empty=0")
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .map(|_| ())
+            .map_err(self.sqlx_err())
     }
 
     pub(crate) async fn finish_episode_repair(
@@ -128,6 +143,60 @@ impl Database {
 mod tests {
     use super::*;
     #[tokio::test]
+    async fn episode_repair_cutoff_respects_each_season_and_calendar_months()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let db = Database::connect(&crate::config::Config {
+            http_addr: "127.0.0.1:8097".parse()?,
+            config_dir: dir.path().join("config"),
+        })
+        .await?;
+        db.query(
+            "INSERT INTO libraries(id,name,kind,scraper_id,realtime_metadata_auto_match_enabled)
+                  VALUES('l','Show','SERIES','org.lux.tmdb',1)",
+        )
+        .execute(&db.pool)
+        .await?;
+        db.query("INSERT INTO media_items(id,library_id,item_type,title,sort_title,identification_status,premiere_date)
+                  VALUES('show','l','SERIES','Show','show','LOCAL_CONFIRMED','2001-01-01')").execute(&db.pool).await?;
+        db.query("INSERT INTO media_items(id,library_id,item_type,series_id,season_number,title,sort_title,identification_status,premiere_date)
+                  VALUES('s1','l','SEASON','show',1,'S1','s1','LOCAL_CONFIRMED','2001-01-01'),
+                        ('s2','l','SEASON','show',2,'S2','s2','LOCAL_CONFIRMED','2024-02-10')").execute(&db.pool).await?;
+        db.query("INSERT INTO media_items(id,library_id,item_type,series_id,parent_id,season_number,title,sort_title,identification_status,has_available_source,added_at,premiere_date)
+                  VALUES('old','l','EPISODE','show','s1',1,'Old','old','LOCAL_CONFIRMED',1,unixepoch('2024-02-01'),NULL),
+                        ('new','l','EPISODE','show','s2',2,'New','new','LOCAL_CONFIRMED',1,1,'bad'),
+                        ('leap','l','EPISODE','show','s1',1,'Leap','leap','LOCAL_CONFIRMED',1,1,'2023-08-31'),
+                        ('added','l','EPISODE','show',NULL,3,'Added','added','LOCAL_CONFIRMED',1,unixepoch('2024-02-01'),NULL)")
+            .execute(&db.pool).await?;
+        let at = db
+            .query_scalar::<i64>("SELECT unixepoch('2024-02-29 23:59:59')")
+            .fetch_one(&db.pool)
+            .await?;
+        let rows = db.text_repair_page_at("", None, at).await?;
+        let expired = |id: &str| {
+            rows.iter()
+                .find(|row| row.id == id)
+                .map(|row| row.tmdb_expired)
+        };
+        assert_eq!(expired("old"), Some(1));
+        assert_eq!(expired("new"), Some(0));
+        assert_eq!(expired("added"), Some(0));
+        assert_eq!(expired("leap"), Some(0));
+        assert_eq!(
+            db.text_repair_page_at("", Some("leap"), at + 1).await?[0].tmdb_expired,
+            1
+        );
+        let page = db.discover_episode_repairs((at, ""), at).await?;
+        assert_eq!(page.len(), 4);
+        assert!(
+            page.iter().all(|row| row.3 == 2),
+            "old episodes still need frames"
+        );
+        db.close().await;
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn episode_repair_persists_and_skips_disabled_or_deleted_items()
     -> Result<(), Box<dyn std::error::Error>> {
         let dir = tempfile::tempdir()?;
@@ -139,12 +208,14 @@ mod tests {
         db.query("INSERT INTO libraries(id,name,kind,scraper_id,realtime_metadata_auto_match_enabled) VALUES('s','Show','SERIES','org.lux.tmdb',1)").execute(&db.pool).await?;
         db.query("INSERT INTO media_items(id,library_id,item_type,title,sort_title,identification_status,has_available_source,added_at)
             VALUES('ep','s','EPISODE','第 11 集','e11','LOCAL_CONFIRMED',1,100)").execute(&db.pool).await?;
-        assert_eq!(db.discover_episode_repairs((200, "")).await?[0].3, 2);
+        assert_eq!(db.discover_episode_repairs((200, ""), 200).await?[0].3, 2);
         db.queue_episode_repairs(&["ep".into()], 200).await?;
+        db.mark_episode_tmdb_empty("ep").await?;
         db.finish_episode_repair("ep", Some(300), 1, 400).await?;
         db.close().await;
         let db = Database::connect(&config).await?;
         db.queue_episode_repairs(&["ep".into()], 250).await?;
+        assert_eq!(db.text_repair_page("", Some("ep")).await?[0].tmdb_empty, 1);
         assert!(db.due_episode_repairs(299).await?.is_empty());
         assert_eq!(
             db.due_episode_repairs(300).await?,

@@ -10,6 +10,27 @@ pub(super) mod mkv;
 pub(super) mod mp4;
 mod ts;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct FramePoint {
+    pub offset: u64,
+    pub ms: u64,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct FrameIndex {
+    pub target_ms: u64,
+    pub target_offset: Option<u64>,
+    pub anchor: FramePoint,
+    pub alternate: Option<FramePoint>,
+}
+
+fn frame_time_ms(ticks: i64, percent: u8) -> Option<u64> {
+    if !(1..=7 * 86400 * 10_000_000).contains(&ticks) || !(1..=99).contains(&percent) {
+        return None;
+    }
+    Some((ticks as u64) * u64::from(percent) / 1_000_000)
+}
+
 #[cfg(test)]
 mod tests;
 
